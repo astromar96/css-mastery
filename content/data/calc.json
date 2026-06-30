@@ -1,0 +1,176 @@
+{
+  "id": "calc",
+  "category": "advanced",
+  "title": "calc()",
+  "icon": "🧮",
+  "level": "intermediate",
+  "summary": "A CSS function that does live math across mixed units (px + % + em) so values compute at layout time instead of being hard-coded.",
+  "tags": ["calc", "math", "units", "responsive", "custom-properties", "layout", "clamp"],
+  "sections": {
+    "definition": "`calc()` is a CSS function that performs arithmetic to produce a single value wherever a length, percentage, number, angle, time, or frequency is allowed. Instead of writing a fixed `width: 280px`, you can write `width: calc(100% - 40px)` and let the browser compute the result when it lays the page out.\n\nIts headline power is mixing units the rest of CSS can't add together: `calc(50% + 2rem)`, `calc(100vw - var(--sidebar))`, `calc(1em + 4px)`. CSS normally has no way to combine relative units (`%`, `vw`, `em`) with absolute ones (`px`, `rem`) because their pixel values aren't known until layout — `calc()` defers the math to that moment so the combination becomes legal.\n\nThe expression supports `+`, `-`, `*`, `/`, and nested parentheses, follows standard operator precedence, and resolves at *used-value* time using the actual computed values of any custom properties, percentages, or font-relative units it references. You can nest `calc()` inside other functions (`clamp()`, `min()`, `max()`, gradients, `transform`, `grid-template-columns`) and even inside itself.\n\nIn 2026 `calc()` is rarely used alone for sizing — it lives at the center of a small math family (`min()`, `max()`, `clamp()`, plus the newer `round()`, `mod()`, `rem()`, and trig functions like `sin()`/`cos()`) and pairs constantly with CSS custom properties to build fluid, token-driven layouts."
+  ,
+    "whyItExists": "Before `calc()`, CSS could not subtract a pixel gutter from a percentage width. If you wanted 'full width minus a 250px sidebar,' your options were ugly: hard-code a magic number per breakpoint, use negative margins and `box-sizing` tricks, lean on tables, or drop into JavaScript to measure and set pixels on resize. Every approach was brittle, broke on zoom, and re-broke whenever the design changed.\n\nThe core limitation `calc()` fixes is that relative and absolute units live in different worlds until layout. `%` depends on the containing block, `em` depends on font size, `vw` depends on the viewport — none are known when the stylesheet is parsed, so the parser can't fold `50% + 2rem` into a number ahead of time. `calc()` exists precisely to *postpone* the arithmetic to used-value time, when all of those inputs are finally concrete, letting authors express intent declaratively instead of computing it imperatively.\n\nIt also unlocked design systems built on custom properties: `calc()` is what lets `--space: 8px` become `padding: calc(var(--space) * 3)` or a fluid font become `calc(1rem + 1vw)`. The later functions (`clamp()`, `min()`, `max()`, `round()`) generalize the same idea — math at layout time — but `calc()` was the foundation that made declarative, unit-mixing CSS math possible at all."
+  ,
+    "howItWorks": "`calc()` is a *value* that resolves in two stages. At **computed-value** time, the browser parses the expression, type-checks it, and folds any inputs it already knows (absolute units, plain numbers, resolvable custom properties) but leaves percentages and other layout-dependent terms symbolic. At **used-value** time — during layout, when the containing block, font size, and viewport are concrete — it substitutes those terms and produces the final number that feeds box layout.\n\nKey mechanics to internalize:\n\n- **Type checking is strict.** Every term must combine to a valid type for the property. `+` and `-` require both sides to be the same *type* (you can add two lengths, even `px + %`, but not a length and a number). `*` requires at least one side to be a unitless number (`2rem * 3` is fine; `2rem * 3rem` is invalid). `/` requires the *right* side to be a unitless number (`100% / 3` is fine; `10px / 2px` is not, except inside the newer math functions that intentionally allow ratio types).\n- **Operator precedence and whitespace.** `*` and `/` bind tighter than `+` and `-`, and parentheses override that. Critically, **`+` and `-` must be surrounded by whitespace** — `calc(100% -40px)` parses `-40px` as a second value and fails; you need `calc(100% - 40px)`. `*` and `/` don't require surrounding spaces but it's good style.\n- **Division by zero / invalid math** makes the whole declaration invalid at computed-value time (the property falls back to its previous cascade value).\n- **Percentage resolution is per-property.** A `%` inside `calc()` resolves exactly as that property's bare `%` would — `width`'s `%` is of the containing block's *width*, `height`'s of its *height*, `padding`/`margin` percentages are always of the *inline* size, `line-height` `%` is of the font size, and `transform: translate` `%` is of the element's own box.\n- **Custom-property substitution happens first.** `var()` is textually substituted, then the resulting token stream is parsed as a `calc()` expression. This is why a malformed custom property can silently invalidate a `calc()`, and why you sometimes wrap a value in `calc()` just to coerce/normalize it.\n- **Nesting is free.** `calc()` can contain `var()`, `min()`, `max()`, `clamp()`, and other `calc()`s; nested `calc()` is treated like plain parentheses. There's no meaningful runtime penalty to nesting."
+  ,
+    "syntax": [
+      {
+        "caption": "Core syntax: mixing units, the four operators, and the whitespace rule",
+        "lang": "css",
+        "code": "/* Mix relative + absolute units (the headline feature) */\n.main { width: calc(100% - 250px); }   /* full width minus sidebar */\n.box  { padding: calc(1rem + 2vw); }    /* base padding + fluid bump */\n\n/* All four operators + nested parentheses + precedence */\n.col { width: calc((100% - 2 * 16px) / 3); } /* 3 cols, 2 gaps */\n\n/* WHITESPACE IS REQUIRED around + and - */\n.ok   { width: calc(100% - 40px); }  /* valid */\n/* .bad { width: calc(100% -40px); }    INVALID: -40px is a 2nd value */\n/* .bad { width: calc(100%-40px); }     INVALID: no spaces at all */\n\n/* * and / : one side (mult) / right side (div) must be unitless */\n.a { font-size: calc(1rem * 1.5); }  /* OK */\n.b { width: calc(100% / 3); }        /* OK */\n/* .c { width: calc(10px * 2px); }      INVALID: length * length */"
+      },
+      {
+        "caption": "calc() with custom properties (the design-system pattern) and nesting",
+        "lang": "css",
+        "code": ":root {\n  --gap: 16px;\n  --cols: 4;\n  --space: 0.5rem;\n  --header-h: 64px;\n}\n\n/* Token math: derive spacing from a single scale variable */\n.card { padding: calc(var(--space) * 3); }\n\n/* Compute one column's width from gap + count */\n.item {\n  width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));\n}\n\n/* Fill the screen below a fixed header */\n.content { min-height: calc(100dvh - var(--header-h)); }\n\n/* Nest calc() inside clamp()/min()/max() */\n.fluid {\n  width: min(100% - 2rem, calc(60ch + 4vw));\n  font-size: clamp(1rem, calc(0.9rem + 0.5vw), 1.4rem);\n}"
+      },
+      {
+        "caption": "Reading and writing a calc() result from JavaScript",
+        "lang": "js",
+        "code": "const el = document.querySelector('.main');\n\n// getComputedStyle returns the RESOLVED used value, not the calc() string\nconsole.log(getComputedStyle(el).width); // e.g. \"742px\"\n\n// Set a custom property; calc() in CSS recomputes automatically\ndocument.documentElement.style.setProperty('--sidebar', '300px');\n\n// You can also assign a calc() expression directly\nel.style.width = 'calc(100% - var(--sidebar))';"
+      }
+    ],
+    "properties": [
+      {
+        "name": "calc()",
+        "values": "calc( <calc-sum> )  e.g. calc(100% - 2rem)",
+        "description": "Evaluates a math expression to a single value. Accepts +, -, *, / and nested parens. Usable anywhere a <length>, <percentage>, <number>, <angle>, <time>, or <frequency> is valid."
+      },
+      {
+        "name": "+ and -",
+        "values": "<value> + <value> | <value> - <value>",
+        "description": "Add/subtract two values of the SAME type (length+length, including px+%). MUST have whitespace on both sides. Mismatched types (length + number) are invalid."
+      },
+      {
+        "name": "* (multiply)",
+        "values": "<value> * <number> | <number> * <value>",
+        "description": "At least one operand must be a unitless number. Scales a value: calc(2rem * 1.5). length * length is invalid (no area type for layout properties)."
+      },
+      {
+        "name": "/ (divide)",
+        "values": "<value> / <number>",
+        "description": "The divisor (right side) must be a unitless number. calc(100% / 3) is valid; calc(10px / 2px) is not. Division by zero invalidates the declaration."
+      },
+      {
+        "name": "min() / max()",
+        "values": "min(a, b, …) | max(a, b, …)",
+        "description": "Sibling functions; each argument is an implicit calc() expression. min() picks the smallest result, max() the largest. Combine to clamp without clamp()."
+      },
+      {
+        "name": "clamp()",
+        "values": "clamp(MIN, PREFERRED, MAX)",
+        "description": "Shorthand for max(MIN, min(PREFERRED, MAX)). Each slot accepts calc() expressions. The canonical fluid-sizing tool built on the same math engine."
+      },
+      {
+        "name": "round() / mod() / rem()",
+        "values": "round([strategy,] val, step) | mod(a,b) | rem(a,b)",
+        "description": "Stepped math (2024+ Baseline). round(nearest, 23px, 8px) snaps to a grid; mod()/rem() give remainders. Used for pixel snapping and cyclic layouts."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How calc(100% - 250px) resolves a two-column layout at layout time",
+        "ascii": "  Containing block width = 1000px\n  +---------------------------------------------------+\n  |  .main: width: calc(100% - 250px)   | .side:250px |\n  |  -> 100% = 1000px                    |             |\n  |  -> 1000px - 250px = 750px           |   fixed     |\n  |  +-------------------------------+   |  +--------+ |\n  |  |          750px                |   |  | 250px  | |\n  |  +-------------------------------+   |  +--------+ |\n  +---------------------------------------------------+\n  |<------------ 100% (1000px) ----------->|\n  The % term is symbolic until the 1000px CB is known,\n  THEN the subtraction runs -> 750px used value."
+      },
+      {
+        "caption": "Two-stage resolution: parse/compute vs used-value (layout) time",
+        "ascii": "  STYLESHEET                COMPUTED-VALUE         USED-VALUE\n  parse + type-check        time (cascade)         time (layout)\n  -----------------------   -------------------    ----------------\n  calc(50% + 2rem)   --->   fold 2rem=32px,   ---> CB known: 50% of\n  (root font 16px)          keep 50% symbolic       400px = 200px\n                            => calc(50% + 32px)      => 232px (used)\n\n  Inputs that are absolute (px, rem, plain numbers,\n  resolvable var()) collapse early; %, vw, em that\n  need layout stay symbolic until the box is sized."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `calc()` let you do that plain CSS values cannot, and give a real example?",
+        "a": "It lets you do **arithmetic across mixed unit types** and have the result computed at layout time. The classic case is subtracting an absolute length from a relative one: `width: calc(100% - 250px)` gives 'all remaining width after a fixed 250px sidebar.' Plain CSS can't express that because `100%` and `250px` aren't comparable until the containing block is known, so the parser can't combine them — `calc()` defers the subtraction to used-value time when `100%` is concrete.\n\nIt also enables value-derivation from a single source of truth: with `--space: 8px`, you write `padding: calc(var(--space) * 3)` and every spacing step stays in sync if you change the token. And it powers fluid sizing like `font-size: calc(1rem + 1vw)`. The key mental model: `calc()` is 'math that runs when the browser finally knows the real dimensions.'",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `width: calc(100%-40px)` fail, and what are the exact whitespace and type rules?",
+        "a": "It fails because of `calc()`'s **whitespace requirement around `+` and `-`**. The CSS tokenizer reads `-40px` (or `+40px`) as a *signed number token*, not as a subtraction operator. So `calc(100% -40px)` looks like two values `100%` and `-40px` with no operator between them — a syntax error — and `calc(100%-40px)` has no operator at all. You must write `calc(100% - 40px)` with a space on **both** sides of the `-`.\n\nThe full type rules:\n- `+`/`-`: both operands must resolve to the **same type** (length±length is fine, including `px ± %`; length ± number is invalid). Whitespace is mandatory.\n- `*`: at least **one** operand must be a unitless `<number>` (`2rem * 1.5`). `length * length` is invalid for layout properties. Spaces optional.\n- `/`: the **right** operand must be a unitless `<number>` (`100% / 3`). `10px / 2px` is invalid; division by zero invalidates the whole declaration.\n\nWhen the expression is type-invalid, the declaration is dropped at computed-value time and the property falls back to whatever the cascade provided before it (often the initial/inherited value), which is why a single bad `calc()` can silently 'do nothing.'",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how `calc()` interacts with custom properties, including the substitution order and a gotcha.",
+        "a": "`var()` substitution and `calc()` evaluation happen in a specific order: **`var()` is substituted textually first**, producing a token stream, and only then is that stream parsed as a `calc()` expression. So `calc(var(--cols) * var(--gap))` becomes, say, `calc(4 * 16px)` and *then* evaluates to `64px`.\n\nThis ordering creates a well-known gotcha: if a custom property holds an **incomplete or malformed fragment**, substitution can yield invalid syntax. `--end: 40px;` used as `calc(100% - var(--end))` is fine, but `--op: - 40px;` used as `calc(100% var(--op))` is fragile, and a trailing unit mismatch (e.g. `--n: 12;` used where a length is needed in `calc(var(--n) + 4px)`) is type-invalid because `12` is a number, not a length. Custom properties are also *substitution-time* values — they're not type-checked when **declared** (a custom property can hold literally anything), only when **used**, so errors surface at the use site, sometimes far from the declaration. This is 'Invalid At Computed Value Time' (IACVT): the using property falls back to inherited/initial.\n\nPractical tips: keep custom properties holding **complete, typed values** (a full length, not an operator+number); when you need a unitless count to become a length, multiply by a unit explicitly (`calc(var(--n) * 1px)`); and remember that registering a property with `@property { syntax: '<length>'; … }` gives you real type-checking and a guaranteed fallback, which makes `calc()` chains far more robust.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you choose `clamp()` / `min()` / `max()` over a bare `calc()`, and how do they relate?",
+        "a": "They're the **same math engine** with bounds added. A bare `calc()` is unbounded — `font-size: calc(1rem + 2vw)` keeps growing on huge screens and shrinking on tiny ones with no floor or ceiling, which is an accessibility and aesthetics problem. `clamp(MIN, PREFERRED, MAX)` wraps that preferred expression with limits: `font-size: clamp(1rem, calc(1rem + 2vw), 2.5rem)` is identical math but never below `1rem` or above `2.5rem`. In fact `clamp(a, b, c)` is exactly `max(a, min(b, c))`.\n\nChoose `min()`/`max()` when you need only one bound: `width: min(100%, 60ch)` ('never wider than 60ch, but shrink on narrow screens') or `padding: max(1rem, 5vw)` ('at least 1rem, more on big screens'). Each argument to these functions is an **implicit `calc()`**, so you can write `min(100% - 2rem, 60ch)` without nesting an explicit `calc()`. Reach for bare `calc()` when you genuinely want a single derived value with no clamping — most often inside a `var()`-driven design token (`calc(var(--space) * 3)`) or to subtract a fixed chunk (`calc(100dvh - var(--header))`). Modern guidance: default to `clamp()`/`min()`/`max()` for anything *responsive*, and use raw `calc()` for *deterministic* derivations.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Fixed sidebar + fluid main with calc(100% - sidebar)",
+        "html": "<div class=\"layout\">\n  <aside class=\"side\">Sidebar<br><small>fixed 220px</small></aside>\n  <main class=\"main\">Main content<br><small>calc(100% - 220px - gap)</small></main>\n</div>",
+        "css": ".layout {\n  --side: 220px;\n  --gap: 24px;\n  display: flex;\n  gap: var(--gap);\n  font-family: system-ui;\n  padding: var(--gap);\n  background: #0f172a;\n}\n.side {\n  flex: 0 0 var(--side);\n  background: #1e293b;\n  color: #e2e8f0;\n  padding: 1rem;\n  border-radius: 8px;\n}\n.main {\n  /* take everything except the sidebar and the single gap */\n  flex: 0 0 calc(100% - var(--side) - var(--gap));\n  background: #0ea5e9;\n  color: #042f43;\n  padding: 1rem;\n  border-radius: 8px;\n}\n.side small, .main small { opacity: .7; }",
+        "explanation": "The `flex-basis` on `.main` uses `calc(100% - var(--side) - var(--gap))` so the main column consumes exactly the leftover space once the 220px sidebar and the 24px flex gap are removed. Note both the sidebar width and gap are custom properties, so changing `--side` or `--gap` in one place keeps the math correct. (In real code you'd often just use `flex: 1` here — this example exists to show the explicit subtraction; `calc()` shines when flex/grid auto-sizing isn't available, e.g. on absolutely positioned or transform-based layouts.)"
+      },
+      {
+        "title": "Equal columns from a token: calc((100% - gaps) / count)",
+        "html": "<div class=\"grid\">\n  <div class=\"cell\">1</div>\n  <div class=\"cell\">2</div>\n  <div class=\"cell\">3</div>\n  <div class=\"cell\">4</div>\n  <div class=\"cell\">5</div>\n  <div class=\"cell\">6</div>\n</div>",
+        "css": ".grid {\n  --cols: 3;\n  --gap: 12px;\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--gap);\n  font-family: system-ui;\n  padding: var(--gap);\n  background: #111827;\n}\n.cell {\n  /* width = (full row - (cols-1) gaps) / cols */\n  flex: 0 0 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));\n  aspect-ratio: 4 / 3;\n  display: grid;\n  place-items: center;\n  background: linear-gradient(135deg, #6366f1, #ec4899);\n  color: #fff;\n  font-size: 1.5rem;\n  font-weight: 800;\n  border-radius: 8px;\n}",
+        "explanation": "The column-width formula `(100% - (cols-1) * gap) / cols` accounts for the gaps between columns: with 3 columns there are 2 gaps, so we subtract `2 * 12px` before dividing by 3. Change `--cols` to `2` or `4` and the layout reflows with no other edits. This is the canonical 'manual grid' pattern; with native Grid you'd write `grid-template-columns: repeat(var(--cols), 1fr)` and let `gap` handle the spacing, but the `calc()` version is essential when you must support flexbox-only or float-based grids, or compute widths for JS/animation."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Omitting spaces around `+`/`-`, e.g. `calc(100% -40px)` or `calc(100%-40px)`.",
+        "fix": "Always put whitespace on BOTH sides of `+` and `-`: `calc(100% - 40px)`. Without spaces the tokenizer reads `-40px` as a signed number (two values, no operator) and the whole declaration is invalid and silently dropped. `*` and `/` don't require spaces, but add them for readability."
+      },
+      {
+        "mistake": "Multiplying or dividing by a value that carries a unit, e.g. `calc(10px * 2px)` or `calc(100% / 50%)`.",
+        "fix": "For `*`, at least one operand must be a unitless number (`calc(10px * 2)`). For `/`, the divisor must be unitless (`calc(100% / 3)`). If you have a count stored as a number, that's fine to multiply by a unit: `calc(var(--n) * 1px)`. Length×length and length÷length are invalid for layout properties."
+      },
+      {
+        "mistake": "Putting an operator or partial expression inside a custom property and expecting it to combine, e.g. `--x: -40px;` then `calc(100% var(--x))`.",
+        "fix": "Keep custom properties as complete, typed values and write the operator in the calc itself: `--x: 40px; width: calc(100% - var(--x));`. Because `var()` is substituted textually before parsing, malformed fragments produce invalid syntax (IACVT) and the property falls back to inherited/initial. Use `@property` with a `syntax` descriptor for type safety."
+      }
+    ],
+    "performance": "`calc()` is essentially free to parse and cheap to evaluate — it's just arithmetic the engine already has to do to resolve any value. The cost is not the function itself but **what its inputs depend on**. A `calc()` built only from absolute units and plain numbers folds at computed-value time and never recomputes. A `calc()` that contains `%`, `vw`/`vh`, `em`, or `var()` resolves at used-value time and will **re-resolve whenever those inputs change** — i.e. on layout-affecting events like viewport resize, font-size changes, containing-block resizing, or a custom-property update.\n\nThe expensive scenario is the same as for any layout-dependent value: changing an input forces **reflow** of the dependent boxes, then repaint and composite. `calc()` doesn't add overhead beyond that baseline. Where people get burned is **animating a layout property through `calc()`** — e.g. transitioning `width: calc(...)` or `top: calc(...)` per frame — which thrashes layout on every frame. The fix is identical to non-`calc()` advice: animate `transform`/`opacity` (compositor-only) instead, and if you must drive geometry, drive a custom property that feeds `transform`.\n\nThere is one subtlety: an *animatable* custom property (registered with `@property`) used inside `calc()` can be smoothly interpolated, which is powerful for scroll/state-driven effects — but each interpolated frame still triggers whatever layout the consuming property needs. To measure, record a Performance trace while resizing or while the animation runs and look for 'Recalculate Style' and 'Layout' entries; if you see Layout every frame, you're animating a geometric `calc()` and should move to `transform`. Net: `calc()` is a zero-cost abstraction over math; treat its perf exactly like the property you put it on."
+  ,
+    "browserCompat": "`calc()` is Baseline 'widely available' — every modern browser (Chrome, Edge, Firefox, Safari, including iOS Safari) has supported it unprefixed for many years, and it works in virtually every context that accepts a length/percentage/number, including media queries. You do not need vendor prefixes or fallbacks for `calc()` itself in 2026; the old `-webkit-calc()`/`-moz-calc()` forms are obsolete.\n\nThe sibling functions have slightly newer baselines but are all solid now: `min()`, `max()`, and `clamp()` are Baseline 'widely available' (shipped across engines around 2020). The stepped/trig functions — `round()`, `mod()`, `rem()`, `sin()`, `cos()`, `tan()`, `pow()`, `sqrt()`, etc. — reached Baseline 'newly available' in 2023–2024 and are supported in current releases, but verify on caniuse if you target multi-year-old WebViews or in-app browsers.\n\nHistorical/edge gotchas worth knowing: very old iOS Safari had bugs nesting `calc()` inside gradients and inside `transform`, and certain old engines mishandled `calc()` in `min-width`/`max-width` media queries — these are not concerns on supported browsers today but explain defensive patterns you may see in legacy code. Whitespace strictness around `+`/`-` is per-spec (not a bug) and identical everywhere. If you ever need a fallback for an ancient engine, declare a plain value on the line *above* the `calc()` line (e.g. `width: 100%; width: calc(100% - 2rem);`) so unsupporting parsers keep the first and modern ones override with the second."
+  ,
+    "bestPractices": [
+      "Always surround `+` and `-` with whitespace — `calc(100% - 2rem)`, never `calc(100% -2rem)` — to avoid silent invalidation.",
+      "Pair `calc()` with custom properties so derived values share one source of truth: `padding: calc(var(--space) * 3)` and `min-height: calc(100dvh - var(--header))`.",
+      "Reach for `clamp()`/`min()`/`max()` for anything responsive (they bound the result); keep bare `calc()` for deterministic derivations that genuinely shouldn't be clamped.",
+      "Keep custom properties as complete, typed values; write operators in the `calc()` itself, and register critical tokens with `@property` for type safety and animatability.",
+      "Prefer native layout (Grid `1fr`, Flex `flex: 1`, `gap`) over manual `calc()` column math when it's available; use `calc()` widths when you're constrained to floats, absolute positioning, or transforms.",
+      "Don't animate layout properties through `calc()` per frame; drive `transform`/`opacity` instead, or feed a registered custom property into a `transform`.",
+      "Remember each `%` inside `calc()` resolves per the property's own rule (padding/margin `%` is of inline size, `translate` `%` is of the element's box) — don't assume `%` always means width.",
+      "Add a plain-value fallback line above a `calc()` line only when targeting ancient engines; on modern browsers `calc()` needs no fallback."
+    ],
+    "relatedConcepts": ["units", "viewport-units", "fluid-layouts", "grid-minmax", "box-model", "typography", "css-syntax"],
+    "exercises": [
+      "Build a 'full height minus header' content area: with a fixed-height sticky header, make the scrollable body fill the rest of the screen using `min-height: calc(100dvh - var(--header-h))`, and verify it stays correct when you change the header height variable.",
+      "Recreate a 4-column flexbox grid with a 16px gap using `flex: 0 0 calc((100% - 3 * 16px) / 4)`, then change a single `--cols` variable to switch between 2, 3, and 4 columns.",
+      "Deliberately break a `calc()` three ways (missing space around `-`, multiplying two lengths, and a unitless var used as a length) and observe in DevTools how each makes the declaration invalid and what it falls back to.",
+      "Convert an unbounded fluid font `font-size: calc(1rem + 1.5vw)` into a clamped version with `clamp(1rem, calc(1rem + 1.5vw), 2rem)` and confirm with browser zoom that the floor still respects user settings.",
+      "Use `@property` to register `--shift` as a `<length>` with a default, then animate `transform: translateX(calc(var(--shift) * 1))` and compare the smoothness to animating `left: calc(...)` directly.",
+      "Snap an arbitrary spacing value to an 8px grid with `round(nearest, var(--raw), 8px)` and display the snapped result; try inputs like 11px, 13px, and 20px."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a centered reading column and a fixed-height app shell. The article should be at most 65ch wide but shrink with a 2rem total horizontal margin on small screens, and the article body must fill the viewport height below a 56px fixed header (no double scrollbar). Use calc() (and min()) plus custom properties — no media queries.",
+      "starterHtml": "<header class=\"bar\">App header (56px)</header>\n<main class=\"shell\">\n  <article class=\"prose\">\n    <h1>Readable column</h1>\n    <p>Make me at most 65ch, but keep a 2rem gutter on small screens, and fill the height below the header.</p>\n  </article>\n</main>",
+      "starterCss": ":root { --header-h: 56px; }\n.bar {\n  height: var(--header-h);\n  background: #111827; color: #fff;\n  display: grid; place-items: center;\n}\n.shell {\n  /* TODO: fill the space below the fixed header */\n  background: #0b1220;\n}\n.prose {\n  /* TODO: at most 65ch, with a 2rem gutter on small screens, centered */\n  background: #e5e7eb; padding: 1.5rem; border-radius: 8px;\n}",
+      "solution": ":root { --header-h: 56px; }\n.bar {\n  height: var(--header-h);\n  background: #111827; color: #fff;\n  display: grid; place-items: center;\n}\n.shell {\n  /* fill exactly the area below the 56px header */\n  min-height: calc(100dvh - var(--header-h));\n  display: grid;\n  place-items: start center;\n  padding: 1.5rem;\n  background: #0b1220;\n}\n.prose {\n  /* never wider than 65ch, but leave a 2rem total gutter when narrow */\n  width: min(65ch, 100% - 2rem);\n  margin-inline: auto;\n  background: #e5e7eb;\n  color: #0b1220;\n  padding: 1.5rem;\n  border-radius: 8px;\n  font-family: system-ui;\n}",
+      "hint": "Use `min-height: calc(100dvh - var(--header-h))` for the shell, and `width: min(65ch, 100% - 2rem)` for the column — `min()` arguments are implicit calc() so `100% - 2rem` works without wrapping it."
+    },
+    "cheatSheet": [
+      {"item": "calc(100% - 250px)", "note": "Mix relative + absolute units — the headline use"},
+      {"item": "calc(100% - 40px)  not  calc(100% -40px)", "note": "Whitespace REQUIRED around + and -"},
+      {"item": "calc(2rem * 1.5)", "note": "Multiply: one side must be unitless"},
+      {"item": "calc(100% / 3)", "note": "Divide: right side must be unitless"},
+      {"item": "calc(var(--space) * 3)", "note": "Token math with custom properties"},
+      {"item": "calc((100% - (n-1)*gap) / n)", "note": "Manual equal-column width formula"},
+      {"item": "min-height: calc(100dvh - var(--header))", "note": "Fill space below a fixed header"},
+      {"item": "clamp(MIN, calc(...), MAX)", "note": "Bound a fluid calc() result"},
+      {"item": "min(100%, 60ch) / max(1rem, 5vw)", "note": "Args are implicit calc(); single-sided bounds"},
+      {"item": "round(nearest, x, 8px)", "note": "Snap to a step grid (2024+ Baseline)"},
+      {"item": "@property { syntax:'<length>' }", "note": "Type-safe, animatable custom prop for calc chains"}
+    ],
+    "summary": "- `calc()` does **math at layout time**, letting you mix unit types CSS otherwise can't combine — `calc(100% - 250px)`, `calc(1rem + 2vw)`.\n- It resolves in two stages: absolute terms fold early (computed-value time), percentage/viewport/font terms resolve at **used-value time** when the box is sized.\n- **Whitespace is mandatory** around `+`/`-`; `*` needs one unitless side, `/` needs a unitless divisor; type/syntax errors silently drop the declaration (IACVT).\n- It's the foundation of the CSS math family — pair with **custom properties** for tokens, and prefer **`clamp()`/`min()`/`max()`** (each arg is an implicit calc) for anything responsive.\n- Cost equals the property it's on: free for static inputs, reflow when inputs change — never animate a geometric `calc()` per frame; use `transform` instead."
+  },
+  "demos": ["clamp-calc"]
+}

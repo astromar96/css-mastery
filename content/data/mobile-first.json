@@ -1,0 +1,179 @@
+{
+  "id": "mobile-first",
+  "category": "responsive",
+  "title": "Mobile-First Design",
+  "icon": "📲",
+  "level": "intermediate",
+  "summary": "Build the small-screen layout as the unconditional base, then add complexity upward with min-width queries.",
+  "tags": ["mobile-first", "responsive", "media-queries", "min-width", "progressive-enhancement", "breakpoints"],
+  "sections": {
+    "definition": "Mobile-first design means you write your **base CSS for the smallest screen first** — no media query needed — and then *add* styles for larger viewports using `min-width` media queries (or, in 2026, container queries). The narrow layout is the default; everything else is an enhancement layered on top.\n\nThe opposite, desktop-first, starts with a wide layout as the default and uses `max-width` queries to *subtract* and rearrange things as the screen shrinks. Both can produce the same final pixels, but the direction you build in changes how your code reads, how it cascades, and how it degrades.\n\nThe deeper idea is **progressive enhancement applied to layout**. The cheapest, most constrained context (a phone on a slow network) gets a complete, working experience from the unconditional rules. More capable contexts then opt into extra columns, spacing, and richer composition. Because `min-width` queries stack additively and never need to be \"undone,\" the cascade stays predictable: a property set at one breakpoint is only overridden by an *equal-or-larger* breakpoint, matching the natural source order top-to-bottom.\n\nMobile-first is a *methodology*, not a CSS feature. There is no `mobile-first` keyword — it's a discipline expressed through ordinary media queries, the cascade, and source order."
+    ,
+    "whyItExists": "Before responsive design, teams shipped a desktop site plus a separate `m.example.com` built on user-agent sniffing. That meant two codebases, brittle device detection, and a degraded \"mobile\" experience that was always behind. Ethan Marcotte's 2010 *Responsive Web Design* unified them with fluid grids, flexible images, and media queries — one document, many viewports.\n\nLuke Wroblewski's *Mobile First* (2011) added the strategic argument: design for the constrained context first because it forces ruthless prioritization (small screens have no room for clutter) and because mobile traffic was overtaking desktop. Technically, mobile-first also dovetailed with performance: phones were slow, so the base experience should be the lightweight one, with heavier desktop layout rules gated behind `min-width`.\n\nThe practical clincher is the cascade. Desktop-first `max-width` queries require you to repeatedly override and reset desktop assumptions on smaller screens, which spirals into specificity wars and `!important`. Mobile-first `min-width` queries only ever *add*, so the code mirrors how the cascade already resolves — later, larger breakpoints win. That alignment is why mobile-first became the default professional approach and why most CSS frameworks (Tailwind, Bootstrap 4+) are mobile-first by construction."
+    ,
+    "howItWorks": "A media query is a conditional block: the rules inside apply only when the media condition evaluates true *for the current viewport state*. Browsers re-evaluate these conditions continuously as the viewport changes (resize, rotation, zoom), and matching/unmatching queries are folded into the normal cascade.\n\nThe key mechanics:\n\n- **Unconditional base rules always apply.** Your non-media-query CSS is the floor. A `min-width: 768px` block layers *on top* only when the viewport is at least 768px wide; below that, only the base rules win.\n- **Same specificity → source order decides.** A media query does not add specificity. So `.card { padding: 16px }` followed later by `@media (min-width: 768px) { .card { padding: 32px } }` works because the second rule comes later in source order. If you wrote them in the reverse order, the 16px would win at all widths. This is why min-width queries are conventionally written ascending.\n- **Resolution order:** the browser collects all matching declarations, sorts by origin/importance, then specificity, then source order, and the last winner is used (computed value). Toggling a query on/off changes which declarations are in the matching set, triggering style recalculation and a layout pass if box geometry changed.\n- **`width` resolves against the layout viewport**, controlled by `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">`. Without that tag, mobile Safari assumes a 980px layout viewport and renders the desktop layout shrunk down — your media queries effectively never match the real device width.\n- **Container queries** (`@container`) extend this idea: instead of querying the viewport, you query a component's own container, so a card can be \"mobile\" inside a sidebar even on a desktop screen. The same min-first discipline applies."
+    ,
+    "syntax": [
+      {
+        "caption": "The non-negotiable viewport meta tag — without it, mobile-first queries don't match the device width",
+        "lang": "html",
+        "code": "<!-- In <head>. width=device-width maps the layout viewport to the\n     physical CSS pixels of the device; initial-scale=1 prevents zoom. -->\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />"
+      },
+      {
+        "caption": "Mobile-first skeleton: base rules first, then ascending min-width enhancements",
+        "lang": "css",
+        "code": "/* 1. BASE: smallest screen. No media query. Single column. */\n.layout {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 1rem;\n  padding: 1rem;\n}\n\n/* 2. Tablet and up: add a second column. */\n@media (min-width: 48rem) { /* 768px */\n  .layout {\n    grid-template-columns: 2fr 1fr;\n    padding: 2rem;\n  }\n}\n\n/* 3. Desktop and up: wider gutters, capped width. */\n@media (min-width: 64rem) { /* 1024px */\n  .layout {\n    gap: 2rem;\n    max-inline-size: 75rem;\n    margin-inline: auto;\n  }\n}"
+      },
+      {
+        "caption": "Modern range syntax (Baseline 2023) — clearer than min-width for bounded ranges",
+        "lang": "css",
+        "code": "/* Old: @media (min-width: 48rem) and (max-width: 63.999rem) */\n@media (48rem <= width < 64rem) {\n  .only-on-tablet { display: block; }\n}\n\n/* Still mobile-first in spirit: prefer single-bound min queries\n   and reserve ranges for the rare \"tablet-only\" tweak. */\n@media (width >= 48rem) {\n  .nav { flex-direction: row; }\n}"
+      },
+      {
+        "caption": "Container-query take on mobile-first: component adapts to its own width, not the viewport",
+        "lang": "css",
+        "code": ".card-wrap { container-type: inline-size; }\n\n/* BASE: stacked, works in any narrow container. */\n.card { display: grid; grid-template-columns: 1fr; gap: .75rem; }\n\n/* ENHANCE: only when the CARD's container is wide enough. */\n@container (min-width: 28rem) {\n  .card { grid-template-columns: 8rem 1fr; }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "@media (min-width: …)",
+        "values": "<length> e.g. 48rem, 768px",
+        "description": "Applies enclosed rules when the viewport width is >= the value. The core building block of mobile-first; stacks additively in ascending order."
+      },
+      {
+        "name": "width / range syntax",
+        "values": "@media (width >= 48rem), (48rem <= width < 64rem)",
+        "description": "Baseline 2023 range comparisons. Replaces verbose min-/max- pairs and avoids the off-by-one 'max-width: 767.98px' hack."
+      },
+      {
+        "name": "viewport meta",
+        "values": "width=device-width, initial-scale=1",
+        "description": "HTML tag, not CSS. Makes the layout viewport equal device width so media queries see real device pixels. Omitting it breaks mobile-first entirely."
+      },
+      {
+        "name": "@container (min-width: …)",
+        "values": "<length>, requires container-type on an ancestor",
+        "description": "Queries a containment context instead of the viewport. Enables truly component-scoped mobile-first. Baseline 2023."
+      },
+      {
+        "name": "prefers-reduced-motion / prefers-color-scheme",
+        "values": "no-preference | reduce ; light | dark",
+        "description": "Capability/preference media features. Mobile-first thinking extends here: assume a safe default, enhance based on user/device capability."
+      },
+      {
+        "name": "clamp()",
+        "values": "clamp(min, preferred, max)",
+        "description": "Fluid sizing that often removes breakpoints entirely, e.g. font-size: clamp(1rem, 2.5vw, 1.5rem). Mobile-first by nature: the min is the small-screen value."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Mobile-first vs desktop-first: direction of the cascade and what each query does",
+        "ascii": "MOBILE-FIRST (add upward)        DESKTOP-FIRST (subtract down)\n\n  base  (no query)  ........        base  (no query)  ........\n   |    1 column                     |    3 columns\n   v    +-----------+                v    +---+---+---+\n        |  content  |                     | a | b | c |\n        +-----------+                     +---+---+---+\n   |                                 |\n @min-width:768px  (ADD col)       @max-width:767px (REMOVE cols)\n   v    +-----+-----+                v    +-----------+\n        |  a  |  b  |                     |  stacked  |\n        +-----+-----+                     +-----------+\n\n later/larger query wins ->        smaller query must override ->\n matches source order, no          fights the base, needs resets\n resets needed (clean cascade)     (specificity creep)"
+      },
+      {
+        "caption": "How a min-width query layers onto the base across viewport widths",
+        "ascii": "viewport:  320px      768px        1024px       1440px\n          |---------|------------|------------|--------->\nbase      [============== always applies ==============]\nmin 768   . . . . . [========= applies =================]\nmin 1024  . . . . . . . . . . . [===== applies =========]\n\nresult @  base       base+768     base+768+1024\n          (1 col)    (2 col)      (2 col, capped)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does 'mobile-first' actually mean in CSS, and how is it different from just being responsive?",
+        "a": "**Mobile-first** is a *build direction*: your unconditional base CSS targets the smallest screen, and you add `min-width` media queries to enhance for larger viewports. **Responsive** is the broader umbrella — a site that adapts to viewport size at all — which you can implement either mobile-first (`min-width`, add up) or desktop-first (`max-width`, subtract down).\n\nSo every mobile-first site is responsive, but not every responsive site is mobile-first. The distinction matters because mobile-first aligns with the cascade (later/larger queries win by source order, so you never reset), tends to ship a lighter base experience, and forces content prioritization for the constrained context.",
+        "level": "junior"
+      },
+      {
+        "q": "Why do mobile-first stylesheets use min-width queries in ascending order, and what breaks if you reorder them?",
+        "a": "Media queries don't add specificity. When two rules have equal specificity, **source order decides** — the later one wins. Mobile-first relies on this: the base rule comes first, then `min-width: 768px`, then `min-width: 1024px`. At 1200px all three match, and the 1024px block (last in source) wins, which is exactly what you want.\n\nIf you put the larger query *before* the base, or descending, the base rule (being later) would override the larger-screen rule even when the larger query matches — your desktop styles silently disappear. The fix isn't `!important`; it's correct ordering. This is also why CSS preprocessors and bundlers that hoist/merge media queries must preserve relative order carefully.",
+        "level": "mid"
+      },
+      {
+        "q": "A teammate sets breakpoints at exactly the dimensions of an iPhone and an iPad. Critique that approach.",
+        "a": "Device-specific breakpoints are an anti-pattern. There are thousands of viewport sizes; pinning to today's iPhone/iPad widths breaks on the next device, on split-screen/multitasking, on browser chrome differences, on desktop window resizing, and on zoom. You end up chasing a moving target.\n\nThe staff-level approach is **content-driven breakpoints**: start narrow, widen the browser, and add a breakpoint only at the width where the *content itself* starts to look bad (line lengths get too long, a row has awkward whitespace, a grid wants another column). Use `rem`/`em` units so breakpoints scale with the user's font size and survive zoom. Better still, reduce breakpoint count with intrinsic techniques — `clamp()` for fluid type/space, `grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr))` for self-wrapping grids, and **container queries** so components respond to their own space rather than the viewport. Breakpoints become the exception, not the scaffolding.",
+        "level": "senior"
+      },
+      {
+        "q": "Mobile-first is about a lighter base experience. How do you make that real beyond CSS, especially for performance and not just layout?",
+        "a": "Layout direction alone doesn't make a site fast — you have to keep heavy work *out* of the base path and gate it behind capability/size signals.\n\n- **Conditionally loaded CSS:** `<link rel=\"stylesheet\" media=\"(min-width: 64rem)\" href=\"desktop.css\">` — non-matching stylesheets download at low priority and don't block first render on mobile.\n- **Responsive images:** `srcset`/`sizes` and `<picture>` so phones fetch small images; never ship a 2400px hero to a 360px screen. Add `loading=\"lazy\"` and `decoding=\"async\"`.\n- **Defer desktop-only JS:** code-split heavy widgets (maps, rich editors) and load them only when a `matchMedia('(min-width: 64rem)')` query matches, or on interaction.\n- **CSS containment & content-visibility:** `content-visibility: auto` to skip rendering offscreen sections, which disproportionately helps low-end mobile CPUs.\n- **Critical CSS inlined** for the mobile base, the rest async.\n\nMeasure on a throttled mid-tier Android in DevTools (4x CPU, Slow 4G), watch LCP/CLS/INP, and verify the *base* path is the cheap one. Mobile-first only pays off if the smallest experience is genuinely the lightest one, not the desktop bundle with CSS reshuffled.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Mobile-first card grid with auto-enhancing columns",
+        "html": "<div class=\"grid\">\n  <article class=\"card\">One</article>\n  <article class=\"card\">Two</article>\n  <article class=\"card\">Three</article>\n  <article class=\"card\">Four</article>\n</div>",
+        "css": ".grid {\n  display: grid;\n  grid-template-columns: 1fr;   /* BASE: single column */\n  gap: 1rem;\n  padding: 1rem;\n}\n.card {\n  background: #1e293b;\n  color: #e2e8f0;\n  padding: 1.5rem;\n  border-radius: .75rem;\n  font-family: system-ui, sans-serif;\n}\n@media (min-width: 40rem) {        /* 640px: 2 columns */\n  .grid { grid-template-columns: repeat(2, 1fr); }\n}\n@media (min-width: 60rem) {        /* 960px: 4 columns */\n  .grid { grid-template-columns: repeat(4, 1fr); }\n}",
+        "explanation": "Notice the **base is the simplest case** (one column) and each query only *adds* columns. Resize the preview: the grid goes 1 → 2 → 4 with no overrides being undone. The same effect with fewer queries: `grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr))` — try swapping it in and removing both media queries."
+      },
+      {
+        "title": "Mobile-first nav: stacked menu becomes a horizontal bar",
+        "html": "<nav class=\"nav\">\n  <a class=\"brand\" href=\"#\">Acme</a>\n  <ul class=\"links\">\n    <li><a href=\"#\">Home</a></li>\n    <li><a href=\"#\">Pricing</a></li>\n    <li><a href=\"#\">Docs</a></li>\n    <li><a href=\"#\">Contact</a></li>\n  </ul>\n</nav>",
+        "css": ".nav {\n  display: flex;\n  flex-direction: column;   /* BASE: stack vertically on phones */\n  gap: .5rem;\n  padding: 1rem;\n  background: #0f172a;\n  font-family: system-ui, sans-serif;\n}\n.brand { color: #38bdf8; font-weight: 700; text-decoration: none; }\n.links {\n  list-style: none; margin: 0; padding: 0;\n  display: flex; flex-direction: column; gap: .5rem;\n}\n.links a { color: #e2e8f0; text-decoration: none; }\n@media (min-width: 45rem) {  /* 720px: lay it out in a row */\n  .nav { flex-direction: row; align-items: center; justify-content: space-between; }\n  .links { flex-direction: row; gap: 1.5rem; }\n}",
+        "explanation": "The base uses `flex-direction: column` so everything stacks — perfect for a narrow screen with no JS hamburger needed. The single `min-width` query flips both the outer nav and the link list to `row`. Widen the preview past 720px to see it snap into a horizontal bar. This is the cleanest mobile-first pattern: one default, one enhancement."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Forgetting the `<meta name=\"viewport\">` tag. The page renders at a 980px layout viewport on phones, zoomed out, and your min-width queries never match the real device width.",
+        "fix": "Always add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">` in `<head>`. Don't add `maximum-scale=1` or `user-scalable=no` — that breaks pinch-zoom accessibility."
+      },
+      {
+        "mistake": "Mixing `min-width` and `max-width` queries randomly, or writing them out of order, so larger-screen rules get overridden by the base because of source order.",
+        "fix": "Commit to mobile-first: base rules first, then ascending `min-width` blocks. If you truly need a bounded range, use the range syntax `(48rem <= width < 64rem)` and keep it after the base."
+      },
+      {
+        "mistake": "Pixel-perfect breakpoints tied to specific devices (e.g. 375px, 414px), plus `max-width: 767.98px` off-by-one hacks to avoid overlap.",
+        "fix": "Use content-driven breakpoints in `rem`/`em`, and use range syntax (`width < 48rem`) which has no overlap, eliminating the `.98px` workaround entirely."
+      },
+      {
+        "mistake": "Treating mobile-first as purely a CSS ordering trick while still shipping the full desktop JS/image payload to phones, so 'mobile-first' is slower on mobile.",
+        "fix": "Pair the CSS approach with responsive images (`srcset`/`sizes`), media-gated stylesheets, and code-split/deferred desktop-only JS so the base path is genuinely the lightest."
+      }
+    ],
+    "performance": "Media queries themselves are cheap to evaluate — the browser maintains the matching set and only re-runs **style recalculation** when a query toggles (typically on resize/rotation/zoom). What costs is what the toggle *changes*: altering `grid-template-columns`, `flex-direction`, widths, or display triggers a **layout (reflow)** pass on the affected subtree, and possibly **paint** and **composite**. During a resize drag this can fire many times, so debounce any JS that reacts to `matchMedia` change events, and prefer pure-CSS responsiveness over JS layout.\n\nThe bigger performance story is *delivery*, which is where mobile-first earns its name. (1) A non-matching `<link media=\"(min-width: …)\">` stylesheet is fetched at low priority and never render-blocks the mobile base — a real win for LCP on phones. (2) `content-visibility: auto` on long pages lets the browser skip layout/paint for offscreen sections, hugely helpful on low-end mobile CPUs (combine with `contain-intrinsic-size` to avoid scroll jumps). (3) Responsive images via `srcset`/`sizes` cut bytes more than any CSS trick. (4) Avoid layout thrash: don't read `getBoundingClientRect()` then write styles in the same frame.\n\nMeasure on the constrained context, not your laptop: Chrome DevTools with 4–6x CPU throttling and Slow 4G, Lighthouse mobile, and the Web Vitals — LCP (largest paint), CLS (reserve space for images/ads to avoid shift when columns change), and INP (interaction latency). If the *base* (mobile) path isn't your cheapest path, your mobile-first is in name only."
+    ,
+    "browserCompat": "The fundamentals are universally supported and have been for over a decade: `@media` with `min-width`/`max-width`, the viewport meta tag, Flexbox, and CSS Grid all work in every browser you'll target in 2026.\n\n**Media query range syntax** (`width >= 48rem`, `48rem <= width < 64rem`) reached **Baseline in 2023** (Chrome/Edge 104, Firefox 63 behind-flag then on by 2022, Safari 16.4). It's safe for modern projects; if you must support very old browsers, keep `min-width`/`max-width` fallbacks or let a build tool (postcss-media-minmax) downcompile.\n\n**Container queries** (`@container`, `container-type`) and **container query units** (`cqi`, `cqw`) are **Baseline 2023** — broadly safe now, but verify on your analytics tail and provide a viewport-query fallback for legacy. **`content-visibility`** is supported in Chromium and Safari 18+; Firefox shipped it more recently, so treat it as a progressive enhancement (it degrades to normal rendering).\n\nMobile Safari quirks to know: the dynamic viewport (`100vh` includes the collapsing toolbar, causing jumps) — prefer `100svh`/`100dvh`/`100lvh` (Baseline 2023). Also, iOS auto-zooms form inputs whose font-size is under 16px; set inputs to at least `1rem` to prevent it. As always, confirm anything you're unsure about on caniuse.com / the MDN Baseline badges rather than trusting memory."
+    ,
+    "bestPractices": [
+      "Write the base (no media query) for the smallest screen, then enhance upward with ascending `min-width` queries — never start from desktop and subtract.",
+      "Always include `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">`; never disable user scaling.",
+      "Use `rem`/`em` for breakpoints so they scale with user font-size and survive zoom; reserve `px` for hairline borders, not breakpoints.",
+      "Choose breakpoints based on where your content breaks, not on device dimensions. Fewer, content-driven breakpoints beat a dozen device ones.",
+      "Reach for intrinsic techniques first — `clamp()`, `minmax()`, `repeat(auto-fit, …)` — and add breakpoints only when those can't express the change.",
+      "Prefer container queries for reusable components so they adapt to their slot, not the global viewport.",
+      "Make mobile-first real at the network layer: responsive images, media-gated CSS, deferred desktop-only JS.",
+      "Use `100dvh`/`100svh` instead of `100vh` for full-height mobile layouts to avoid the iOS toolbar jump."
+    ],
+    "relatedConcepts": ["media-queries", "container-queries", "css-grid", "flex-container", "clamp", "viewport-units", "responsive-images", "specificity"],
+    "exercises": [
+      "Take an existing desktop-first stylesheet (with `max-width` queries) and rewrite it mobile-first: move the smallest-screen styles into the unconditional base and convert every query to ascending `min-width`. Confirm the rendered result is identical at all widths.",
+      "Build a 3-up feature section that is 1 column on phones, 2 columns from 40rem, and 3 from 64rem — using only media queries. Then rebuild it with a single `repeat(auto-fit, minmax(16rem, 1fr))` and zero media queries; compare the two.",
+      "Replace a fixed `font-size` + breakpoint pair with a single `clamp(1rem, 0.5rem + 2vw, 1.5rem)` and verify the type scales smoothly with no jumps when resizing.",
+      "Convert a card component from viewport media queries to a container query so the same card renders compact in a 20rem sidebar and expanded in a 50rem main column on the *same* page.",
+      "Add a `<link rel=\"stylesheet\" media=\"(min-width: 64rem)\">` for desktop-only styles and confirm in DevTools' Network panel that it loads at low priority on a narrow viewport.",
+      "Audit a page on a throttled mobile profile (4x CPU, Slow 4G) and reduce its LCP by serving responsive images and inlining critical mobile CSS."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a mobile-first pricing layout. On phones the three plan cards stack in one column with comfortable padding. From 48rem they sit in a 3-column row, the middle 'Pro' card slightly emphasized (scaled up). The whole row should cap at 60rem and center on very wide screens. Use only mobile-first CSS — base first, then ascending min-width queries.",
+      "starterHtml": "<section class=\"plans\">\n  <article class=\"plan\">\n    <h3>Basic</h3><p class=\"price\">$9</p>\n  </article>\n  <article class=\"plan featured\">\n    <h3>Pro</h3><p class=\"price\">$29</p>\n  </article>\n  <article class=\"plan\">\n    <h3>Team</h3><p class=\"price\">$99</p>\n  </article>\n</section>",
+      "starterCss": ".plans {\n  /* TODO: base = single column stack */\n}\n.plan {\n  background: #1e293b;\n  color: #e2e8f0;\n  padding: 1.5rem;\n  border-radius: .75rem;\n  text-align: center;\n  font-family: system-ui, sans-serif;\n}\n.price { font-size: 2rem; font-weight: 700; }\n\n/* TODO: from 48rem -> 3 columns, cap width, center, emphasize .featured */",
+      "solution": ".plans {\n  display: grid;\n  grid-template-columns: 1fr;   /* BASE: stacked single column */\n  gap: 1rem;\n  padding: 1rem;\n}\n.plan {\n  background: #1e293b;\n  color: #e2e8f0;\n  padding: 1.5rem;\n  border-radius: .75rem;\n  text-align: center;\n  font-family: system-ui, sans-serif;\n}\n.price { font-size: 2rem; font-weight: 700; }\n\n@media (min-width: 48rem) {\n  .plans {\n    grid-template-columns: repeat(3, 1fr);\n    align-items: center;       /* let featured card grow taller */\n    max-inline-size: 60rem;\n    margin-inline: auto;\n    gap: 1.5rem;\n  }\n  .featured {\n    transform: scale(1.06);\n    outline: 2px solid #38bdf8;\n  }\n}",
+      "hint": "The base must be the single-column phone layout with no media query. Everything you add at `min-width: 48rem` — the 3 columns, the width cap with `margin-inline: auto`, and the `.featured` emphasis — only layers on top; you never need to undo anything from the base."
+    },
+    "cheatSheet": [
+      {"item": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">", "note": "Mandatory. Without it, none of your mobile-first queries work on phones."},
+      {"item": "/* base rules */ then @media (min-width: …) {…}", "note": "Smallest screen is the default; enhance upward. Never start from desktop."},
+      {"item": "@media (min-width: 48rem) { … }", "note": "Tablet-and-up enhancement. Use rem so it scales with user font size."},
+      {"item": "@media (width >= 48rem) { … }", "note": "Modern range syntax (Baseline 2023). Cleaner than min-width."},
+      {"item": "@media (48rem <= width < 64rem) { … }", "note": "Bounded 'tablet-only' tweak without the 767.98px off-by-one hack."},
+      {"item": "grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr))", "note": "Self-wrapping grid — often replaces breakpoints entirely."},
+      {"item": "font-size: clamp(1rem, 0.5rem + 2vw, 1.5rem)", "note": "Fluid type, no breakpoint. Min is the mobile value."},
+      {"item": "@container (min-width: 28rem) { … }  + container-type: inline-size", "note": "Component-scoped mobile-first; responds to its slot, not the viewport."},
+      {"item": "height: 100dvh / 100svh", "note": "Use instead of 100vh to dodge the iOS toolbar jump."},
+      {"item": "<link rel=\"stylesheet\" media=\"(min-width: 64rem)\" href=\"desktop.css\">", "note": "Desktop CSS loads at low priority on phones — real perf win."}
+    ],
+    "summary": "- **Mobile-first = base CSS for the smallest screen, then `min-width` queries that only ever ADD.** It mirrors the cascade (later/larger wins by source order), so you never reset or fight specificity.\n- **The viewport meta tag is non-negotiable** — without `width=device-width`, your queries don't match real device widths and the whole approach fails.\n- **Pick content-driven breakpoints in `rem`**, not device dimensions; widen the browser and add a breakpoint only where the content actually breaks.\n- **Reduce breakpoints with intrinsic CSS** (`clamp()`, `minmax()`, `auto-fit`) and use **container queries** so components adapt to their own space.\n- **Make it real on the network**: responsive images, media-gated CSS, deferred desktop JS — so the mobile base is genuinely the lightest path. Measure on throttled mobile, watch LCP/CLS/INP."
+  },
+  "demos": ["responsive-preview"]
+}

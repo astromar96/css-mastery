@@ -1,0 +1,174 @@
+{
+  "id": "colors",
+  "category": "core",
+  "title": "Colors",
+  "icon": "🌈",
+  "level": "beginner",
+  "summary": "How CSS names, computes, and renders color — from hex to oklch, alpha, color-mix(), and wide-gamut displays.",
+  "tags": ["color", "hex", "rgb", "hsl", "oklch", "alpha", "color-mix"],
+  "sections": {
+    "definition": "A CSS color is a value that tells the browser what hue to paint for a given property — most commonly text (`color`), backgrounds (`background-color`), and borders (`border-color`). At its simplest you write a keyword (`red`), a hex code (`#ff0000`), or a function like `rgb(255 0 0)`, and the pixel turns that color.\n\nUnder the hood every color is just a point in a *color space* plus an optional alpha (opacity) channel. The sRGB color space backs the classic formats (hex, `rgb()`, `hsl()`), while modern formats like `oklch()`, `lab()`, and `color(display-p3 ...)` describe colors in perceptual or wide-gamut spaces that older formats literally cannot express.\n\nColor in CSS is also *contextual*: the keyword `currentColor` resolves to whatever `color` is, and `transparent` is shorthand for a fully transparent black. Understanding that a color is data — convertible, mixable, relative — is what separates someone who memorizes hex codes from someone who builds a real design system.",
+    "whyItExists": "Screens render images by driving red, green, and blue subpixels. CSS needs a portable, text-based way to specify those values so the same stylesheet produces the same color on any device. Hex and `rgb()` map almost directly to that hardware model, which is why they were the first formats.\n\nBut raw RGB is terrible for humans to reason about: nudging a color lighter or shifting its hue means recomputing three coupled numbers. `hsl()` arrived to make hue/saturation/lightness independently tunable. The deeper problem is that sRGB is *perceptually non-uniform* — equal numeric steps don't look like equal visual steps, and HSL lightness lies (yellow at 50% looks far brighter than blue at 50%). Modern formats (`oklch`, `lab`) and tools (`color-mix()`, relative color syntax) exist to give designers perceptually consistent, programmable color, plus access to the wider gamuts that modern displays can show but sRGB cannot reach.",
+    "howItWorks": "When the cascade resolves a color value, the browser parses it into an internal representation, then converts it to the device's output space at paint time.\n\n- **Parsing & computed value:** Most color values compute to themselves but in a canonical form. Historically that was sRGB `rgb()`/`rgba()`; modern engines increasingly preserve the authored color space (e.g. an `oklch()` stays `oklch()` as a computed value) so animations and `color-mix()` interpolate correctly.\n- **`currentColor` resolution:** `currentColor` is resolved as the computed value of the `color` property, then inherited by descendants — which is why an SVG `fill: currentColor` follows surrounding text color.\n- **Gamut mapping:** If a color (say a vivid `display-p3` value) falls outside what the screen can display, the browser performs gamut mapping — clipping or, per CSS Color 4, applying a chroma-reduction algorithm in OKLCH to find the nearest displayable color rather than naively clipping channels.\n- **Alpha compositing:** A color with alpha < 1 is blended over whatever is behind it using the Porter-Duff *source-over* formula per channel: `result = src·α + dst·(1−α)`. This happens at paint/composite time and is why stacked translucent layers darken or lighten predictably.\n- **Interpolation:** When a color animates or is mixed, the browser interpolates within a color space. The space matters enormously: mixing red→green through sRGB passes muddy brown, while through OKLCH it passes through clean, evenly-bright hues.",
+    "syntax": [
+      {
+        "caption": "The common color formats, all producing usable values",
+        "lang": "css",
+        "code": ".swatch {\n  /* named keyword */\n  color: rebeccapurple;\n\n  /* hex: #RGB, #RGBA, #RRGGBB, #RRGGBBAA */\n  background: #663399;\n  border-color: #6939; /* shorthand with alpha */\n\n  /* modern space-separated rgb (no commas) + slash alpha */\n  outline-color: rgb(102 51 153 / 0.5);\n\n  /* hsl: hue saturation lightness */\n  box-shadow: 0 0 4px hsl(270 50% 40% / 0.75);\n}"
+      },
+      {
+        "caption": "Modern perceptual & wide-gamut colors, mixing, and relative syntax",
+        "lang": "css",
+        "code": ":root {\n  --brand: oklch(0.55 0.18 280); /* L chroma hue */\n  --brand-p3: color(display-p3 0.4 0.2 0.6);\n}\n\n.btn {\n  background: var(--brand);\n  /* mix two colors in a chosen space */\n  border-color: color-mix(in oklch, var(--brand), black 25%);\n}\n\n.btn:hover {\n  /* relative color syntax: derive from an existing color */\n  background: oklch(from var(--brand) calc(l + 0.1) c h);\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "color",
+        "values": "<color> (keyword | hex | rgb()/rgba() | hsl()/hsla() | hwb() | lab()/lch() | oklab()/oklch() | color() | color-mix() | currentColor | transparent)",
+        "description": "Sets the foreground/text color. Inherited. Also the source for `currentColor` used by borders, outlines, SVG fill, etc."
+      },
+      {
+        "name": "rgb() / rgba()",
+        "values": "rgb(R G B) or rgb(R G B / A); R/G/B as 0-255 or 0%-100%, A as 0-1 or %",
+        "description": "sRGB color by channel. Modern space-separated syntax; `rgba()` is now an alias of `rgb()`. Commas still parse for legacy."
+      },
+      {
+        "name": "hsl() / hwb()",
+        "values": "hsl(H S% L% / A); hwb(H W% B% / A); H in deg/turn/rad/grad",
+        "description": "Cylindrical sRGB models. `hsl` = hue/saturation/lightness; `hwb` = hue + whiteness/blackness. Intuitive but perceptually uneven."
+      },
+      {
+        "name": "oklch() / oklab()",
+        "values": "oklch(L C H / A) with L 0-1 or %, C ~0-0.4, H in deg; oklab(L a b / A)",
+        "description": "Perceptually uniform space. Equal L steps look equally bright across hues — ideal for palettes, gradients, and accessible contrast."
+      },
+      {
+        "name": "color()",
+        "values": "color(<colorspace> c1 c2 c3 / A); spaces: srgb, srgb-linear, display-p3, rec2020, a98-rgb, prophoto-rgb, xyz",
+        "description": "Specifies a color in an explicit color space, including wide-gamut spaces like `display-p3` that exceed sRGB."
+      },
+      {
+        "name": "color-mix()",
+        "values": "color-mix(in <space>, <color> <pct>?, <color> <pct>?)",
+        "description": "Blends two colors in a named interpolation space at paint time. Great for hover states, tints/shades, theme tokens."
+      },
+      {
+        "name": "currentColor",
+        "values": "keyword",
+        "description": "Resolves to the computed `color`. Lets borders, shadows, and SVG icons track text color automatically."
+      },
+      {
+        "name": "transparent",
+        "values": "keyword (= rgb(0 0 0 / 0))",
+        "description": "Fully transparent. Note it is transparent *black*, which matters when it appears as a gradient stop."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How a hex code maps to RGB channels (and the alpha shorthand)",
+        "ascii": "  #  6 6   3 3   9 9   c c\n     \\_/   \\_/   \\_/   \\_/\n      |     |     |     |\n      R     G     B    Alpha\n     0x66  0x33  0x99  0xcc\n     =102  = 51  =153  =204/255 = 0.8\n\n  rgb(102 51 153 / 0.8)\n\n  Short form #639c expands by doubling each digit:\n     #639c  ->  #6633 99cc"
+      },
+      {
+        "caption": "Same lightness, different spaces — why OKLCH wins for palettes",
+        "ascii": "  Pick L=0.6 and sweep hue 0->360:\n\n  OKLCH  | == == == == == == == == |  even brightness\n  HSL    | ## .. ## ## .. ## .. ## |  yellow spikes,\n         |                         |  blue sinks\n\n  '==' bars look the same brightness to the eye.\n  '##/..' bars jump around because HSL L is not\n  perceptual. Use OKLCH when steps must look equal."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between `#fff`, `rgb(255 255 255)`, and `rgba(255,255,255,1)`?",
+        "a": "All three resolve to the same opaque white in sRGB. `#fff` is the 3-digit hex shorthand (each digit doubled to `#ffffff`). `rgb(255 255 255)` is the modern space-separated syntax. `rgba(...)` is the legacy comma form with an explicit alpha — and in modern CSS `rgba()` is just an alias for `rgb()`, so you can add a `/ alpha` to `rgb()` directly. Practically: prefer `rgb(255 255 255)` or `#fff`; reach for the `/ a` slash syntax when you need alpha. The computed value the browser stores is identical.",
+        "level": "junior"
+      },
+      {
+        "q": "What is `currentColor` and why is it useful?",
+        "a": "`currentColor` is a keyword that resolves to the element's computed `color` value. Because `color` inherits, `currentColor` effectively gives you a 'follow the text color' token. Common uses: `border: 1px solid currentColor` so a button's border matches its text; SVG icons with `fill: currentColor` so one icon recolors itself based on context (hover, dark mode, disabled). It removes duplication — you set `color` once and borders, underlines (via decoration), shadows, and inline SVGs track it. A senior tell is using it to build themeable components where only one property needs to change to retint an entire control.",
+        "level": "junior"
+      },
+      {
+        "q": "Why might a designer prefer OKLCH over HSL for a color system, and what breaks if you don't?",
+        "a": "HSL's lightness is not perceptually uniform: `hsl(60 100% 50%)` (yellow) looks far brighter than `hsl(240 100% 50%)` (blue) despite both claiming 50% lightness. So if you build a palette by holding L constant and rotating hue, your swatches will look uneven and accessible contrast becomes unpredictable. OKLCH is built on the Oklab perceptual model: equal `L` steps look equally bright across all hues, and `C` (chroma) is roughly perceptual saturation. This means you can programmatically generate tints/shades (just step `L`), build gradients that don't pass through muddy mid-tones, and reason about contrast more reliably. If you ignore this, automated palettes have hot/cold spots, hover states feel inconsistent, and you waste time hand-tuning what should be formulaic. The trade-off: OKLCH can produce out-of-gamut colors that need gamut mapping, and you must provide sRGB fallbacks for very old engines (rare in 2026).",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how alpha compositing works and why stacking two 50%-opacity black layers does not produce 100% black.",
+        "a": "Alpha compositing uses the Porter-Duff *source-over* operator. For each channel: `out = src·αsrc + dst·αdst·(1 − αsrc)`, and the resulting alpha is `αsrc + αdst·(1 − αsrc)`. Take a white background (dst = 1, opaque) and overlay 50% black: `out = 0·0.5 + 1·1·0.5 = 0.5` → mid-gray. Now overlay a *second* 50% black on that gray: `out = 0·0.5 + 0.5·1·0.5 = 0.25` → 75% toward black, not 100%. Each layer only removes half of the *remaining* light, so you asymptotically approach but never reach pure black. This is exactly why translucent overlays compound non-linearly, why `color-mix()` (which works on premultiplied values) is more predictable for blending two specific colors, and why you should set a solid color rather than stacking many translucent layers if you need an exact result. Bonus depth: compositing is typically done in non-linear sRGB by default, which is why some blend results look 'wrong' compared to physically-linear light mixing — `color-interpolation` / linear-light spaces address that.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "currentColor-driven icon button",
+        "html": "<button class=\"icon-btn\">\n  <svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\">\n    <path d=\"M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z\" fill=\"currentColor\"/>\n  </svg>\n  Favorite\n</button>",
+        "css": ".icon-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.5rem;\n  padding: 0.6rem 1rem;\n  font: 600 14px system-ui, sans-serif;\n  color: oklch(0.55 0.18 280);\n  background: transparent;\n  border: 2px solid currentColor;\n  border-radius: 8px;\n  cursor: pointer;\n}\n.icon-btn:hover {\n  /* one property change retints text, border, AND the svg */\n  color: oklch(0.45 0.2 280);\n}",
+        "explanation": "Notice only `color` changes on hover, yet the text, the 2px border (via `currentColor`), and the SVG star (via `fill: currentColor`) all retint together. This is the cleanest way to keep a component's accent in sync — no repeated hex codes, no JS."
+      },
+      {
+        "title": "Auto-generated tint/shade palette with color-mix()",
+        "html": "<div class=\"ramp\">\n  <span class=\"s s1\">100</span>\n  <span class=\"s s2\">300</span>\n  <span class=\"s s3\">500</span>\n  <span class=\"s s4\">700</span>\n  <span class=\"s s5\">900</span>\n</div>",
+        "css": ":root { --brand: oklch(0.6 0.17 250); }\n.ramp { display: flex; font: 600 12px system-ui, sans-serif; }\n.s {\n  flex: 1;\n  padding: 1.5rem 0;\n  text-align: center;\n  color: white;\n}\n.s1 { background: color-mix(in oklch, var(--brand), white 60%); color: #111; }\n.s2 { background: color-mix(in oklch, var(--brand), white 30%); color: #111; }\n.s3 { background: var(--brand); }\n.s4 { background: color-mix(in oklch, var(--brand), black 25%); }\n.s5 { background: color-mix(in oklch, var(--brand), black 50%); }",
+        "explanation": "A full 5-step ramp derived from a single `--brand` token. Mixing toward white/black *in oklch* keeps the steps perceptually even and the hue stable. Change `--brand` once and the entire scale regenerates — the foundation of a maintainable design system."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `opacity` to make a single color translucent, which also fades the element's text and children.",
+        "fix": "`opacity` applies to the whole element (and creates a stacking context). To make only the color translucent, put the alpha in the color itself: `background: rgb(0 0 0 / 0.5)` or `color-mix(in srgb, blue, transparent 50%)`."
+      },
+      {
+        "mistake": "Treating `transparent` as 'transparent white' in gradients, getting an unexpected gray fade.",
+        "fix": "`transparent` is transparent *black* (`rgb(0 0 0 / 0)`). When fading an image edge, interpolate to the same hue with zero alpha: `linear-gradient(white, rgb(255 255 255 / 0))` instead of `linear-gradient(white, transparent)`."
+      },
+      {
+        "mistake": "Building a palette by holding HSL lightness constant and assuming swatches look equally bright.",
+        "fix": "HSL lightness is not perceptual. Use `oklch()` and hold `L` constant for visually even brightness, or use `color-mix(in oklch, ...)` to generate steps."
+      },
+      {
+        "mistake": "Hardcoding hex values everywhere, so theming or a hover tweak means editing dozens of rules.",
+        "fix": "Define colors as custom properties (`--brand`) and derive variants with `color-mix()` / relative color syntax. Change the token in one place."
+      }
+    ],
+    "performance": "Color values themselves are cheap — parsing happens once and the result is cached on the computed style. The cost is in *what color triggers*. Changing `color` or `background-color` causes a **repaint** of the affected element, but not layout (no reflow) since color never affects geometry. Animating color is therefore relatively safe, but it is a paint-bound operation: a full-screen background color transition repaints a large area every frame, which can drop frames on low-end devices.\n\nAlpha and `color-mix()` add per-pixel blending work at composite time; many stacked translucent layers (e.g. multiple semi-opaque overlays plus `backdrop-filter`) multiply that cost. To keep things smooth: prefer animating `opacity`/`transform` (compositor-only) over large color repaints when you can; promote frequently-changing elements with `will-change` sparingly; and measure with the DevTools Performance panel — look for long 'Paint' and 'Composite Layers' bars and use the 'Paint flashing' / 'Layer borders' rendering overlays to see what's actually repainting. `color-mix()` and relative color syntax are resolved at style time, not per frame, so a static computed mix has no ongoing cost.",
+    "browserCompat": "The classic formats — keywords, hex (including 4/8-digit alpha), `rgb()/rgba()`, `hsl()/hsla()`, `currentColor`, `transparent` — are universally supported and Baseline for years. Modern space-separated syntax and `/ alpha` are also broadly supported across current Chrome, Firefox, and Safari.\n\nThe newer perceptual/wide-gamut features — `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()`, and `color-mix()` — reached Baseline (interoperable across the major engines) around 2023, so as of 2026 they are safe in evergreen browsers; only very old versions lack them. **Relative color syntax** (`oklch(from var(--c) ...)`) landed later and is the newest of these — widely shipping by 2026 but the most likely to need a fallback for older installs. **Wide-gamut** (`display-p3`) only *renders* expanded colors on P3-capable displays; on sRGB screens the browser gamut-maps down. Mobile Safari handles P3 well (Apple displays are P3) but historically had quirks with gamut mapping of out-of-range values. Always confirm specifics on caniuse and provide an sRGB fallback (`background: #6939; background: oklch(...);`) when you must support legacy engines.",
+    "bestPractices": [
+      "Store brand and semantic colors as CSS custom properties (`--brand`, `--surface`) and reference tokens, never raw hex, in component rules.",
+      "Use `oklch()` for any color you intend to programmatically lighten, darken, or step into a scale — it keeps brightness perceptually even.",
+      "Reach for `currentColor` so borders, outlines, and inline SVG icons track text color with a single `color` change.",
+      "Put alpha in the color (`rgb(... / .5)`), not on `opacity`, when you only want the color translucent — `opacity` fades children and creates a stacking context.",
+      "Derive hover/active/disabled states with `color-mix()` or relative color syntax instead of hand-picking new hex codes.",
+      "Always check contrast (WCAG / APCA) for text vs background; don't trust HSL lightness as a contrast proxy.",
+      "Provide an sRGB fallback declaration before `oklch()`/`color()` when supporting legacy browsers — the cascade ignores values it can't parse.",
+      "Prefer animating `opacity`/`transform` over large `background-color` transitions when frame rate matters."
+    ],
+    "relatedConcepts": ["custom-properties", "gradients", "opacity-blending", "dark-mode", "specificity"],
+    "exercises": [
+      "Convert the hex color `#3a7bd5` to `rgb()`, `hsl()`, and `oklch()` forms and verify in DevTools that they render identically (or near-identically) by setting each as a background.",
+      "Build a button whose border and inline SVG icon recolor on hover by changing only the `color` property, using `currentColor`.",
+      "Generate a 5-step tint→shade scale from one custom property using `color-mix(in oklch, ...)`, then swap the base token and confirm the whole scale updates.",
+      "Create a fade-out gradient over a photo using `rgb(255 255 255 / 0)` instead of `transparent` and explain why the result differs from using `transparent`.",
+      "Take a vivid `color(display-p3 1 0 0)` and a `rgb(255 0 0)` swatch side by side; on a P3 display note the difference, and describe what gamut mapping does on an sRGB screen.",
+      "Use relative color syntax to produce an accessible hover state: `oklch(from var(--brand) calc(l - 0.1) c h)` and check the contrast ratio against white text."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a themeable 'tag' chip. It must derive its background, border, and text color from a single `--tag` custom property: a soft tinted background, a slightly darker border, and readable text — all generated from `--tag` with no extra hardcoded colors. Hovering should deepen the chip slightly.",
+      "starterHtml": "<span class=\"tag\">design</span>\n<span class=\"tag alt\">backend</span>",
+      "starterCss": ".tag {\n  --tag: oklch(0.6 0.15 250);\n  display: inline-block;\n  padding: 0.25rem 0.6rem;\n  border-radius: 999px;\n  font: 600 13px system-ui, sans-serif;\n  /* TODO: background, border, color all from --tag */\n}\n.tag.alt { --tag: oklch(0.62 0.16 30); }\n/* TODO: hover state */",
+      "solution": ".tag {\n  --tag: oklch(0.6 0.15 250);\n  display: inline-block;\n  padding: 0.25rem 0.6rem;\n  border-radius: 999px;\n  font: 600 13px system-ui, sans-serif;\n  background: color-mix(in oklch, var(--tag), white 80%);\n  border: 1px solid color-mix(in oklch, var(--tag), white 55%);\n  color: color-mix(in oklch, var(--tag), black 25%);\n}\n.tag.alt { --tag: oklch(0.62 0.16 30); }\n.tag:hover {\n  background: color-mix(in oklch, var(--tag), white 65%);\n  color: color-mix(in oklch, var(--tag), black 40%);\n}",
+      "hint": "Every color the chip needs is `--tag` mixed toward white (for tints) or black (for shades) in the oklch space. Only `--tag` itself differs between variants."
+    },
+    "cheatSheet": [
+      {"item": "#RGB / #RGBA / #RRGGBB / #RRGGBBAA", "note": "Hex; 4 and 8 digit forms include alpha."},
+      {"item": "rgb(255 0 0 / .5)", "note": "Modern sRGB, space-separated, slash alpha. rgba() is an alias."},
+      {"item": "hsl(270 50% 40% / .75)", "note": "Hue/sat/lightness — intuitive, not perceptual."},
+      {"item": "oklch(0.6 0.17 250)", "note": "Perceptually uniform; best for palettes & gradients."},
+      {"item": "color(display-p3 1 0 0)", "note": "Wide-gamut; renders extra-vivid on P3 screens."},
+      {"item": "color-mix(in oklch, var(--c), black 25%)", "note": "Blend two colors; great for tints/shades/states."},
+      {"item": "oklch(from var(--c) calc(l + .1) c h)", "note": "Relative color syntax — derive from an existing color."},
+      {"item": "currentColor", "note": "= computed color; use for borders & SVG fill."},
+      {"item": "transparent", "note": "= rgb(0 0 0 / 0). Transparent BLACK, mind gradients."},
+      {"item": "alpha in color vs opacity", "note": "Color alpha fades only the color; opacity fades the whole element."}
+    ],
+    "summary": "- A color is a point in a color space plus alpha; the *format* you write (hex, rgb, hsl, oklch) just chooses how to express it.\n- Use modern space-separated syntax with `/ alpha`; `rgb()` and `rgba()` are now equivalent.\n- Prefer `oklch()` for anything programmatic — its lightness is perceptually uniform, unlike HSL.\n- `color-mix()` and relative color syntax let you derive tints, shades, and states from one token instead of hardcoding hex.\n- `currentColor` keeps borders and SVG icons in sync with text color via a single property.\n- Put alpha in the color (not `opacity`) to fade only the color; remember `transparent` is transparent black."
+  },
+  "demos": ["color-explorer"]
+}

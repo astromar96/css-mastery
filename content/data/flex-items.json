@@ -1,0 +1,183 @@
+{
+  "id": "flex-items",
+  "category": "flexbox",
+  "title": "Flex Items",
+  "icon": "🧱",
+  "level": "intermediate",
+  "summary": "Flex items are the direct children of a flex container; flex-grow/shrink/basis and align-self control how each one sizes and aligns.",
+  "tags": ["flexbox", "flex-grow", "flex-shrink", "flex-basis", "align-self", "order"],
+  "sections": {
+    "definition": "A **flex item** is any *direct child* of an element whose `display` is `flex` or `inline-flex`. The moment a parent becomes a flex container, every one of its in-flow children is \"blockified\" into a flex item and stops obeying normal block/inline rules — instead it sizes and aligns along the container's **main axis** and **cross axis**.\n\nFlexbox splits responsibilities: the **container** sets the rules (direction, wrapping, distribution of space, default alignment), while each **flex item** can override its own share of space and its own cross-axis alignment. The three item properties that matter most are `flex-grow` (how greedily it eats free space), `flex-shrink` (how readily it gives space back when there isn't enough), and `flex-basis` (its starting size before grow/shrink). Together they are the `flex` shorthand. On top of that, `align-self` lets a single item break ranks from the container's `align-items`, and `order` lets you visually reorder without touching the DOM.\n\nThe deeper idea is that a flex item's final size is *negotiated*, not fixed. You declare an ideal size (`flex-basis`) and a willingness to flex (grow/shrink factors), and the browser's flex algorithm distributes the leftover or missing space proportionally. Mastering flex items is mostly about predicting that negotiation."
+  ,
+    "whyItExists": "Before flexbox, distributing space along one axis was genuinely hard. Equal-width columns meant `width: 33.333%` with `box-sizing` gymnastics; vertical centering meant `display: table-cell` hacks, absolute positioning with negative margins, or the dreaded ghost-element `vertical-align` trick. Making one column \"take the rest of the space\" required `calc()` or floats that didn't actually know about their siblings' sizes. None of these could *respond* to content — if one item grew, the others didn't automatically yield.\n\nFlex items exist to make space distribution **content-aware and proportional** with a tiny amount of CSS. Instead of computing percentages by hand, you say \"this item grows, that one is fixed, this one shrinks last\" and the algorithm solves the layout for any container width. The `flex-grow`/`flex-shrink`/`flex-basis` model replaced a decade of float clearfixes and table hacks, and `align-self`/`order` gave per-item control that floats and tables never offered. Grid later joined for two-dimensional layout, but for one-dimensional, content-driven distribution, flex items remain the right tool."
+  ,
+    "howItWorks": "The flex layout algorithm resolves item sizes along the main axis in a defined sequence (simplified from the spec's *resolve the flexible lengths* step):\n\n1. **Determine each item's flex base size.** This is `flex-basis` unless it's `auto`, in which case the item's main-size property (`width` in a row, `height` in a column) is used; if *that* is also `auto`, the item's **content/max-content size** is used. `flex-basis: content` forces content sizing explicitly.\n2. **Compute the hypothetical main size** = base size clamped by `min-width`/`max-width` (or block-axis equivalents). Note the crucial default: a flex item's `min-width`/`min-height` is **`auto`**, meaning *it will not shrink below its min-content size* unless you set `min-width: 0`. This is the #1 cause of overflowing flex children.\n3. **Find the free space** = container main size − sum of all items' hypothetical sizes (minus gaps).\n4. **Distribute free space.** If free space is **positive**, grow: each item gets `free × (its flex-grow ÷ Σ flex-grow)`. If free space is **negative**, shrink: items give back space weighted by `flex-shrink × flex-base-size` (larger items shrink more), so the math is `negative × (shrink_i × base_i ÷ Σ(shrink × base))`.\n5. **Clamp and freeze** items that hit a min/max constraint, then re-distribute remaining space among the still-flexible items (an iterative loop).\n6. **Cross-axis sizing and alignment.** Once main sizes are final, each item is positioned on the cross axis via `align-self` (falling back to the container's `align-items`). `stretch` (the default) makes the item fill the cross size *only if* it has `auto` cross-size.\n\nFinally, `order` reorders items *visually* within their flex line (default `0`, lower first, ties keep source order) — it changes paint and flex layout order but **not** the DOM, accessibility tree, or tab order."
+  ,
+    "syntax": [
+      {
+        "caption": "The flex shorthand and its longhands on a flex item",
+        "lang": "css",
+        "code": "/* flex: <grow> <shrink> <basis> */\n.item {\n  flex: 1 1 0%;     /* grow:1  shrink:1  basis:0  -> equal-width columns */\n}\n\n/* The same thing written longhand */\n.item-longhand {\n  flex-grow: 1;     /* take a share of POSITIVE free space */\n  flex-shrink: 1;   /* give back a share of NEGATIVE free space */\n  flex-basis: 0%;   /* ideal main size before grow/shrink */\n}\n\n/* Common named values */\n.a { flex: 1; }        /* == 1 1 0%  (fully flexible, ignores content size) */\n.b { flex: auto; }     /* == 1 1 auto (flexible, but starts at content size) */\n.c { flex: none; }     /* == 0 0 auto (rigid, never grows or shrinks) */\n.d { flex: 0 1 auto; } /* the INITIAL value: shrink-only, content-sized */"
+      },
+      {
+        "caption": "Per-item cross-axis alignment, reordering, and the min-width: 0 fix",
+        "lang": "css",
+        "code": ".container { display: flex; align-items: center; }\n\n.badge {\n  align-self: flex-start;  /* override align-items for THIS item only */\n}\n\n.promoted {\n  order: -1;   /* paint before order:0 siblings (default order is 0) */\n}\n\n/* The essential fix: let a text/flex child shrink past min-content */\n.truncating {\n  flex: 1;\n  min-width: 0;            /* override the default min-width: auto */\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}"
+      },
+      {
+        "caption": "Logical sizing and margin: auto on a flex item",
+        "lang": "css",
+        "code": ".item {\n  /* On a flex item, an auto margin absorbs ALL free space on that side,\n     overriding justify-content. Great for pushing one item to the end. */\n  margin-inline-start: auto;   /* push this item (and following) to the end */\n}\n\n.fixed-rail {\n  flex: 0 0 280px;   /* a sidebar that never grows and never shrinks */\n}\n\n.fluid-main {\n  flex: 1 1 0;       /* the content area that absorbs the rest */\n  min-inline-size: 0; /* logical equivalent of min-width: 0 */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "flex-grow",
+        "values": "<number> (>= 0, default 0)",
+        "description": "Proportional share of POSITIVE free space this item receives. 0 = never grow. Two items at 1 and 2 split extra space 1:2."
+      },
+      {
+        "name": "flex-shrink",
+        "values": "<number> (>= 0, default 1)",
+        "description": "Proportional willingness to give back NEGATIVE space when items overflow. 0 = never shrink. Weighted by flex-basis, so bigger items shrink more."
+      },
+      {
+        "name": "flex-basis",
+        "values": "auto | content | <length> | <percentage> (default auto)",
+        "description": "The item's main size BEFORE grow/shrink. auto defers to width/height then content. 0 makes grow purely proportional ignoring content."
+      },
+      {
+        "name": "flex (shorthand)",
+        "values": "none | [ <grow> <shrink>? || <basis> ]",
+        "description": "Sets all three. flex:1 => 1 1 0%; flex:auto => 1 1 auto; flex:none => 0 0 auto; initial => 0 1 auto. Prefer the shorthand."
+      },
+      {
+        "name": "align-self",
+        "values": "auto | stretch | flex-start | flex-end | center | baseline | start | end",
+        "description": "Cross-axis alignment for ONE item, overriding the container's align-items. auto (default) = inherit align-items."
+      },
+      {
+        "name": "order",
+        "values": "<integer> (default 0)",
+        "description": "Visual ordering within the flex line; lower paints first, ties keep source order. Does NOT change DOM/tab/reading order — use sparingly."
+      },
+      {
+        "name": "min-width / min-height",
+        "values": "auto (flex default) | 0 | <length>",
+        "description": "On flex items the initial value is auto (= min-content), which blocks shrinking. Set min-width:0 (or min-inline-size:0) to allow overflow/truncation."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How free space is distributed by flex-grow (row, 600px container)",
+        "ascii": "container main size = 600px,  3 items, all flex-basis: 0\n\nflex-grow:   1        1        1     (Sigma = 3)\n  each item gets 600 / 3 = 200px\n  +----------+----------+----------+\n  |  200px   |  200px   |  200px   |\n  +----------+----------+----------+\n\nflex-grow:   1        2        1     (Sigma = 4)\n  shares = 600*(1/4) 600*(2/4) 600*(1/4)\n  +------+-------------+------+\n  | 150  |    300px    | 150  |\n  +------+-------------+------+"
+      },
+      {
+        "caption": "Main axis vs cross axis, and where each item property acts",
+        "ascii": "flex-direction: row  (main axis ->, cross axis v)\n\n        main axis  ------------------------>\n cross  +-------------------------------------+\n axis   | [item] [item] [item]                |\n  |     |   ^                                 |\n  v     |   |                                 |\n        |   align-self moves an item along    |\n        |   the CROSS axis (vertical here)    |\n        +-------------------------------------+\n\n  flex-grow / shrink / basis  -> act on MAIN axis (size)\n  align-self                  -> acts on CROSS axis (position)\n  order                       -> reorders along MAIN axis"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What makes an element a 'flex item', and what changes about it the moment it becomes one?",
+        "a": "An element becomes a flex item when it is a **direct, in-flow child** of a container with `display: flex` or `inline-flex`. (Text directly inside a flex container is wrapped in an anonymous flex item; absolutely-positioned children are *not* flex items, though the container is still their containing block for alignment.)\n\nOnce it's a flex item: its `display` value is **blockified** (e.g. `inline` becomes `block`-ish), `float` and `clear` have no effect, vertical margins **don't collapse**, and the item now sizes/aligns along the container's main and cross axes via `flex-grow`/`flex-shrink`/`flex-basis` and `align-self` rather than via normal flow. Its initial `flex` is `0 1 auto` — content-sized, shrink-allowed, won't grow.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain `flex: 1` vs `flex: auto` vs `flex: none`. When would you pick each?",
+        "a": "These are the three canonical shorthands and they differ only in `flex-basis`:\n\n- **`flex: 1`** = `1 1 0%`. Basis is **0**, so the item ignores its content size and takes a pure proportional share of the container. Use it for **equal-width columns** regardless of content (e.g. a row of equal cards).\n- **`flex: auto`** = `1 1 auto`. Basis is **auto**, so the item starts at its content/`width` size *then* grows to absorb extra space. Items with more content start bigger. Use it when you want flexible items that still **respect their natural size** as a baseline.\n- **`flex: none`** = `0 0 auto`. The item **never grows or shrinks**; it stays at its content/`width` size. Use it for **rigid** elements — icons, fixed sidebars, buttons that must not squish.\n\nThe staff-level nuance: `flex: 1` and `flex: auto` produce *visibly different* columns. With `flex: 1`, three items are exactly equal even if one has a paragraph and another has one word; with `flex: auto`, the wordy one is wider because its basis (content) is larger before the equal grow share is added.",
+        "level": "mid"
+      },
+      {
+        "q": "A flex item containing long text or a `<table>`/`<img>` overflows the container instead of shrinking. Why, and how do you fix it?",
+        "a": "Because a flex item's **default `min-width` (and `min-height`) is `auto`**, not `0`. The `auto` minimum resolves to the item's **min-content size** — for text that's the longest unbreakable word, for an image its intrinsic width, for a table its min-content layout. `flex-shrink` is allowed to shrink the item only down to that automatic minimum, so an item with a wide min-content simply refuses to get smaller and pushes past the container, causing overflow.\n\nThe fix is to override the minimum: set `min-width: 0` (or `min-inline-size: 0`) on the offending flex item — and often on its flex *ancestors* too, since the constraint cascades down nested flex containers. With `min-width: 0`, shrink can take the item below min-content, after which `overflow: hidden` + `text-overflow: ellipsis` + `white-space: nowrap` gives you truncation, or `min-width: 0` alone lets text wrap. This is one of the most common flexbox interview traps precisely because the default is counter-intuitive.",
+        "level": "senior"
+      },
+      {
+        "q": "Walk through exactly how negative free space is distributed when items overflow. Why don't all items shrink equally even with the same flex-shrink?",
+        "a": "When the sum of items' base sizes exceeds the container, free space is **negative** and `flex-shrink` governs the giveback — but the distribution is **weighted by each item's flex base size**, not just its shrink factor. The effective shrink weight for item *i* is `flex-shrink_i × flex-basis_i`. Each item gives back:\n\n`shrinkage_i = |negative space| × (shrink_i × base_i) / Σ(shrink_j × base_j)`\n\nSo two items with identical `flex-shrink: 1` but bases of 400px and 100px shrink in a **4:1** ratio — the bigger item loses more absolute width. This weighting exists so that a large and a small item shrink *proportionally* and tend toward similar relative reductions, rather than the small one vanishing first.\n\nLayered on top: the algorithm **clamps** any item that would shrink below its `min-width` (default `auto` = min-content), freezes it at that minimum, removes it from the pool, and **re-runs** the distribution on the remaining items. That iteration is why real layouts can look uneven — some items hit their content floor and stop, dumping the rest of the shrink onto the others. Setting `min-width: 0` removes those floors and makes shrink behave like the clean formula.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Holy-grail rail: fixed sidebar + fluid content with flex shorthands",
+        "html": "<div class=\"layout\">\n  <aside class=\"rail\">Sidebar<br>flex: 0 0 220px</aside>\n  <main class=\"content\">\n    <h3>Main content</h3>\n    <p>flex: 1 1 0 — I absorb all remaining width and shrink safely thanks to min-width: 0.</p>\n  </main>\n</div>",
+        "css": ".layout { display: flex; gap: 16px; font: 14px/1.5 system-ui; }\n.rail {\n  flex: 0 0 220px;        /* rigid: never grows, never shrinks */\n  background: #1e293b; color: #e2e8f0; padding: 16px; border-radius: 8px;\n}\n.content {\n  flex: 1 1 0;            /* fluid: takes everything left over */\n  min-width: 0;          /* allow it to shrink below min-content so long words wrap */\n  background: #eff6ff; padding: 16px; border-radius: 8px;\n}",
+        "explanation": "The sidebar is `flex: 0 0 220px` so it is locked at 220px on any screen. The main area is `flex: 1 1 0`, taking all remaining space. The load-bearing detail is `min-width: 0` on `.content`: without it, a long URL or wide child would push the layout wider than the viewport. Resize the frame and watch only the content column flex."
+      },
+      {
+        "title": "flex: 1 vs flex: auto (why content changes the result)",
+        "html": "<p>flex: 1 (equal regardless of content)</p>\n<div class=\"row one\">\n  <div>A</div>\n  <div>A much longer label here</div>\n  <div>C</div>\n</div>\n<p>flex: auto (content sets the starting size)</p>\n<div class=\"row two\">\n  <div>A</div>\n  <div>A much longer label here</div>\n  <div>C</div>\n</div>",
+        "css": ".row { display: flex; gap: 8px; margin-bottom: 12px; font: 14px system-ui; }\n.row > div { background: #dcfce7; border: 1px solid #16a34a; padding: 8px; border-radius: 6px; text-align: center; }\n.one > div { flex: 1; }     /* 1 1 0%  -> all three columns exactly equal */\n.two > div { flex: auto; }  /* 1 1 auto -> the long label gets a wider share */",
+        "explanation": "Both rows fill the container, but `.one` (`flex: 1`, basis 0) makes all three columns **identical width** because content size is ignored, while `.two` (`flex: auto`, basis auto) gives the long-label column **more width** because its content sets a larger starting basis before the equal grow share is added. Same free space, different starting line."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "A flex item with long text or an image overflows its container and you can't make it shrink with flex-shrink.",
+        "fix": "Set `min-width: 0` (or `min-inline-size: 0`) on the item — flex items default to `min-width: auto` (= min-content), which blocks shrinking. Often needed on nested flex ancestors too."
+      },
+      {
+        "mistake": "Using `flex: 1` everywhere and being surprised columns aren't visually equal, or that percentages in flex-basis behave oddly.",
+        "fix": "Remember `flex: 1` is `1 1 0%` (content ignored = equal columns) while `flex: auto` is `1 1 auto` (content-sized start). Pick the basis intentionally; use `flex: 1` for equal columns, `flex: auto` to respect content."
+      },
+      {
+        "mistake": "Reordering items visually with `order` and assuming screen readers and keyboard tab order follow.",
+        "fix": "`order` only changes visual/paint order, not the DOM or accessibility/tab order — this creates a confusing keyboard experience. Reorder the actual markup when reading order matters; reserve `order` for purely cosmetic tweaks."
+      },
+      {
+        "mistake": "Setting `height: 100%` on a flex item to make it fill the cross axis in a row.",
+        "fix": "Don't — `align-items: stretch` (the default) already stretches items to the cross size. Use `align-self`/`align-items` for cross-axis sizing; reserve explicit heights for when you truly need a fixed dimension."
+      },
+      {
+        "mistake": "Trying to center a single item with `justify-content`/`align-items` on the item itself.",
+        "fix": "Those are container properties. For one item, use `align-self` (cross axis) or `margin: auto` (which absorbs free space on the main axis too) on the item; alignment-of-children lives on the container."
+      }
+    ],
+    "performance": "Flex item layout is a solved, highly optimized path in every engine, but it is still a **layout** operation: changing any property that feeds the flex algorithm — `flex-grow`, `flex-shrink`, `flex-basis`, `width`/`height`, `order`, `align-self`, `min-width` — forces the container to re-run its line-sizing and re-position every item on that line, i.e. a **reflow** of the whole flex container (and potentially ancestors). Because flex sizing is interdependent (one item growing means others recompute), the cost scales with item count per line; thousands of flex items in one container is the classic slow case.\n\nKey hotspots: animating `flex-basis`/`flex-grow`/`width` runs layout every frame — avoid it; animate `transform`/`opacity` instead, which skip layout and paint and run on the compositor. `order` changes trigger a re-layout (and the engine can't simply translate items, it must recompute positions), so don't animate `order`. `align-content`/`justify-content` shifts are cheaper than size changes but still layout. Deeply **nested** flex containers multiply work because the `min-width: auto` resolution and intrinsic-size requests propagate down and back up the tree.\n\nMeasure with Chrome DevTools Performance: look for purple **Layout** bars tied to the flex container, and use the **Layout Shift** regions to catch items resizing. For very large lists prefer virtualization or CSS Grid (which can size a track once and place many items into it) over a single flex container with thousands of children. Avoid forced synchronous layout — reading `offsetWidth`/`getBoundingClientRect` right after mutating a flex property flushes layout mid-frame."
+  ,
+    "browserCompat": "Flexbox and all the flex-item properties (`flex-grow`, `flex-shrink`, `flex-basis`, the `flex` shorthand, `align-self`, `order`, plus `min-width: auto` flex behavior) are **Baseline / universally supported** in every evergreen browser and have been for years — no prefixes needed for any target you'd ship to in 2026. The old `-webkit-` / `-ms-` flexbox syntaxes (`display: -webkit-box`, `-ms-flexbox`, `box-flex`) are only relevant for ancient IE10/old-Android-WebView support, which is effectively dead.\n\nHistorical gotchas to be aware of: very old IE11 had buggy `flex-basis` with `min-height` and required an explicit `flex-shrink` in some shorthands, and old iOS Safari had a few bugs around `flex-basis: auto` plus `min-height` on columns. These do not affect current browsers. **Mobile Safari** today is solid for flex items; the main thing to keep in mind cross-browser is the *spec-correct* `min-width: auto` default — it behaves identically everywhere, it just surprises people.\n\nLogical equivalents (`min-inline-size`, `margin-inline`, etc.) used to alter flex items are Baseline since ~2021 and safe in all current browsers. As always, if you must support an unusual legacy WebView, check caniuse for the exact version — but for modern targets there is nothing to polyfill."
+  ,
+    "bestPractices": [
+      "Prefer the `flex` shorthand over longhands; it sets a sane `flex-basis` you'd otherwise forget (e.g. `flex: 1` quietly sets basis 0).",
+      "Use `flex: 1` (basis 0) for equal columns and `flex: auto` (basis auto) when items should keep their content size as a baseline — choose deliberately.",
+      "Add `min-width: 0` (or `min-inline-size: 0`) to flex items that contain long text, images, or nested flex, so they can shrink and truncate/wrap instead of overflowing.",
+      "Use `flex: 0 0 <size>` for rigid rails/sidebars/icons that must never grow or shrink.",
+      "Reach for `margin-inline-start: auto` (or `margin: auto`) to push a single item to the end/center instead of fighting `justify-content`.",
+      "Use `align-self` for one-off cross-axis exceptions; keep the common case on the container's `align-items`.",
+      "Avoid `order` for anything that affects reading/keyboard order — it doesn't move DOM or tab order; reorder the markup instead and reserve `order` for cosmetic-only tweaks.",
+      "Animate `transform`/`opacity`, never `flex-basis`/`flex-grow`/`width`/`order`, to keep flex animations off the layout thread."
+    ],
+    "relatedConcepts": ["flex-container", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap", "box-model", "min-max-content", "logical-properties", "grid-items"],
+    "exercises": [
+      "Build a row of three boxes and toggle each one between `flex: 1`, `flex: auto`, and `flex: none`; predict the widths first, then verify with DevTools.",
+      "Create a navbar where the logo and links sit left and a single 'Sign in' button is pushed to the far right using `margin-inline-start: auto` (no `justify-content`).",
+      "Reproduce the overflow bug: a flex row with one item containing a very long unbreakable string. Fix it three ways — `min-width: 0` + wrapping, `min-width: 0` + ellipsis truncation, and `overflow-wrap: anywhere`.",
+      "Make a sidebar layout with `flex: 0 0 240px` rail and `flex: 1 1 0` content; then make the rail collapsible to `flex-basis: 0` and observe the content reflow.",
+      "Give a row of items `flex-shrink: 1` and base widths of 400px/200px/100px in a 500px container, compute by hand how much each shrinks, then confirm in the browser.",
+      "Use `align-self` to give one card in a centered row a `flex-start` alignment and another `stretch`, while the container stays `align-items: center`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a media-object row: a fixed 56px avatar that never resizes, a flexible text column that truncates with an ellipsis when space is tight, and a 'Follow' button pinned to the far right that never shrinks. The whole row should vertically center its children.",
+      "starterHtml": "<div class=\"media\">\n  <img class=\"avatar\" src=\"https://placehold.co/56\" alt=\"\">\n  <div class=\"text\">\n    <strong>Ada Lovelace</strong>\n    <p>Counting the steps of the Analytical Engine since 1843 and writing very long bios that should truncate</p>\n  </div>\n  <button class=\"follow\">Follow</button>\n</div>",
+      "starterCss": ".media {\n  display: flex;\n  gap: 12px;\n  font: 14px/1.4 system-ui;\n  /* TODO: vertically center children */\n}\n.avatar { /* TODO: never grow or shrink, 56px */ border-radius: 50%; }\n.text   { /* TODO: take remaining space AND be able to truncate */ }\n.text p { /* TODO: one-line ellipsis */ margin: 0; }\n.follow { /* TODO: never shrink */ padding: 8px 14px; }",
+      "solution": ".media {\n  display: flex;\n  gap: 12px;\n  align-items: center;          /* vertically center all three children */\n  font: 14px/1.4 system-ui;\n}\n.avatar {\n  flex: 0 0 56px;              /* rigid 56px, never grows or shrinks */\n  width: 56px; height: 56px;\n  border-radius: 50%;\n}\n.text {\n  flex: 1 1 0;                 /* absorb the middle space */\n  min-width: 0;               /* CRUCIAL: allow shrink below min-content */\n}\n.text p {\n  margin: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;        /* one-line truncation */\n}\n.follow {\n  flex: 0 0 auto;             /* rigid: keep its natural size, never shrink */\n  padding: 8px 14px;\n}",
+      "hint": "The ellipsis won't appear until the text column is allowed to shrink past its content — that needs `min-width: 0` on the flex item, not just `overflow: hidden` on the paragraph."
+    },
+    "cheatSheet": [
+      {"item": "flex: 1  ==  1 1 0%", "note": "Equal columns; content size ignored."},
+      {"item": "flex: auto  ==  1 1 auto", "note": "Flexible but starts at content/width size."},
+      {"item": "flex: none  ==  0 0 auto", "note": "Rigid: never grows or shrinks."},
+      {"item": "flex: 0 0 <size>", "note": "Fixed rail/sidebar/icon of an exact size."},
+      {"item": "initial flex == 0 1 auto", "note": "Default item: content-sized, shrink-only, no grow."},
+      {"item": "min-width: 0 (or min-inline-size: 0)", "note": "Defeats default min-width:auto so items can shrink/truncate."},
+      {"item": "shrink amount weighted by shrink x flex-basis", "note": "Bigger items lose more width; not equal shrink."},
+      {"item": "align-self: <value>", "note": "Override align-items for ONE item (cross axis)."},
+      {"item": "margin-inline-start: auto", "note": "Push one item (and following) to the end; beats justify-content."},
+      {"item": "order: <int> (default 0)", "note": "Visual reorder only — NOT DOM/tab/reading order."}
+    ],
+    "summary": "- A **flex item** is a direct child of a `flex`/`inline-flex` container; it's blockified and sized along the main/cross axes, not by normal flow.\n- The `flex` shorthand = `grow shrink basis`. Memorize the three: `flex: 1` (=1 1 0, equal columns), `flex: auto` (=1 1 auto, content-sized), `flex: none` (=0 0 auto, rigid).\n- **`flex-basis`** is the starting size; grow distributes positive free space proportionally, shrink gives back negative space **weighted by `shrink × basis`**.\n- The #1 trap: flex items default to **`min-width: auto`** (min-content), so long content overflows — fix with `min-width: 0`.\n- **`align-self`** overrides cross-axis alignment per item; **`margin: auto`** absorbs main-axis free space to push/center a single item.\n- **`order`** changes only visual order, never DOM/tab/reading order — don't use it for content that must be navigated."
+  },
+  "demos": ["flexbox-playground"]
+}

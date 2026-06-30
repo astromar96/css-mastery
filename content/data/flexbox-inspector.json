@@ -1,0 +1,194 @@
+{
+  "id": "flexbox-inspector",
+  "category": "debugging",
+  "title": "Flexbox Inspector",
+  "icon": "📐",
+  "level": "intermediate",
+  "summary": "Use Chrome/Firefox DevTools flex overlays to see axes, free space, gaps, and alignment instead of guessing.",
+  "tags": ["devtools", "flexbox", "debugging", "inspector", "overlay", "alignment"],
+  "sections": {
+    "definition": "The Flexbox Inspector is the set of DevTools features that visualize a flex container directly on the page: an on-screen overlay drawing the container outline, item boundaries, gaps, and the main/cross axes, plus inline editors for the flex alignment properties in the Styles pane.\n\nIn practice it is two cooperating things. First, a **`flex` badge** that appears next to any element with `display: flex` (or `inline-flex`) in the Elements/Inspector tree. Clicking the badge toggles a colored overlay over the live layout. Second, **interactive alignment editors** in the Styles pane: small icon grids for `justify-content`, `align-items`, `align-content`, and `flex-direction` that apply values on click so you can try alignments without typing.\n\nThe point is to make flexbox's invisible model visible. Free space, the direction of the main axis, where gaps sit, and how each item is sized are all computed by the browser and normally hidden. The inspector renders them so you debug what the engine actually did, not what you assumed.\n\nBoth Chrome (Blink) and Firefox (Gecko) ship this. Firefox pioneered the dedicated Flexbox panel; Chrome added flex badges and overlays and now offers similar tooling. Edge inherits Chrome's implementation.",
+    "whyItExists": "**Before:** debugging a broken flex row meant a guessing game. An item won't shrink, content overflows, things won't center, or a gap looks wrong. You'd add `outline: 1px solid red` to every element, toggle properties blindly, and reload, never sure which axis `align-items` even acts on for the current `flex-direction`.\n\nThe core difficulty is that flexbox is **relational and directional**. `justify-content` works along the main axis, `align-items` along the cross axis, and which physical direction those are depends on `flex-direction` and writing mode. Free space is distributed by `flex-grow`/`flex-shrink` according to `flex-basis` and content size. None of that is visible in the rendered pixels — you only see the result.\n\n**After:** the overlay draws the main axis and cross axis as labeled lines, dashes the spacing between items so you can tell `gap` from `margin`, and the alignment icon grids let you click a value and watch items jump in real time. You stop reasoning abstractly about \"the cross axis\" and just see it pointing down (or right, in a column). Debugging time for layout bugs drops from minutes of trial-and-error to seconds of looking.",
+    "howItWorks": "The inspector reads the **layout (box) tree** the engine already built. After style resolution produces the CSSOM and the render tree, the flex layout algorithm runs and assigns each flex line and item a final position and size in the container's coordinate space. DevTools asks the rendering engine (via the DevTools protocol / remote debugging backend) for those computed boxes and draws an overlay on a transparent layer above the page — it does not re-run layout itself, so the overlay reflects exactly what the engine computed.\n\nThe overlay is composed of several primitives. The **container border** traces the flex container's content box. **Item outlines** mark each flex item's margin/border boxes. **Gap regions** (the space created by the `gap`/`row-gap`/`column-gap` properties) are drawn with a distinct hatched/striped fill so you can distinguish real gaps from margins and from `justify-content` free space. The **main-axis** and **cross-axis** indicators are arrows/lines showing direction; in Firefox these are explicit labeled axes.\n\nThe alignment editors in the Styles pane are different: they write CSS. When you click a cell in the `justify-content` grid, DevTools inserts or edits the declaration in the inspected rule (or an inline style), which triggers a normal style recalculation and reflow. That is why edits there are persistent in the panel and undoable, while the overlay itself is purely a read-only visualization.\n\nColor is keyed per overlay so multiple flex containers can be inspected at once without confusion. Chrome lets you pin several overlays (each gets its own color, set in the Layout pane), and toggling them is non-destructive: enabling an overlay never changes the page's styles.",
+    "syntax": [
+      {
+        "caption": "Markup the inspector visualizes — a flex badge appears next to .row",
+        "lang": "html",
+        "code": "<div class=\"row\">\n  <div class=\"item\">A</div>\n  <div class=\"item\">B</div>\n  <div class=\"item grow\">C</div>\n</div>"
+      },
+      {
+        "caption": "The CSS whose effects the overlay renders (axes, gaps, free space)",
+        "lang": "css",
+        "code": ".row {\n  display: flex;            /* flex badge appears here */\n  flex-direction: row;      /* main axis -> horizontal */\n  justify-content: space-between; /* main-axis free space */\n  align-items: center;      /* cross-axis alignment */\n  gap: 16px;                /* drawn as hatched gap regions */\n}\n.item.grow { flex: 1 1 0; } /* takes remaining main-axis space */"
+      },
+      {
+        "caption": "Programmatically read what the inspector shows you (computed values)",
+        "lang": "js",
+        "code": "const row = document.querySelector('.row');\nconst cs = getComputedStyle(row);\nconsole.log(cs.flexDirection, cs.justifyContent, cs.alignItems, cs.gap);\n// Inspect an item's resolved main-axis size:\nconst c = row.querySelector('.grow');\nconsole.log(c.getBoundingClientRect().width); // what 'flex: 1 1 0' resolved to"
+      }
+    ],
+    "properties": [
+      {
+        "name": "flex badge (Elements tree)",
+        "values": "click to toggle overlay",
+        "description": "Small `flex` chip beside any `display:flex`/`inline-flex` element. Toggles the on-page overlay for that container."
+      },
+      {
+        "name": "Layout pane: Flex sections",
+        "values": "checkbox per container + color swatch",
+        "description": "Chrome's Layout tab (next to Styles/Computed) lists detected flex containers; check one to pin its overlay and pick its color."
+      },
+      {
+        "name": "justify-content editor",
+        "values": "flex-start | center | flex-end | space-between | space-around | space-evenly",
+        "description": "Icon grid in the Styles pane that writes the value to the rule on click; distributes main-axis free space."
+      },
+      {
+        "name": "align-items editor",
+        "values": "stretch | flex-start | center | flex-end | baseline",
+        "description": "Icon grid that sets cross-axis alignment of items within each flex line."
+      },
+      {
+        "name": "align-content editor",
+        "values": "stretch | flex-start | center | flex-end | space-between | space-around",
+        "description": "Appears when `flex-wrap: wrap` creates multiple lines; aligns the lines along the cross axis (no effect on a single line)."
+      },
+      {
+        "name": "flex-direction editor",
+        "values": "row | row-reverse | column | column-reverse",
+        "description": "Toggles the main-axis direction; the overlay's axis arrows flip to match, making row vs column unmistakable."
+      },
+      {
+        "name": "gap region overlay",
+        "values": "hatched fill (read-only)",
+        "description": "Striped shading drawn over `gap`/`row-gap`/`column-gap` spacing so it is visually distinct from margins and free space."
+      },
+      {
+        "name": "Computed pane (resolved values)",
+        "values": "all longhands, read-only + 'Show all'",
+        "description": "Shows the actual resolved `flex-grow/shrink/basis`, `align-self`, etc. after the cascade — ground truth when the Styles pane is ambiguous."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Chrome DevTools: flex badge in the Elements tree",
+        "ascii": "Elements                                   Styles  Computed  Layout\n+----------------------------------------+  +----------------------+\n| v <div class=\"row\"> [flex] <-- badge   |  | element.style { }    |\n|     <div class=\"item\">A</div>          |  | .row {               |\n|     <div class=\"item\">B</div>          |  |   display: flex;      |\n|     <div class=\"item grow\">C</div>     |  |   justify-content:    |\n|   </div>                               |  |   [<][=][>][< >][<o>] |\n+----------------------------------------+  +----------------------+\nClick [flex] to draw the overlay on the page."
+      },
+      {
+        "caption": "The on-page overlay: container, items, gaps, and the two axes",
+        "ascii": "cross axis (align-items)\n  ^\n  |   +-----+ ###### +-----+ ###### +-----------+\n  |   |  A  | #gap # |  B  | #gap # |     C      |\n  |   |     | ###### |     | ###### |  (grow)    |\n  |   +-----+        +-----+        +-----------+\n  +------------------------------------------------>  main axis\n                                          (justify-content)\n#### = gap region (hatched)   +--+ = item box   --> = axis arrow"
+      },
+      {
+        "caption": "justify-content icon grid as it reads in the Styles pane",
+        "ascii": "justify-content:\n  [|<< ]  flex-start    items packed to main-start\n  [ << ]  center        packed to center\n  [ >>|]  flex-end      packed to main-end\n  [|< >|] space-between  first/last flush, gaps equal\n  [< o >] space-around   half-gaps on the ends\n  [<o o>] space-evenly   equal gaps everywhere\nClick a cell -> the declaration is written to .row { ... }"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "How do you tell whether the space between two flex items comes from `gap`, a `margin`, or `justify-content`?",
+        "a": "Open the flex overlay. **`gap` spacing is drawn with a distinct hatched/striped fill** between items, so it is visually labeled. `justify-content` free space (e.g. `space-between`) appears as plain unshaded distance pushing items apart with no hatch. A `margin` belongs to one item — select that item and the overlay/box model highlight shows the orange margin band on its side only. Cross-check in the **Computed pane**: `gap` shows a resolved `row-gap`/`column-gap`, margins show on `margin-*`, and `justify-content` shows its keyword. This distinction matters because the three behave differently under wrapping and reverse directions.",
+        "level": "junior"
+      },
+      {
+        "q": "An item has `flex: 1` but isn't growing. Walk through diagnosing it with the inspector.",
+        "a": "First select the item and read the **Computed pane**: confirm `flex-grow` is actually `1` (a more specific rule may have reset it) and check `flex-basis` and `min-width`. The classic cause is the **default `min-width: auto`** on flex items: an item can't shrink below its content's min-size, which also distorts how remaining space is shared. Look at the overlay — if siblings are also `flex: 1` they split space, so one item won't fill alone. Check the parent's `flex-direction` via the overlay axes: `flex-grow` acts on the **main axis**, so in a `column` container `flex:1` grows height, not width, which surprises people expecting horizontal growth. Finally verify there *is* free space: if total basis already exceeds the container, growth is zero and you'll instead see shrinking. Set `min-width: 0` (or `min-height: 0` for columns) when content is clamping the item.",
+        "level": "mid"
+      },
+      {
+        "q": "Text in a flex item overflows its container and won't wrap or truncate. Why, and how does the inspector confirm it?",
+        "a": "Flex items get `min-width: auto` by default, meaning their minimum main-size is their **content's** min-content size. A long unbroken string or a `<p>` makes that min-size large, so the item refuses to shrink and overflows even with `flex-shrink: 1`. In the inspector, select the item and check the **Computed pane**: you'll see `min-width: auto` resolving to a non-zero value, and the overlay shows the item's box extending past the container border. The fix is `min-width: 0` (main axis is row) or `min-height: 0` (column) on the flex item, plus `overflow: hidden`/`text-overflow: ellipsis` or `white-space` as needed. Toggling `min-width: 0` in the Styles pane and watching the overlay snap back inside the container confirms the diagnosis live.",
+        "level": "mid"
+      },
+      {
+        "q": "Why does the Flexbox Inspector overlay reflect the *engine's* layout exactly, while the alignment editors can change the page — and what does that imply for trusting it?",
+        "a": "The overlay is a **read-only visualization** of the post-layout box tree. After style resolution and the flex layout algorithm run, DevTools queries the engine over the debugging protocol for each flex line/item's computed geometry and paints it on a separate overlay layer; it never re-runs layout, so what you see is precisely what shipped to compositing. That makes the overlay authoritative for diagnosing the *result*. The **alignment editors are different**: clicking a cell writes a real declaration into the inspected rule, triggering a normal style recalc + reflow. So edits there mutate the page (and are visible/undoable in Styles), while toggling the overlay is non-destructive. The implication: trust the overlay as ground truth for current state, but remember any layout you see *after* using the editors reflects your injected changes, not the original stylesheet — and those changes vanish on reload since they live in DevTools, not the source.",
+        "level": "senior"
+      },
+      {
+        "q": "You inspect a flex container and the overlay shows axes pointing in an unexpected direction. What inputs determine main/cross axis direction, and how do you reason about RTL/vertical writing modes here?",
+        "a": "The **main axis** direction is set by `flex-direction` (`row`/`row-reverse`/`column`/`column-reverse`) *combined with* the element's **writing mode and direction**. In a horizontal LTR writing mode, `row` runs left-to-right; under `direction: rtl` it runs right-to-left, so `flex-start` is on the right and the overlay's main-axis arrow flips. With `writing-mode: vertical-rl`, `row` runs top-to-bottom (block becomes horizontal), again rotating the axes. The **cross axis** is always perpendicular to the main axis. The inspector helps because it draws the *actual* resolved axes rather than physical left/right, so you can see that `justify-content` and `align-items` follow logical, not physical, directions. Senior reasoning: prefer logical alignment thinking (`flex-start`/`flex-end`) over physical assumptions, and use the overlay to verify RTL mirroring before shipping i18n layouts — a common source of bugs where padding/margin look fine in LTR but break under `dir=\"rtl\"`.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Debugging a centering failure with the alignment editors",
+        "html": "<div class=\"card-row\">\n  <div class=\"card\">One</div>\n  <div class=\"card\">Two line\\nof text</div>\n  <div class=\"card\">Three</div>\n</div>",
+        "css": ".card-row {\n  display: flex;        /* flex badge appears */\n  gap: 12px;\n  /* BUG: items are top-aligned, not vertically centered */\n}\n.card {\n  padding: 16px;\n  border: 1px solid #888;\n}\n/* FIX found via the align-items editor: */\n.card-row { align-items: center; }",
+        "explanation": "The cards differ in height (one wraps to two lines) so the default `align-items: stretch`/`flex-start` behavior makes them look misaligned. Click the **`flex` badge** to see the cross axis runs vertically. Open the **`align-items` icon grid** in the Styles pane and click `center` — the overlay updates instantly and you watch the short cards drop to the vertical middle. Because the editor writes the declaration, you can copy `align-items: center` straight into your stylesheet. No reload, no guessing which axis to touch."
+      },
+      {
+        "title": "Distinguishing gap from free space when something looks 'too spaced'",
+        "html": "<nav class=\"bar\">\n  <a>Home</a>\n  <a>Docs</a>\n  <a class=\"end\">Login</a>\n</nav>",
+        "css": ".bar {\n  display: flex;\n  gap: 8px;\n  justify-content: space-between; /* big gaps appear */\n}\n.bar a { padding: 8px 12px; }\n/* Wanted: small fixed gaps, Login pushed right.\n   Fix discovered via overlay: */\n.bar { justify-content: flex-start; }\n.end { margin-inline-start: auto; }",
+        "explanation": "The nav links look wildly far apart. Toggle the overlay: the **hatched regions** are only 8px (your `gap`), but there is large **unshaded free space** between them — that's `space-between` distributing leftover main-axis space. Now you know the spacing is `justify-content`, not `gap`. The idiomatic fix is `justify-content: flex-start` plus `margin-inline-start: auto` on the last item to push only it to the end. Re-toggle the overlay to confirm the hatched gaps stay 8px and the free space collapses to a single `auto`-margin band before `Login`."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Reading `flex: 1` in the Styles pane and assuming it's active, when a more specific rule reset `flex-grow` to 0.",
+        "fix": "Always confirm in the **Computed pane**, which shows the resolved value after the cascade. The Styles pane lists declarations (some struck through); Computed shows the single winner."
+      },
+      {
+        "mistake": "Confusing `gap` spacing with `margin` or `justify-content` free space and 'fixing' the wrong property.",
+        "fix": "Toggle the overlay: `gap` is hatched, `justify-content` free space is plain, and margins highlight on a single item via the box-model overlay. Identify the source before editing."
+      },
+      {
+        "mistake": "Editing alignment with the icon grids and forgetting those changes live only in DevTools.",
+        "fix": "Treat the editors as a scratchpad. Once you find the right value, copy the declaration into your actual stylesheet/component — DevTools edits vanish on reload."
+      },
+      {
+        "mistake": "Expecting `align-content` to do something on a single-line flex container.",
+        "fix": "`align-content` only affects layout when `flex-wrap` produces multiple lines. With one line the editor appears inert — add `flex-wrap: wrap` (or use `align-items`) and the overlay will show multiple lines to align."
+      },
+      {
+        "mistake": "Assuming the main axis is always horizontal, so `justify-content` and `align-items` get swapped in a `column`.",
+        "fix": "Read the overlay's axis arrows. In `flex-direction: column` the main axis is vertical, so `justify-content` controls vertical placement and `align-items` controls horizontal. The inspector's arrows remove the ambiguity."
+      }
+    ],
+    "performance": "The Flexbox Inspector is a debugging tool, not a runtime feature, so it has no production performance cost — overlays exist only while DevTools is open. There are two practical performance notes, though.\n\nFirst, **the overlay draws on a separate layer and re-queries geometry on scroll/resize**, so on extremely large or rapidly animating pages, keeping many overlays pinned can add measurable jank to the DevTools session itself. Unpin overlays you aren't using.\n\nSecond, and more important for engineers: the inspector is where you *diagnose* flex-induced layout cost. Toggling alignment values triggers real **reflow** (layout) and repaint, which you can correlate with the Performance panel. Flexbox layout is itself a layout-stage operation — changing `justify-content`, `flex-basis`, or adding items forces the engine to re-run the flex algorithm and re-lay-out the subtree. If you see layout thrash, use the inspector to confirm flex sizing is the cause (e.g. content-driven `flex-basis: auto` re-measuring on every change) and prefer fixed bases or `flex: 1 1 0` to make sizing cheaper and more predictable. Avoid animating layout-affecting flex properties; animate `transform`/`opacity` on the composited path instead."
+    ,
+    "browserCompat": "The Flexbox Inspector is **widely available** across modern engines as of 2026. Firefox shipped a dedicated Flexbox panel with explicit main/cross axis labels and per-item flexibility readouts (it was first to market). Chrome and Chromium-based browsers (Edge, Brave, Opera, Arc) provide the **`flex` badge**, the on-page overlay with hatched gap regions, the Layout pane for pinning multiple colored overlays, and the alignment icon-grid editors in the Styles pane. Safari's Web Inspector also marks flex containers and exposes flex layout in the Elements/Styles panels, though its overlay styling and axis labeling differ from Chrome/Firefox.\n\nBecause these are DevTools features, the relevant 'compat' is your *browser/DevTools version*, not a CSS Baseline status. Keep your browser current to get the latest overlay refinements. The underlying CSS — `display: flex`, `gap` on flex containers, logical alignment — is itself Baseline and fully interoperable, so what the overlay visualizes behaves the same across engines even where the overlay chrome looks slightly different. There are no known correctness gaps in the visualization; differences are cosmetic (colors, axis label wording, where the editors live)."
+    ,
+    "bestPractices": [
+      "Start every flex bug by clicking the `flex` badge and identifying the main/cross axes from the overlay arrows before touching any property.",
+      "Use the Computed pane as ground truth for `flex-grow/shrink/basis`, `align-self`, and `gap` — the Styles pane shows declarations, Computed shows the winner.",
+      "Distinguish gap (hatched) from justify-content free space (plain) from margins (single-item highlight) before deciding which property to change.",
+      "Use the alignment icon grids as a live scratchpad to find the right value fast, then copy the declaration into your real stylesheet/component.",
+      "When debugging i18n, re-check the overlay under `dir=\"rtl\"` and any `writing-mode` to confirm the axes mirror as expected.",
+      "For 'won't shrink / overflows' bugs, suspect the default `min-width: auto` first; toggle `min-width: 0` in Styles and watch the overlay snap back.",
+      "Pin only the overlays you're actively comparing and give them distinct colors in the Layout pane; unpin the rest to keep the page readable.",
+      "Correlate flex edits with the Performance panel when layout feels slow — prefer `flex: 1 1 0` over content-driven `auto` bases for predictable, cheaper layout."
+    ],
+    "relatedConcepts": ["devtools", "box-model", "reflow", "cssom", "render-tree", "specificity", "cascade", "performance-optimization"],
+    "exercises": [
+      "Build a 3-item flex row with `gap: 16px` and `justify-content: space-between`. Toggle the overlay and identify which spacing is the gap (hatched) and which is the free space (plain). Write down the px width of each in the Computed pane.",
+      "Create a flex item with a long unbreakable string that overflows. Use the inspector to find the `min-width: auto` cause, then fix it with `min-width: 0` + `text-overflow: ellipsis`, confirming via the overlay that the item now fits.",
+      "Take a `flex-direction: row` layout and switch it to `column` using the flex-direction editor. Observe how the overlay axis arrows rotate and how `justify-content` vs `align-items` swap meaning. Note which property now controls vertical placement.",
+      "Pin two flex containers in the Layout pane with different overlay colors and verify their alignments side by side without editing any CSS.",
+      "Reproduce a centering bug (items top-aligned). Use only the `align-items` icon grid to fix it live, then copy the resulting declaration into the stylesheet.",
+      "Set `dir=\"rtl\"` on a flex row and use the overlay to confirm the main axis flips and `flex-start` moves to the right."
+    ],
+    "miniChallenge": {
+      "prompt": "The 'Login' button should sit hard against the right edge while 'Home' and 'Docs' stay grouped on the left with an 8px gap. Right now `justify-content: space-between` is spreading all three apart. Using inspector reasoning, fix the CSS so only Login is pushed right and the gaps stay 8px.",
+      "starterHtml": "<nav class=\"bar\">\n  <a>Home</a>\n  <a>Docs</a>\n  <a class=\"login\">Login</a>\n</nav>",
+      "starterCss": ".bar {\n  display: flex;\n  gap: 8px;\n  justify-content: space-between;\n}\n.bar a { padding: 8px 12px; border: 1px solid #888; }",
+      "solution": ".bar {\n  display: flex;\n  gap: 8px;\n  justify-content: flex-start;\n}\n.bar a { padding: 8px 12px; border: 1px solid #888; }\n.login { margin-inline-start: auto; }",
+      "hint": "Toggle the overlay: the hatched regions are only 8px — the extra spread is justify-content free space. Replace space-between with flex-start and use an auto margin on just the last item to absorb the remaining main-axis space."
+    },
+    "cheatSheet": [
+      {"item": "flex badge", "note": "Click the `flex` chip next to a display:flex element in Elements to toggle the overlay."},
+      {"item": "Layout pane", "note": "Chrome tab next to Styles/Computed: pin multiple flex overlays, set per-container colors."},
+      {"item": "Hatched fill", "note": "= gap region. Plain distance between items = justify-content free space."},
+      {"item": "Axis arrows", "note": "Main axis = justify-content direction; cross axis = align-items. Flip with flex-direction."},
+      {"item": "Alignment grids", "note": "Styles-pane icon grids for justify-content / align-items / align-content / flex-direction; click writes CSS."},
+      {"item": "Computed pane", "note": "Ground truth for resolved flex-grow/shrink/basis, align-self, gap after the cascade."},
+      {"item": "min-width: auto", "note": "Default on flex items; the #1 cause of 'won't shrink / overflows'. Set min-width:0 to debug."},
+      {"item": "align-content", "note": "Only acts with flex-wrap: wrap (multiple lines). Inert on a single line."},
+      {"item": "Edits are scratch", "note": "Icon-grid changes live in DevTools only; copy the winning value into your stylesheet."},
+      {"item": "RTL / writing-mode", "note": "Axes follow logical direction; overlay mirrors under dir=rtl / vertical writing modes."}
+    ],
+    "summary": "- The Flexbox Inspector makes flexbox's invisible model visible: it draws the container, items, **hatched gap regions**, and labeled **main/cross axes** as a read-only overlay over the live layout.\n- Toggle it via the **`flex` badge** in the Elements tree; pin and color multiple overlays from Chrome's **Layout pane**.\n- The **alignment icon grids** in the Styles pane (justify-content, align-items, align-content, flex-direction) write real CSS on click — use them as a live scratchpad, then copy the winner into your code.\n- Use the **Computed pane** as ground truth for resolved `flex-grow/shrink/basis` and `gap`; the Styles pane only shows declarations.\n- Most flex bugs trace to **axis confusion** or the default **`min-width: auto`** — the overlay's arrows and live `min-width: 0` toggling pinpoint both in seconds."
+  },
+  "demos": []
+}

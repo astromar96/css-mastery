@@ -1,0 +1,186 @@
+{
+  "id": "grid-explicit-implicit",
+  "category": "grid",
+  "title": "Explicit vs Implicit Grid",
+  "icon": "🔀",
+  "level": "advanced",
+  "summary": "The explicit grid is the track structure you declare; the implicit grid is what the browser auto-generates for items that overflow it.",
+  "tags": ["grid", "explicit-grid", "implicit-grid", "grid-auto-rows", "grid-auto-flow", "auto-placement"],
+  "sections": {
+    "definition": "Every CSS Grid is really **two grids stitched together**. The **explicit grid** is the set of rows and columns you *declare yourself* with `grid-template-columns`, `grid-template-rows`, and `grid-template-areas`. The **implicit grid** is the extra rows and columns the browser *creates automatically* when there are more grid items (or items positioned further out) than your explicit tracks can hold.\n\nIn plain terms: you draw a 3×2 box of cells. If you then drop ten items into it, the first six land in the cells you drew (explicit), and the browser silently grows new rows to catch the remaining four (implicit). You never asked for those rows — Grid manufactured them so nothing falls on the floor.\n\nThe distinction matters because the two halves are sized by *different properties*. Explicit tracks get their size from the `grid-template-*` values; implicit tracks get their size from `grid-auto-rows` / `grid-auto-columns`, and the *direction* they grow in is governed by `grid-auto-flow`. Mix these up and you get the single most common Grid surprise: rows that mysteriously appear with the wrong height.\n\nMaster this and you understand why a grid \"works\" with three items but \"breaks\" with thirty, why `grid-auto-rows` exists, and how to build layouts that gracefully absorb an unknown number of children."
+    ,
+    "whyItExists": "The implicit grid exists to make Grid **forgiving and content-driven**. Real layouts rarely know their item count up front — a feed, a search result list, a CMS-driven card wall. If Grid required you to declare a track for every possible item, it would be unusable for dynamic content. So the spec authors made one half of the model *declarative and fixed* (the explicit grid, for the structure you control) and the other half *automatic and elastic* (the implicit grid, for the volume you don't).\n\nBefore Grid, dynamic 2D layouts were faked. Float-based or `inline-block` 'grids' had no real rows — items just wrapped, and you fought clearfix hacks, whitespace gaps, and `nth-child` margin resets to simulate columns. Flexbox with `flex-wrap` gives you wrapping but still no true row/column model: items on different wrapped lines don't align into a shared grid, and you can't address 'row 3, column 2'. The explicit/implicit split is what lets Grid be *both* a precise designer's tool (lay this hero exactly here) and a robust container for an unknown pile of content (keep generating rows as items arrive) at the same time."
+    ,
+    "howItWorks": "During layout, the browser builds the grid in a defined order, and the explicit/implicit split falls out of step 2–3:\n\n1. **Build the explicit grid.** It reads `grid-template-columns`, `grid-template-rows`, and any `grid-template-areas` to create the explicit track list and the *named/numbered grid lines*. A grid with `grid-template-columns: 1fr 1fr 1fr` has 3 column tracks and 4 column lines (numbered 1–4, plus negative 1 to -4 from the end).\n\n2. **Place explicitly-positioned items.** Items with `grid-column` / `grid-row` (or area names) are placed first. If an item is positioned onto a line that doesn't exist yet — e.g. `grid-column: 5 / 6` in a 3-column grid — the browser **adds implicit columns** to reach it. Negative-line and `span` placements that exceed the explicit grid likewise trigger implicit tracks.\n\n3. **Auto-place the rest.** Remaining items flow into open cells following `grid-auto-flow` (default `row`: fill across the columns, then move to the next row). When the auto-placement cursor runs out of explicit rows, the browser **generates implicit rows** to hold the overflow (or implicit columns if `grid-auto-flow: column`).\n\n4. **Size every track.** Explicit tracks are sized by their `grid-template-*` definitions; **implicit tracks are sized by `grid-auto-rows` / `grid-auto-columns`** (default `auto`, which sizes to content). This is the key asymmetry: a `repeat(3, 200px)` explicit grid with thirty items will have three 200px rows and then a stack of *`auto`-sized* implicit rows — unless you set `grid-auto-rows`.\n\nTwo precision points seniors are expected to know. First, **line numbering covers both grids**: implicit lines don't get *names* from your template, but they do get numbers, so `grid-row: 1 / -1` only spans the *explicit* row range — negative indexing counts from the explicit grid's end, not the implicit end. Second, **`grid-auto-flow: dense`** changes step 3: instead of a forward-only cursor, the algorithm backfills earlier holes with later (smaller) items, which can reorder items visually relative to source order — useful for masonry-ish packing, dangerous for tab/reading order."
+    ,
+    "syntax": [
+      {
+        "caption": "Explicit grid (you declare it) vs implicit grid (browser fills the rest)",
+        "lang": "css",
+        "code": ".grid {\n  display: grid;\n\n  /* --- EXPLICIT GRID: the structure you draw --- */\n  grid-template-columns: repeat(3, 1fr); /* 3 explicit columns */\n  grid-template-rows: 100px 100px;       /* 2 explicit rows = 6 cells */\n\n  /* --- IMPLICIT GRID: sizing for auto-generated tracks --- */\n  grid-auto-rows: 100px;     /* every IMPLICIT row is 100px (not auto) */\n  grid-auto-columns: 1fr;    /* size of implicit COLUMNS (if any) */\n  grid-auto-flow: row;       /* row (default) | column | dense */\n\n  gap: 12px;\n}\n/* With 6 items: all land in the explicit 3x2 grid.\n   With 10 items: items 7-10 go into implicit rows sized by\n   grid-auto-rows (100px each), NOT the default `auto`. */"
+      },
+      {
+        "caption": "Forcing implicit tracks by positioning an item outside the explicit grid",
+        "lang": "css",
+        "code": ".grid {\n  display: grid;\n  grid-template-columns: repeat(3, 120px); /* lines 1..4 exist */\n  grid-auto-columns: 60px;  /* sizes any implicit COLUMN tracks */\n}\n\n/* This item asks for column line 5, which doesn't exist (max is 4).\n   The browser ADDS implicit column tracks out to line 6,\n   each sized by grid-auto-columns (60px). */\n.escapee {\n  grid-column: 5 / 6;\n}\n\n/* The explicit-only shorthand is `grid-template`;\n   the implicit-aware shorthand `grid` can also set auto-flow: */\n.grid-shorthand {\n  display: grid;\n  grid: 100px 100px / repeat(3, 1fr);   /* rows / columns (explicit) */\n  grid-auto-flow: row;\n}"
+      },
+      {
+        "caption": "Auto-flow: dense backfills holes left by spanning items",
+        "lang": "css",
+        "code": ".gallery {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  grid-auto-rows: 140px;        /* implicit rows: keep new rows 140px */\n  grid-auto-flow: row dense;    /* backfill gaps with later items */\n  gap: 8px;\n}\n.wide { grid-column: span 2; }  /* leaves holes that `dense` reuses */\n.tall { grid-row: span 2; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "grid-template-columns / grid-template-rows",
+        "values": "none | <track-list> (e.g. 1fr 1fr | repeat(3, 200px) | [name] 1fr ...)",
+        "description": "Define the EXPLICIT grid tracks and their sizes, plus named lines. Tracks listed here are explicit; anything beyond them becomes implicit."
+      },
+      {
+        "name": "grid-auto-rows / grid-auto-columns",
+        "values": "auto (default) | <track-size> | minmax(a,b) | repeating list of sizes",
+        "description": "Size of IMPLICIT tracks the browser creates. Default `auto` sizes to content; set a value (e.g. `minmax(120px, auto)`) so generated rows/cols aren't ragged."
+      },
+      {
+        "name": "grid-auto-flow",
+        "values": "row (default) | column | row dense | column dense | dense",
+        "description": "Direction the auto-placement algorithm fills (and thus which axis grows implicitly), plus optional `dense` backfilling of holes left by spanning/placed items."
+      },
+      {
+        "name": "grid (shorthand)",
+        "values": "<grid-template> | <rows> / [auto-flow] <cols> | <auto-flow> <rows> / <cols>",
+        "description": "Master shorthand that can set the explicit template AND the implicit auto-flow/auto-track sizing in one declaration. Resets all the omitted grid sub-properties."
+      },
+      {
+        "name": "grid-template (shorthand)",
+        "values": "none | <rows> / <columns> | rows with \"areas\" strings",
+        "description": "Shorthand for the EXPLICIT grid only (`grid-template-rows`, `-columns`, `-areas`). Notably does NOT set `grid-auto-*` — they stay at their defaults."
+      },
+      {
+        "name": "line index -1",
+        "values": "negative integer line numbers, e.g. grid-column: 1 / -1",
+        "description": "Negative line numbers count from the END of the EXPLICIT grid only. `1 / -1` spans the full explicit width but never reaches implicit tracks."
+      },
+      {
+        "name": "span keyword",
+        "values": "span <integer> | span <name>",
+        "description": "Place an item by extent rather than a fixed line. A span that runs past the explicit grid is one of the ways implicit tracks get created."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Explicit 3x2 grid (solid) vs implicit rows grown for overflow (dashed)",
+        "ascii": "grid-template-columns: repeat(3, 1fr);\ngrid-template-rows: 100px 100px;   <- 6 EXPLICIT cells\ngrid-auto-rows: 100px;             <- sizes the IMPLICIT rows\n\nlines  1     2     3     4\n       +-----+-----+-----+\n     1 |  1  |  2  |  3  |   EXPLICIT\n       +-----+-----+-----+   (you declared\n     2 |  4  |  5  |  6  |    these 2 rows)\n       +=====+=====+=====+ <- end of explicit grid (line 3)\n     3 |  7  |  8  |  9  |   IMPLICIT  (auto-generated\n       :- - -+- - -+- - -:    rows; sized by\n     4 | 10  |     |     |    grid-auto-rows)\n       :- - -+- - -+- - -:\n\nItems 1-6 fill the explicit grid; 7-10 force new\nrows. Without grid-auto-rows they'd be `auto` (ragged)."
+      },
+      {
+        "caption": "grid-auto-flow: dense backfills the hole a wide item left behind",
+        "ascii": "columns: 4 tracks.  Item A spans 2 cols; B,C,D,E are 1 col.\n\nrow dense OFF (sparse, source order kept):\n+----+----+----+----+\n|  A    A  |  B |  C |   A took cols1-2; cursor moved on\n+----+----+----+----+\n|  D |  E |    |    |   <- A's row had a 0-width hole? no,\n+----+----+----+----+      but a TALL/placed item can leave\n                           holes the sparse cursor skips.\n\nrow dense ON:\n+----+----+----+----+\n|  A    A  |  B |  C |\n+----+----+----+----+\n|  D |  E | .. | .. |   later small items jump BACK to\n+----+----+----+----+   fill earlier gaps -> visual order\n                        no longer matches source order."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between the explicit grid and the implicit grid?",
+        "a": "The **explicit grid** is the track structure you define yourself with `grid-template-columns`, `grid-template-rows`, and `grid-template-areas`. The **implicit grid** is made of the extra rows or columns the browser generates automatically when there are more items (or items placed further out) than the explicit tracks can hold.\n\nA simple way to say it in an interview: \"The explicit grid is what I drew; the implicit grid is what the browser drew for me to catch the overflow.\" The practical tell is the sizing — explicit tracks are sized by the `grid-template-*` values, while implicit tracks are sized by `grid-auto-rows` / `grid-auto-columns` (defaulting to `auto`). So if you have `grid-template-rows: 100px` and drop in twenty items, you get one 100px row and then a stack of content-sized rows you never declared.",
+        "level": "junior"
+      },
+      {
+        "q": "You have `grid-template-columns: repeat(3, 1fr)` and 9 items, but the rows after the first are taller/shorter than you expect. Why, and how do you control them?",
+        "a": "You only declared columns, so you have **zero explicit rows** — every row in this grid is *implicit*. Implicit rows are sized by `grid-auto-rows`, whose default is `auto`, so each generated row sizes to its tallest item's content. That's why the rows look ragged or unexpectedly sized: nothing is constraining them.\n\nTo control them, set `grid-auto-rows` — e.g. `grid-auto-rows: 180px` for uniform rows, or `grid-auto-rows: minmax(180px, auto)` for 'at least 180px but grow for big content'. If you instead want a fixed *number* of rows with specific sizes, declare them explicitly with `grid-template-rows`. The senior insight is recognizing that 'columns only' grids are *entirely implicit on the row axis*, which is extremely common (card walls, feeds) and is exactly why `grid-auto-rows` exists.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain what `grid-column: 1 / -1` does, and a gotcha when implicit tracks are in play.",
+        "a": "`grid-column: 1 / -1` spans an item from the first column line to the **last line of the explicit grid** (line `-1`). It's the idiomatic 'make this item full-width' for a header or footer row inside a grid, and it's robust because `-1` adapts if you change the explicit column count.\n\nThe gotcha: **negative line numbers only count within the explicit grid.** Line `-1` is the end of the *explicit* columns, not the end of any implicit columns the browser may have generated. So if some item escaped into implicit columns (say via `grid-column: 5 / 6` on a 3-column grid), `1 / -1` will *not* stretch to cover those implicit tracks — it stops at the explicit boundary. Likewise, you generally **cannot reliably target implicit tracks by negative number**, because their count isn't fixed. If you need full coverage including manufactured tracks, you have to make those tracks explicit (declare them in `grid-template-*`) or rethink the placement.",
+        "level": "senior"
+      },
+      {
+        "q": "Walk me through the grid auto-placement algorithm, and when does `grid-auto-flow: dense` change visual vs source order?",
+        "a": "Placement runs in a fixed order. **(1)** The explicit grid and its lines are built from the templates. **(2)** Items with definite placement on *both* axes are placed first; if they point outside the explicit grid, implicit tracks are added to fit them. **(3)** Items with a definite position on the *flow axis only* are placed. **(4)** The remaining 'auto' items are placed by a cursor that sweeps in the `grid-auto-flow` direction — `row` fills across columns then drops to the next row (creating implicit rows on overflow); `column` does the transpose.\n\nBy default the cursor is **sparse**: it only moves forward and never goes back, so the order items appear in matches source order, but spanning/placed items can leave **holes** the cursor skips over. **`dense`** flips this: after each placement the algorithm goes back to the earliest position that fits the current item, **backfilling holes** with later (often smaller) items. That packs the grid tightly with no gaps — but it means a small item later in the DOM can visually appear *before* an earlier large one. So `dense` changes visual order while leaving **DOM/source order (and therefore tab and screen-reader order) unchanged** — a real accessibility hazard. Use `dense` for purely decorative galleries; avoid it where reading order must track visual order.",
+        "level": "senior"
+      },
+      {
+        "q": "What's the difference between the `grid-template` shorthand and the `grid` shorthand regarding implicit tracks?",
+        "a": "`grid-template` is the **explicit-only** shorthand: it sets `grid-template-rows`, `grid-template-columns`, and `grid-template-areas`, and it *does not touch* `grid-auto-rows`, `grid-auto-columns`, or `grid-auto-flow` — those keep whatever value they already had (or their defaults). So `grid-template` is about the structure you draw.\n\n`grid` is the **master** shorthand. It can express the same explicit template, *and* it has dedicated forms for the implicit side: `grid: auto-flow 100px / repeat(3, 1fr)` means 'auto-flow rows, each implicit row 100px, with 3 explicit columns'. Crucially, the `grid` shorthand **resets** all the grid sub-properties it doesn't explicitly set back to their initial values — including the `grid-auto-*` ones — which can clobber an earlier `grid-auto-rows` you set separately. Practical advice: many seniors avoid the terse `grid` forms for the implicit case and instead set `grid-template-*` plus an explicit `grid-auto-rows`/`grid-auto-flow` for clarity, precisely because the reset behavior of `grid` surprises people.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Card wall: columns explicit, rows entirely implicit",
+        "html": "<div class=\"wall\">\n  <article>1</article>\n  <article>2</article>\n  <article>3</article>\n  <article>4</article>\n  <article>5</article>\n  <article>6</article>\n  <article>7</article>\n</div>",
+        "css": ".wall {\n  display: grid;\n  /* EXPLICIT: 3 columns. No grid-template-rows -> all rows implicit. */\n  grid-template-columns: repeat(3, 1fr);\n  /* IMPLICIT: every auto-generated row is at least 90px, grows if needed */\n  grid-auto-rows: minmax(90px, auto);\n  gap: 10px;\n  padding: 10px;\n  background: #0f172a;\n}\n.wall article {\n  display: grid;\n  place-items: center;\n  background: #1e293b;\n  color: #e2e8f0;\n  border-radius: 10px;\n  font: 600 18px system-ui;\n}",
+        "explanation": "There is **no `grid-template-rows`**, so the row axis is 100% implicit — the browser invents a new row every three items. The whole layout is controlled by `grid-auto-rows`. Notice `minmax(90px, auto)`: implicit rows are at least 90px but expand for tall content, which you can't express with a bare `90px`. Add or remove `<article>`s and the grid just keeps generating rows — that elasticity is the entire point of the implicit grid. (If you set `grid-template-rows: 90px` instead, you'd get exactly *one* explicit row and the rest implicit, sized by the still-default `grid-auto-rows: auto` — a classic ragged-rows bug.)"
+      },
+      {
+        "title": "Explicit layout for a hero + the escapee that forces an implicit column",
+        "html": "<div class=\"layout\">\n  <header>header (1 / -1)</header>\n  <nav>nav</nav>\n  <main>main</main>\n  <aside class=\"escapee\">escapee -> implicit column</aside>\n</div>",
+        "css": ".layout {\n  display: grid;\n  /* EXPLICIT: 2 columns (lines 1,2,3) and 2 rows */\n  grid-template-columns: 140px 1fr;\n  grid-template-rows: auto 160px;\n  /* IMPLICIT columns (if forced) will be 80px wide */\n  grid-auto-columns: 80px;\n  gap: 8px;\n  font: 14px system-ui;\n}\n.layout > * { display: grid; place-items: center; color: #fff; border-radius: 8px; padding: 8px; }\nheader { grid-column: 1 / -1; background: #7c3aed; }   /* spans explicit width only */\nnav    { background: #0ea5e9; }\nmain   { background: #10b981; }\n.escapee {\n  /* asks for column line 4, which does NOT exist (max explicit line is 3)\n     -> browser adds an implicit column out to line 4, sized 80px */\n  grid-column: 4 / 5;\n  grid-row: 2;\n  background: #f59e0b;\n  color: #1f2937;\n}",
+        "explanation": "Two lessons in one. The `header` uses `grid-column: 1 / -1` to span the explicit grid — and note it stops at line `-1` (the explicit end), **not** at the implicit column the escapee creates. The `.escapee` is placed at `grid-column: 4 / 5`, but the explicit grid only has lines 1–3, so the browser **manufactures an implicit column** to reach line 4, sized by `grid-auto-columns: 80px`. Open this and resize: the implicit column sits to the right of the explicit layout, proving that explicit and implicit tracks coexist on the same numbered line system but are sized by different properties."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Setting only `grid-template-columns` and expecting `grid-template-rows`/track sizing to control the rows — then being baffled when rows are ragged.",
+        "fix": "A columns-only grid has zero explicit rows; every row is implicit. Control them with `grid-auto-rows` (e.g. `grid-auto-rows: minmax(180px, auto)`), not `grid-template-rows`."
+      },
+      {
+        "mistake": "Assuming `grid-template-rows: 120px` makes ALL rows 120px when there are more items than fit one row.",
+        "fix": "That declares exactly one (or N) explicit rows of 120px; overflow rows are implicit and default to `auto`. Set `grid-auto-rows: 120px` too, or declare enough explicit rows."
+      },
+      {
+        "mistake": "Using `grid-row: 1 / -1` (or any negative line) hoping to span across implicit tracks.",
+        "fix": "Negative line numbers count from the explicit grid's end only — they can't address implicit tracks. Make the tracks explicit in `grid-template-*` if you need to span them."
+      },
+      {
+        "mistake": "Reaching for `grid-auto-flow: dense` to 'just pack things nicely' on content where reading order matters.",
+        "fix": "`dense` reorders items visually but NOT in the DOM, breaking tab/screen-reader order. Use it only for decorative galleries; otherwise leave the default sparse flow."
+      },
+      {
+        "mistake": "Using the `grid` shorthand to set the template, then separately setting `grid-auto-rows`, and finding it gets reset.",
+        "fix": "The `grid` shorthand resets the `grid-auto-*` sub-properties it doesn't mention. Set them inside the `grid` value (`grid: auto-flow 120px / ...`) or use longhands consistently."
+      }
+    ],
+    "performance": "Grid placement is a **layout (reflow)** operation. Building the explicit grid is cheap and fixed-cost, but the auto-placement pass scales with the number of auto-placed items and the size of the grid it has to scan for open cells. For normal UIs (dozens to low hundreds of items) this is negligible. It becomes measurable with very large item counts on a single grid, and `grid-auto-flow: dense` is notably more expensive than sparse flow because, for each item, the algorithm rescans from the start of the grid looking for the earliest hole that fits — that's roughly quadratic in the pathological case. If you have thousands of items, virtualize the list rather than handing them all to one grid, and prefer sparse flow.\n\nAnything that changes track structure — adding/removing items (which mutates the implicit grid), changing `grid-template-*`, `grid-auto-rows`, `grid-auto-flow`, or `gap` — invalidates layout and triggers reflow + repaint of the grid subtree. So don't animate these per-frame; animate `transform`/`opacity` on the grid *items* instead, which the compositor handles off the main thread. A subtle gotcha: implicit tracks growing as content (images, async data) loads is a common source of **layout shift (CLS)** — reserve space with `grid-auto-rows: minmax(<min>, auto)` and `aspect-ratio` on media so newly-generated rows don't jump.\n\nMeasure with the Chrome DevTools Performance panel (watch for tall 'Layout' bars after DOM mutations) and the **grid overlay** in the Elements/Layout panel, which draws explicit *and* implicit track numbers so you can literally see how many implicit tracks the browser created.",
+    "browserCompat": "CSS Grid — including the full explicit/implicit model, `grid-auto-rows`, `grid-auto-columns`, and `grid-auto-flow` (with `dense`) — is **Baseline / universally supported** across Chrome, Edge, Firefox, and Safari (desktop and iOS) and has been for years. You can use everything in this lesson in 2026 without prefixes or fallbacks for any browser still on support matrices.\n\nHistorical notes only relevant for legacy debugging: IE10–11 shipped an old `-ms-` grid with different syntax (`-ms-grid-rows`, no auto-placement, no `repeat()`), so if you ever maintain an IE-era codebase, that grid does **not** have the modern implicit behavior — auto-placement and implicit tracks simply don't exist there. Subgrid (a separate feature) reached Baseline later (Chromium shipped it in 2023, joining Firefox and Safari) and is independent of the explicit/implicit distinction. Native CSS **masonry** is still being standardized and is not the same thing as `grid-auto-flow: dense`; don't assume masonry support — check caniuse before using any masonry syntax. For the core explicit/implicit features, no compatibility caveats apply today.",
+    "bestPractices": [
+      "Decide consciously which axis is explicit and which is implicit — for card walls/feeds, columns are explicit and rows are implicit, so always pair `grid-template-columns` with a deliberate `grid-auto-rows`.",
+      "Use `grid-auto-rows: minmax(<min>, auto)` instead of a bare length so implicit rows have a floor but can still grow for tall content.",
+      "Set `grid-auto-rows`/`grid-auto-columns` whenever a grid holds an unknown number of items, so generated tracks aren't ragged `auto` by accident.",
+      "Reserve space for async content (images/data) in implicit tracks with `minmax` + `aspect-ratio` to prevent layout shift as rows are generated.",
+      "Remember negative line numbers and `1 / -1` address the explicit grid only; make tracks explicit if you need to span or target them reliably.",
+      "Avoid `grid-auto-flow: dense` for content where DOM order must match visual order (tab/screen-reader order); reserve it for decorative grids.",
+      "Prefer explicit longhands (`grid-template-*` + `grid-auto-*`) over the terse `grid` shorthand when mixing explicit and implicit sizing, to avoid the shorthand's reset surprises.",
+      "Use the DevTools grid overlay to see exactly which tracks are explicit vs implicit when a layout misbehaves."
+    ],
+    "relatedConcepts": ["grid-container", "grid-template", "grid-items", "grid-sizing", "grid-alignment", "grid-axis", "flex-container", "box-model"],
+    "exercises": [
+      "Make a grid with `grid-template-columns: repeat(3, 1fr)` and only `grid-auto-rows: 120px`. Add items until you have two full rows, confirm both rows are 120px, then remove `grid-auto-rows` and observe the rows become content-sized.",
+      "Take a 3-column grid and place one item at `grid-column: 5 / 6`. Use the DevTools grid overlay to confirm the browser created implicit columns, then size them with `grid-auto-columns`.",
+      "Build a grid where a header spans `grid-column: 1 / -1`, then add an item placed past the explicit columns and prove the header does NOT extend over the new implicit column.",
+      "Create a gallery with several `grid-column: span 2` items, toggle `grid-auto-flow: row` vs `row dense`, and note how item order changes visually while the DOM order stays the same.",
+      "Convert a 'columns only' implicit-row grid to use `grid-auto-rows: minmax(160px, auto)` and add one item with very tall content to see the row grow past the minimum.",
+      "Recreate the same layout twice — once with the `grid` shorthand setting auto-flow + implicit row size, once with `grid-template-columns` + `grid-auto-rows` longhands — and confirm they render identically."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive photo wall. Columns should auto-fill as many 140px-minimum tracks as fit (so the column count is responsive), and EVERY row — all of which are implicit — must be 140px tall so the wall stays a uniform grid no matter how many photos arrive. One featured photo (class `feature`) must span 2 columns and 2 rows, and the wall must pack with no gaps even though the feature leaves holes. The grid must keep generating rows for any number of items.",
+      "starterHtml": "<div class=\"wall\">\n  <div class=\"feature\">★</div>\n  <div>1</div><div>2</div><div>3</div><div>4</div>\n  <div>5</div><div>6</div><div>7</div><div>8</div>\n  <div>9</div><div>10</div><div>11</div>\n</div>",
+      "starterCss": ".wall {\n  display: grid;\n  /* TODO: responsive auto-fill columns, min 140px */\n  /* TODO: make every IMPLICIT row 140px */\n  /* TODO: pack tightly with no holes */\n  gap: 6px;\n}\n.wall > * { display: grid; place-items: center; background: #334155; color: #fff; border-radius: 8px; }\n.feature { background: #ef4444; font-size: 28px; }\n.feature {\n  /* TODO: span 2 columns and 2 rows */\n}",
+      "solution": ".wall {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));\n  grid-auto-rows: 140px;            /* every implicit row is 140px */\n  grid-auto-flow: row dense;        /* backfill holes the feature leaves */\n  gap: 6px;\n}\n.wall > * { display: grid; place-items: center; background: #334155; color: #fff; border-radius: 8px; }\n.feature {\n  background: #ef4444;\n  font-size: 28px;\n  grid-column: span 2;\n  grid-row: span 2;\n}",
+      "hint": "Columns are explicit via `repeat(auto-fill, minmax(140px, 1fr))`; the rows are all implicit, so their height comes from `grid-auto-rows`, not `grid-template-rows`. The feature's span leaves a hole — `grid-auto-flow: row dense` is what backfills it."
+    },
+    "cheatSheet": [
+      {"item": "grid-template-columns / -rows", "note": "Declares the EXPLICIT grid (tracks + named lines)."},
+      {"item": "grid-auto-rows / grid-auto-columns", "note": "Sizes IMPLICIT (auto-generated) tracks. Default `auto`."},
+      {"item": "grid-auto-flow: row | column | dense", "note": "Which axis grows implicitly + whether holes get backfilled."},
+      {"item": "columns only, no grid-template-rows", "note": "=> ALL rows are implicit; control with grid-auto-rows."},
+      {"item": "grid-auto-rows: minmax(180px, auto)", "note": "Implicit rows: at least 180px, grow for tall content."},
+      {"item": "grid-column: 5 / 6 on a 3-col grid", "note": "Forces implicit columns out to the needed line."},
+      {"item": "grid-column: 1 / -1", "note": "Spans the EXPLICIT grid only; -1 ignores implicit tracks."},
+      {"item": "grid: auto-flow 120px / repeat(3,1fr)", "note": "Shorthand: implicit rows 120px + 3 explicit cols."},
+      {"item": "grid-template vs grid", "note": "`grid-template` = explicit only; `grid` also sets/resets auto-*."},
+      {"item": "DevTools grid overlay", "note": "Shows explicit + implicit track numbers to debug placement."}
+    ],
+    "summary": "- A grid is two grids: the **explicit grid** you declare with `grid-template-*`, and the **implicit grid** the browser auto-generates for overflow or out-of-bounds items.\n- They're sized by different properties: explicit tracks by `grid-template-*`, implicit tracks by **`grid-auto-rows` / `grid-auto-columns`** (default `auto`, hence ragged-row bugs).\n- A **columns-only grid has all-implicit rows** — always pair `grid-template-columns` with a deliberate `grid-auto-rows` (ideally `minmax(<min>, auto)`).\n- **`grid-auto-flow`** sets which axis grows implicitly and, with `dense`, backfills holes — but `dense` changes visual order without changing DOM/tab order, an a11y hazard.\n- **Negative line numbers and `1 / -1` only address the explicit grid**; you can't reliably span or target implicit tracks — make them explicit if you need to.\n- `grid-template` is the explicit-only shorthand; the `grid` shorthand also sets (and resets) the `grid-auto-*` implicit properties, so prefer longhands when mixing both."
+  },
+  "demos": ["grid-playground"]
+}

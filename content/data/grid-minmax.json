@@ -1,0 +1,175 @@
+{
+  "id": "grid-minmax",
+  "category": "grid",
+  "title": "minmax()",
+  "icon": "↔️",
+  "level": "advanced",
+  "summary": "The Grid track-sizing function that sets a floor and a ceiling so tracks flex between a minimum and a maximum size.",
+  "tags": ["grid", "minmax", "track-sizing", "fr", "auto-fill", "responsive", "repeat"],
+  "sections": {
+    "definition": "`minmax(min, max)` is a CSS Grid **track-sizing function**. It defines a track (a column or row) that is at least `min` and at most `max` — the browser picks the largest size in that range that fits the available space. Think of it as a track with a floor and a ceiling instead of a single fixed size.\n\nYou use it wherever a track size is expected: inside `grid-template-columns`, `grid-template-rows`, `grid-auto-columns`, `grid-auto-rows`, and inside `repeat()`. For example `grid-template-columns: minmax(200px, 1fr)` means \"never narrower than 200px, but grow to fill leftover space.\"\n\nThe power comes from mixing unit types across the two arguments. The `min` is usually a rigid floor (`200px`, `min-content`, `auto`), and the `max` is usually a flexible ceiling (`1fr`, `max-content`, a percentage). That asymmetry — rigid floor, stretchy ceiling — is the pattern behind almost every responsive grid you've seen.\n\nFor senior interviews, `minmax()` is the linchpin of the famous `repeat(auto-fit, minmax(min, 1fr))` responsive-grid idiom, and understanding *why* it works (and where the `1fr` is mandatory) separates people who memorized a snippet from people who understand the track-sizing algorithm.",
+    "whyItExists": "Before Grid, a track had exactly one size: a fixed length, a percentage, or content-driven via floats/tables. There was no way to say \"this column should be flexible, but never collapse below 200px and never grow past 400px.\" Achieving that meant `width` plus `min-width` plus `max-width` on each item, duplicated everywhere, and it still couldn't coordinate across a row of tracks.\n\nThe specific pain was **responsive column counts**. Making cards reflow from 4-up to 1-up as the screen shrank required a stack of media queries, each hard-coding a breakpoint and a column count. Every new design width meant another breakpoint. Designers wanted \"as many columns as fit, each at least this wide\" — a content-driven, breakpoint-free rule — and CSS had no vocabulary for it.\n\n`minmax()` gave track sizing a *range* as a first-class concept. Combined with the `fr` unit and `repeat(auto-fit/auto-fill, …)`, it let the browser compute the column count itself from a single minimum width. The result is intrinsically responsive layouts with zero media queries — the canonical example of CSS doing layout math that used to require JavaScript.",
+    "howItWorks": "`minmax()` plugs into the **Grid track sizing algorithm** (CSS Grid Layout §11). The algorithm resolves each track's final size in phases, and `minmax(min, max)` declares the *base-size minimum* and the *growth-limit maximum* for that track:\n\n1. **Initialize.** Each track gets a base size (starts at its `min`, or 0 if `min` is a flexible/`auto` value) and a growth limit (its `max`, or infinity if `max` is a flexible `fr`).\n2. **Resolve intrinsic minimums.** If `min` is `auto`, `min-content`, or `max-content`, the browser measures the largest item that must fit and raises the base size accordingly. `auto` as a *minimum* is special: it resolves to the track's content-based minimum (roughly `min-content`, but it also respects items' own `min-width`/`min-height`).\n3. **Grow base sizes up to growth limits**, distributing the container's free space. A track stops growing when it reaches its `max`.\n4. **Expand flexible (`fr`) tracks.** Only the *leftover* space after all non-flexible minimums are satisfied is divided among `fr` units. Here's the crucial rule: when `fr` appears as the `max` of a `minmax()`, the `min` is a hard floor the track can never drop below, and the `fr` portion only divides up whatever space remains after every track has met its minimum.\n\nTwo precise rules that trip people up: (a) **A flexible `fr` value is only valid as the `max` argument**, never as the `min` — `minmax(1fr, 200px)` is invalid and the declaration is dropped. (b) **If `max < min`, the `max` is ignored** and the track behaves as if you wrote just `min`. So `minmax(300px, 100px)` resolves to a 300px track. Internally the engine clamps: `finalSize = max(min, min(growthLimit, fairShare))`.",
+    "syntax": [
+      {
+        "caption": "Core minmax() forms — fixed floor with flexible ceiling",
+        "lang": "css",
+        "code": ".grid {\n  display: grid;\n  /* never below 200px, grow to share leftover space */\n  grid-template-columns: minmax(200px, 1fr) minmax(200px, 1fr);\n\n  /* fixed floor, capped ceiling: between 150px and 300px */\n  grid-template-rows: minmax(150px, 300px);\n}\n\n/* A track that flexes but never collapses to zero */\n.sidebar-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) 320px; /* main + fixed aside */\n}\n\n/* Content-aware floor: at least as wide as its content, max 1fr */\n.menu {\n  display: grid;\n  grid-template-columns: minmax(max-content, 1fr);\n}"
+      },
+      {
+        "caption": "The responsive-grid idiom: auto-fit/auto-fill + minmax",
+        "lang": "css",
+        "code": ".cards {\n  display: grid;\n  gap: 16px;\n  /* As many columns as fit, each >=240px, splitting extra space */\n  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));\n}\n\n/* auto-fill keeps empty placeholder tracks; auto-fit collapses them */\n.cards-fill {\n  display: grid;\n  gap: 16px;\n  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));\n}\n\n/* Prevent overflow on narrow screens: floor must not exceed container.\n   min(240px, 100%) lets a single card shrink below 240 on tiny screens. */\n.cards-safe {\n  display: grid;\n  gap: 16px;\n  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));\n}"
+      },
+      {
+        "caption": "minmax() in grid-auto-* for implicit tracks",
+        "lang": "css",
+        "code": ".masonry-ish {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  /* Every implicitly created row is >=120px but grows to its content */\n  grid-auto-rows: minmax(120px, auto);\n  gap: 12px;\n}\n\n/* Equal-height-ish rows with a guaranteed minimum and content ceiling */\n.timeline {\n  display: grid;\n  grid-auto-flow: row;\n  grid-auto-rows: minmax(min-content, max-content);\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "minmax(min, max)",
+        "values": "min = <length|percentage|min-content|max-content|auto>; max = same set OR <flex> (fr)",
+        "description": "Track-sizing function: track is clamped between min and max. Browser picks the largest fitting size. fr is only legal as max. If max<min, max is ignored."
+      },
+      {
+        "name": "fr (as the max)",
+        "values": "<number>fr, e.g. 1fr, 2fr",
+        "description": "Flexible length. Only valid as the max argument of minmax(). Divides the space remaining after all track minimums are met, in proportion to its number."
+      },
+      {
+        "name": "min-content",
+        "values": "keyword (valid as min or max)",
+        "description": "The smallest size the content can take without overflowing — roughly the widest unbreakable word / largest atomic inline. As a floor, prevents collapse below content."
+      },
+      {
+        "name": "max-content",
+        "values": "keyword (valid as min or max)",
+        "description": "The size content would take with unlimited space — the ideal/widest layout. As a ceiling, lets a track grow to fit its content but no further."
+      },
+      {
+        "name": "auto",
+        "values": "keyword (valid as min or max)",
+        "description": "As min: resolves to the track's content-based minimum (respects items' min-width/min-height) — NOT 0. As max: behaves like max-content. Asymmetric, so know which slot it's in."
+      },
+      {
+        "name": "repeat(auto-fit|auto-fill, minmax(...))",
+        "values": "repeat( <auto-repeat> , <minmax-track> )",
+        "description": "The responsive idiom. auto-fill creates as many tracks as fit (keeps empties); auto-fit creates them then collapses empty tracks to 0 so existing items stretch."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "minmax(200px, 1fr): floor holds, ceiling stretches as container widens",
+        "ascii": "minmax(200px, 1fr)  with 2 columns\n\nWide container (900px, gap 0):\nfree space split by fr -> each grows past floor\n+------------------------+------------------------+\n| col 1   450px          | col 2   450px          |\n+------------------------+------------------------+\n  (both > 200px floor, sharing space 1:1)\n\nNarrow container (360px):\nfloor binds -> each pinned at 200px, overflow!\n+----------------+----------------+ . . . . . . .\n| col 1  200px   | col 2  200px   |  (overflows)\n+----------------+----------------+ . . . . . . .\n         |<------ 400px needed, only 360 -->|\n  Fix: use minmax(min(200px,100%), 1fr) or auto-fit."
+      },
+      {
+        "caption": "repeat(auto-fit, minmax(240px, 1fr)) reflowing column count",
+        "ascii": "Container 800px, gap 0, each col floor 240px -> 3 fit (720), grow:\n+-------------+-------------+-------------+\n|  card  ~266 |  card  ~266 |  card  ~266 |\n+-------------+-------------+-------------+\n\nContainer 520px -> only 2 fit (480), grow to fill:\n+----------------+----------------+\n|   card  260    |   card  260    |\n+----------------+----------------+\n\nContainer 300px -> 1 fits, fills width:\n+-------------------------------+\n|        card   300             |\n+-------------------------------+\n\nauto-FIT: leftover empty tracks collapse to 0 (items stretch).\nauto-FILL: empty tracks stay, leaving trailing blank columns."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `minmax(200px, 1fr)` mean, and how does it differ from just writing `1fr`?",
+        "a": "`minmax(200px, 1fr)` creates a track with a **floor of 200px and a ceiling of 1fr** (flexible). The track will be at least 200px wide; if there's leftover space after every track meets its minimum, the `1fr` lets it grow to share that space.\n\nPlain `1fr` has an effective minimum of **`auto`** (its content-based min-content size), so a `1fr` track *can* shrink below 200px — even down toward the size of its content — when space is tight. That's often undesirable for cards or columns that look broken when squeezed.\n\nSo the practical difference: `minmax(200px, 1fr)` guarantees a usable minimum width and only then flexes, while `1fr` flexes all the way down to content. The trade-off is overflow: if the container is narrower than the sum of all `minmax` floors, the grid will overflow because the floor is a hard constraint. A senior follow-up is to mention that `minmax(0, 1fr)` is the opposite extreme — it lets the track shrink to zero, which is the fix for the classic 'grid item with a long word blows out the row' bug.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain `repeat(auto-fit, minmax(240px, 1fr))`. Why is the `1fr` necessary, and what's the difference from `auto-fill`?",
+        "a": "This is the breakpoint-free responsive grid. `repeat(auto-fit, …)` tells the browser to create as many 240px-minimum columns as fit in the container, recomputing the count as the container resizes — no media queries.\n\nThe `1fr` as the `max` is what makes the columns **fill the row**. Without it (e.g. `minmax(240px, 240px)` or just `240px`), each column is pinned at 240px and any leftover space sits as an empty gutter on the side. The `1fr` says 'after you've placed as many 240px-floor columns as fit, distribute the remaining space equally so the columns stretch to the edges.' So the floor controls *how many* columns, and the `1fr` controls *how they fill*.\n\n`auto-fit` vs `auto-fill`: both compute the same column count, but they differ when there are **fewer items than columns that would fit**. `auto-fill` keeps the empty placeholder tracks at their 240px floor, leaving blank columns on the right. `auto-fit` *collapses* those empty tracks to 0 width, so the existing items expand to fill the whole row. Rule of thumb: use `auto-fit` when you want items to always stretch edge-to-edge; use `auto-fill` when you want a consistent column rhythm and are okay with trailing empty slots (e.g. a grid that should keep its column positions stable).",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through the track-sizing algorithm for `grid-template-columns: minmax(150px, 1fr) 300px` in a 600px container with no gap. Where does the fr space come from?",
+        "a": "Two columns: column A is `minmax(150px, 1fr)`, column B is a fixed `300px`.\n\n1. **Base sizes / minimums.** Column B is fixed at 300px (base = growth limit = 300). Column A's base starts at its floor, 150px; its growth limit is infinity because its max is `1fr` (flexible).\n2. **Account for non-flexible space.** The algorithm first satisfies all rigid sizes. Fixed tracks and the *minimums* of flexible tracks consume space: B takes 300px, A's floor takes 150px → 450px committed.\n3. **Leftover for fr.** Container inner size is 600px, committed is 450px, so **150px of free space** is left for the `fr` tracks. There's only one `fr` track (column A) totaling 1fr, so it absorbs all 150px.\n4. **Final.** Column A = 150px floor + 150px fr share = **300px**; column B = **300px**. Total 600px, exact fit.\n\nThe key insight to articulate: **`fr` divides only the space remaining after every track's minimum (and every fixed track) is satisfied** — it is not a percentage of the whole container. If I shrank the container to 400px, committed minimums (300 + 150 = 450) already exceed it, so there's *negative* free space: the fr gets 0, column A stays at its 150px floor, and the grid overflows by 50px. That clamping behavior — fr can never push a track below its minmax floor — is the heart of the algorithm.",
+        "level": "senior"
+      },
+      {
+        "q": "A grid using `repeat(auto-fit, minmax(300px, 1fr))` causes horizontal overflow / a scrollbar on mobile (~360px viewport). Diagnose and give the production-grade fixes.",
+        "a": "The root cause: the `minmax` **floor (300px) is a hard minimum**. On a 360px viewport, after page padding and grid gap, there's less than 300px of usable width, but the browser still has to make at least one column 300px wide. That single column can't shrink below its floor, so it overflows the viewport and triggers a horizontal scrollbar. `auto-fit` doesn't save you here because the problem is one column being wider than the container, not the column *count*.\n\nFixes, in order of preference:\n\n1. **`minmax(min(300px, 100%), 1fr)`** — the modern, self-contained fix. `min(300px, 100%)` evaluates to 300px when the container is wide, but to `100%` of the container when it's narrower than 300px, so the floor can never exceed the available width. One column gracefully shrinks to fit. This is the 2026 best-practice one-liner and needs no media query.\n2. **`minmax(clamp(...), 1fr)`** or wrapping the value with `min()`/`max()` for more nuanced floors.\n3. **Ensure the container itself fits** — verify `box-sizing: border-box`, account for the parent's padding, and remember `gap` adds to the required width (N columns need N×floor + (N−1)×gap).\n4. **Fallback / older engines:** a single small media query that drops the floor on narrow screens.\n\nThe senior signal here is naming the `min(floor, 100%)` trick, explaining *why* the floor is a hard constraint in the algorithm, and noting that `gap` participates in the overflow math — a detail most people miss.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Breakpoint-free responsive card grid (auto-fit + minmax)",
+        "html": "<div class=\"cards\">\n  <article>Card 1</article>\n  <article>Card 2</article>\n  <article>Card 3</article>\n  <article>Card 4</article>\n  <article>Card 5</article>\n</div>",
+        "css": ".cards {\n  display: grid;\n  gap: 14px;\n  padding: 14px;\n  box-sizing: border-box;\n  /* min(220px,100%) keeps a single card from overflowing tiny screens */\n  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));\n  font: 14px system-ui, sans-serif;\n}\n.cards article {\n  background: #0ea5e9;\n  color: #fff;\n  padding: 22px 14px;\n  border-radius: 10px;\n  display: grid;\n  place-items: center;\n  min-height: 90px;\n}",
+        "explanation": "Resize the frame and watch the column count change with zero media queries. Each card stays at least 220px wide; when at least two fit, the `1fr` ceiling makes them stretch to fill the row evenly. `auto-fit` collapses any empty trailing tracks so the last row's cards still stretch edge-to-edge. The `min(220px, 100%)` floor is the safety valve: on a viewport narrower than 220px the floor becomes 100%, so a single card shrinks to fit instead of forcing a horizontal scrollbar."
+      },
+      {
+        "title": "Fluid main + fixed sidebar, plus minmax auto-rows",
+        "html": "<div class=\"layout\">\n  <header>Header</header>\n  <main>Main content — flexes, but never narrower than 0 so long words wrap.</main>\n  <aside>Aside 260px fixed</aside>\n  <footer>Footer (implicit row, min 60px, grows with content)</footer>\n</div>",
+        "css": ".layout {\n  display: grid;\n  gap: 12px;\n  padding: 12px;\n  box-sizing: border-box;\n  /* main flexes from 0 up to 1fr; aside is a rigid 260px */\n  grid-template-columns: minmax(0, 1fr) 260px;\n  grid-template-areas:\n    'header header'\n    'main   aside'\n    'footer footer';\n  /* implicit/explicit rows: floor 60px, grow to content */\n  grid-auto-rows: minmax(60px, auto);\n  font: 14px system-ui, sans-serif;\n}\n.layout > * { padding: 12px; border-radius: 8px; color: #fff; }\nheader { grid-area: header; background: #1e293b; }\nmain   { grid-area: main;   background: #2563eb; min-width: 0; }\naside  { grid-area: aside;  background: #6366f1; }\nfooter { grid-area: footer; background: #334155; }",
+        "explanation": "Two `minmax()` uses in one layout. `minmax(0, 1fr)` for `main` is the safe flexible track: the `0` floor lets it shrink so a long unbreakable URL wraps instead of blowing out the grid (compare to plain `1fr`, whose `auto` minimum would push the row wider). The `260px` aside is rigid. Separately, `grid-auto-rows: minmax(60px, auto)` gives every row a comfortable 60px minimum height while still growing to fit taller content — the standard way to get 'at least this tall, but never clip content' rows."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting `fr` in the `min` slot, e.g. `minmax(1fr, 300px)`, expecting a flexible floor.",
+        "fix": "`fr` is only valid as the `max` argument. `minmax(1fr, …)` makes the whole declaration invalid and it's dropped. Flexible behavior is a ceiling concept; write `minmax(300px, 1fr)` (rigid floor, flexible ceiling) instead."
+      },
+      {
+        "mistake": "Using `repeat(auto-fit, minmax(300px, 1fr))` and getting horizontal overflow on small screens.",
+        "fix": "The 300px floor is a hard minimum and can exceed a narrow viewport. Use `minmax(min(300px, 100%), 1fr)` so the floor collapses to 100% when the container is narrower than 300px, letting one column shrink to fit. Remember `gap` also adds to the required width."
+      },
+      {
+        "mistake": "Writing `grid-template-columns: 1fr` (or `minmax(auto, 1fr)`) and being surprised a long word/URL or image stretches the column and overflows the grid.",
+        "fix": "Plain `1fr` has an `auto` (≈min-content) minimum, so it can't shrink below its content. Use `minmax(0, 1fr)` to allow the track to shrink to zero so content wraps/clips, and add `min-width: 0` on the item if it's itself a flex/grid container."
+      },
+      {
+        "mistake": "Assuming `auto` means the same thing in the min and max slots of `minmax()`.",
+        "fix": "It's asymmetric. As the *min*, `auto` is the content-based minimum (≈min-content, respecting item min-sizes) — not 0. As the *max*, `auto` behaves like `max-content`. So `minmax(auto, auto)` ≈ 'at least min-content, at most max-content' — know which slot you're in."
+      },
+      {
+        "mistake": "Expecting `minmax(300px, 100px)` to clamp to 100px.",
+        "fix": "When `max < min`, the `max` is ignored entirely and the track resolves to the `min`. So `minmax(300px, 100px)` is a 300px track. Order matters: write the smaller value first."
+      }
+    ],
+    "performance": "`minmax()` itself adds negligible cost — it's just two values fed into the track-sizing algorithm that runs anyway. The realistic cost driver is **intrinsic sizing**: any time a `minmax()` (or a `1fr` whose `auto` min) needs to measure content — `min-content`, `max-content`, or `auto` arguments — the browser must perform a content-measurement pass over the items in that track. For large grids (hundreds-plus of items) with content-based track sizing, that measurement can dominate layout time, because the engine may size tracks against the largest item and re-measure on content changes.\n\nFixed-length floors and `fr` ceilings (e.g. `minmax(240px, 1fr)`) are the cheap path: the floor is a constant and the `fr` is pure arithmetic on leftover space — no per-item measurement. Prefer those over `minmax(max-content, 1fr)` in hot, large, or frequently-updated grids.\n\nWhat triggers reflow: changing the container width, the `gap`, the template, or any item's content all re-run the track sizing for the affected grid. `auto-fit`/`auto-fill` recompute the column *count* on every container resize — cheap, but it is a layout pass, so debounce JS-driven width changes and avoid animating `grid-template-columns` (it animates layout on the main thread and is not compositor-accelerated; animate `transform`/`opacity` for motion instead). Measure in the DevTools Performance panel: watch 'Layout' (reflow) durations and the Layout Shift track while resizing. Honest takeaway: for typical UIs `minmax()` is effectively free — reach for content-keyword arguments only when you actually need them, and virtualize truly massive grids.",
+    "browserCompat": "`minmax()` ships as part of CSS Grid Layout, which is **Baseline: Widely available** — supported in every modern engine (Chrome, Edge, Firefox, Safari, and their mobile builds) for many years. You can use `minmax()`, `repeat()`, `auto-fit`, `auto-fill`, and `fr` together in 2026 with no prefixes.\n\nThe `min()`/`max()`/`clamp()` math functions used in the `minmax(min(240px,100%), 1fr)` safety pattern are also Baseline widely available, so the modern overflow-proof idiom works everywhere current. `min-content`/`max-content` as track keywords are likewise broadly supported.\n\nHistorical notes only relevant for legacy support: IE10/11 implemented an old `-ms-grid` syntax that did **not** support `minmax()`, `repeat()`, `auto-fit`, or `fr` the same way — if you must support IE you need a separate fallback (a flex or float layout behind `@supports (display: grid)`), but IE is long out of support. Very old Safari (pre-2017) needed `-webkit-` Grid prefixes — not a concern today. No notable modern mobile Safari quirks specific to `minmax()`. When unsure about a precise edge case, check caniuse.com rather than assuming.",
+    "bestPractices": [
+      "Use `minmax(min(FLOOR, 100%), 1fr)` for responsive card grids so a single column can never overflow a narrow viewport — the 2026 default over a bare `minmax(FLOOR, 1fr)`.",
+      "Reach for `minmax(0, 1fr)` instead of plain `1fr` whenever a track holds content that could overflow (long words, URLs, images, nested flex/grid); it lets the track shrink so content wraps or clips.",
+      "Remember `gap` counts toward required width: N columns need N×floor + (N−1)×gap to fit. Factor it in when choosing a floor to avoid surprise overflow.",
+      "Keep floors fixed and ceilings flexible — `minmax(<length>, 1fr)` is the readable, performant default. Use `min-content`/`max-content` arguments only when you specifically need content-driven sizing.",
+      "Pick `auto-fit` when items should always stretch edge-to-edge, and `auto-fill` when you want stable column slots even with few items (it keeps empty placeholder tracks).",
+      "Write the smaller value first: `minmax(small, large)`. If `max < min` the max is silently ignored, which hides bugs.",
+      "Don't put `fr` in the min slot — it's only valid as the max and invalidates the whole declaration otherwise.",
+      "Pair `box-sizing: border-box` with `minmax()` layouts so padding/border don't push tracks past their intended floors and break the fit math."
+    ],
+    "relatedConcepts": ["grid-template", "grid-fr-unit", "grid-repeat", "grid-auto-flow", "min-max-clamp", "min-content-max-content", "flex-sizing", "logical-properties"],
+    "exercises": [
+      "Build a 3-column grid with `grid-template-columns: minmax(150px, 1fr) minmax(150px, 2fr) minmax(150px, 1fr)`. Resize the container and explain, using the algorithm, how the leftover space is split 1:2:1 once all floors are met.",
+      "Create a responsive gallery with `repeat(auto-fit, minmax(200px, 1fr))`, then switch `auto-fit` to `auto-fill` with only 2 items in a wide container. Describe and screenshot the difference.",
+      "Reproduce the mobile-overflow bug with `repeat(auto-fit, minmax(320px, 1fr))` in a 300px-wide frame, then fix it with `min(320px, 100%)`. Confirm the scrollbar disappears.",
+      "Demonstrate the `1fr` vs `minmax(0, 1fr)` difference: put a very long unbroken string in a two-column grid and show plain `1fr` overflowing while `minmax(0, 1fr)` wraps it.",
+      "Use `grid-auto-rows: minmax(120px, auto)` on an auto-flow grid with cards of varying content length; verify short cards get the 120px floor and tall cards grow.",
+      "Predict and then verify the final widths for `grid-template-columns: 200px minmax(100px, 1fr) minmax(100px, 1fr)` in containers of 800px, 500px, and 350px (no gap), narrating where the fr space goes and when floors bind."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive product grid that shows as many columns as fit, each at least 240px wide, stretching to fill the row. It must NOT cause horizontal overflow even at a 220px viewport, and a card containing a very long unbreakable SKU string must not blow out its column. Use no media queries.",
+      "starterHtml": "<div class=\"products\">\n  <div class=\"card\">Headphones</div>\n  <div class=\"card\">Keyboard</div>\n  <div class=\"card\">SKU-AABBCCDDEEFF00112233445566778899</div>\n  <div class=\"card\">Mouse</div>\n  <div class=\"card\">Monitor</div>\n</div>",
+      "starterCss": ".products {\n  display: grid;\n  gap: 14px;\n  padding: 14px;\n  /* TODO: responsive columns, >=240px, no overflow */\n  grid-template-columns: repeat(auto-fit, 240px);\n  font: 14px system-ui, sans-serif;\n}\n.card {\n  background: #6366f1;\n  color: #fff;\n  padding: 18px 14px;\n  border-radius: 10px;\n  /* TODO: long SKU must not overflow the card */\n}",
+      "solution": ".products {\n  display: grid;\n  gap: 14px;\n  padding: 14px;\n  box-sizing: border-box;\n  /* as many >=240px columns as fit, stretch with 1fr,\n     min(...,100%) floor prevents overflow on tiny screens */\n  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));\n  font: 14px system-ui, sans-serif;\n}\n.card {\n  background: #6366f1;\n  color: #fff;\n  padding: 18px 14px;\n  border-radius: 10px;\n  min-width: 0;            /* let the track/card shrink */\n  overflow-wrap: anywhere; /* break the long SKU string */\n}",
+      "hint": "Two jobs: make the track floor responsive with `min(240px, 100%)` inside `minmax`, and let the long SKU wrap with `overflow-wrap: anywhere` (plus `min-width: 0` so the card can shrink)."
+    },
+    "cheatSheet": [
+      { "item": "minmax(200px, 1fr)", "note": "floor 200px, flexible ceiling — the everyday workhorse" },
+      { "item": "minmax(0, 1fr)", "note": "flexible track that can shrink to 0 (fixes long-content overflow)" },
+      { "item": "minmax(min(240px, 100%), 1fr)", "note": "responsive floor that never overflows a narrow container" },
+      { "item": "repeat(auto-fit, minmax(240px, 1fr))", "note": "as many columns as fit, stretch to fill; empties collapse" },
+      { "item": "repeat(auto-fill, minmax(240px, 1fr))", "note": "same count but keeps empty placeholder tracks" },
+      { "item": "grid-auto-rows: minmax(120px, auto)", "note": "rows at least 120px, grow to content" },
+      { "item": "fr only as max", "note": "minmax(1fr, …) is invalid and dropped" },
+      { "item": "max < min", "note": "max is ignored; track = min (write smaller value first)" },
+      { "item": "auto as min", "note": "= content-based min (≈min-content), NOT 0" },
+      { "item": "auto as max", "note": "behaves like max-content" },
+      { "item": "fr = leftover only", "note": "fr divides space after all floors/fixed tracks are met" },
+      { "item": "gap counts", "note": "N cols need N×floor + (N−1)×gap to fit without overflow" }
+    ],
+    "summary": "- **`minmax(min, max)` is a track with a floor and a ceiling** — the browser picks the largest fitting size between them. Rigid floor + flexible ceiling (`minmax(200px, 1fr)`) is the core pattern.\n- **`fr` is only valid as the `max`**; it divides the space *left over* after every track meets its minimum, not a slice of the whole container.\n- **`repeat(auto-fit, minmax(FLOOR, 1fr))` is the breakpoint-free responsive grid.** The floor sets the column count, the `1fr` makes columns fill the row; `auto-fit` collapses empties, `auto-fill` keeps them.\n- **Guard against overflow with `minmax(min(FLOOR, 100%), 1fr)`** — the floor is a hard constraint, and `gap` adds to the width N columns need.\n- **`minmax(0, 1fr)` beats plain `1fr`** when content could overflow, because `1fr`'s `auto` minimum won't shrink below content; the `0` floor lets it wrap/clip.\n- **`auto` is asymmetric** (min = content-min, max = max-content) and **`max < min` ignores the max** — two algorithm quirks that explain most surprises."
+  },
+  "demos": ["grid-playground"]
+}

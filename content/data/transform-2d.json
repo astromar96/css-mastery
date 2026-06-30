@@ -1,0 +1,184 @@
+{
+  "id": "transform-2d",
+  "category": "animation",
+  "title": "2D Transform",
+  "icon": "↗️",
+  "level": "intermediate",
+  "summary": "Move, rotate, scale, and skew elements in 2D space on the GPU without touching layout — the cheap way to animate.",
+  "tags": ["transform", "translate", "rotate", "scale", "skew", "matrix", "transform-origin", "compositing"],
+  "sections": {
+    "definition": "A 2D transform repaints an element somewhere other than where layout put it. With the `transform` property you can `translate` (move), `scale` (resize), `rotate` (spin), and `skew` (slant) a box around a point you choose — all in the flat XY plane, all without changing the document flow.\n\nThe key mental model: the box keeps its original size and position *as far as layout is concerned*. Transforms run after layout, during paint/composite. Other elements act as if the box never moved, and the space it occupied is preserved. That's exactly why transforms are so cheap to animate — the expensive layout pass already finished.\n\nUnder the hood every 2D transform is a 3×3 affine matrix applied to each point of the element's local coordinate system. `translate`, `scale`, `rotate`, and `skew` are just friendlier names for specific matrices, and `matrix()` lets you write one directly. Functions compose left-to-right, so order matters."
+  ,
+    "whyItExists": "Before `transform`, moving or resizing a box for visual effect meant changing properties that triggered layout — `top`/`left` with `position`, `width`/`height`, or `margin`. Every frame of such an animation forced the browser to recompute geometry for the element and often its siblings and ancestors, which is slow and janky on real devices.\n\nThere was also no native way to rotate or skew an element at all. People reached for pre-rendered rotated images, canvas, SVG, or Flash. Diagonal text or a tilted card simply wasn't a CSS primitive.\n\n`transform` (shipped broadly around 2012, vendor-prefixed earlier) gave the platform a layout-free, GPU-friendly way to apply affine geometry. Because transforms don't affect flow, the browser can hand them to the compositor thread and animate them at 60fps even while the main thread is busy. That single property is the foundation of nearly every smooth modern UI animation."
+  ,
+    "howItWorks": "The rendering pipeline is roughly: **style → layout → paint → composite**. Layout assigns each box its size and position in the flow. Transforms are applied *after* layout, so they never feed back into it.\n\nMechanics worth knowing:\n\n- The transform is applied in the element's **local coordinate space**, with the origin at `transform-origin` (default `50% 50%`, the box center).\n- Each function is converted to a 3×3 matrix; the listed functions are **multiplied in order**, then applied to the box. Reading the value left-to-right, the leftmost function is applied to the coordinate system first (think of it as nesting/post-multiplication). So `translate(100px) rotate(45deg)` moves the origin then rotates around the new spot, while `rotate(45deg) translate(100px)` rotates the axes first then moves along the tilted X axis — different results.\n- A transform other than `none` establishes a **containing block** for `position: fixed` and `absolute` descendants, creates a **stacking context**, and clips/contains like a new reference frame. This catches people off guard.\n- An animatable transform typically gets **promoted to its own compositor layer** (especially `translate`/`scale`/`rotate`), so animating it skips layout and paint entirely and runs as a composite-only operation.\n- The individual properties `translate`, `rotate`, and `scale` (Baseline 2022+) are applied in a fixed order — `translate`, then `rotate`, then `scale` — and then the `transform` property on top of that. This lets you animate axes independently without fighting over one shorthand."
+  ,
+    "syntax": [
+      {
+        "caption": "The transform property with single and combined functions",
+        "lang": "css",
+        "code": ".move    { transform: translate(40px, 10px); }\n.grow    { transform: scale(1.5); }          /* both axes */\n.grow-x  { transform: scaleX(2); }            /* one axis */\n.spin    { transform: rotate(30deg); }\n.slant   { transform: skew(15deg, 0); }\n\n/* Functions compose left-to-right; order matters */\n.combo   { transform: translate(100px, 0) rotate(45deg) scale(1.2); }\n\n/* Choose the pivot point */\n.pivot {\n  transform-origin: top left;       /* keyword */\n  transform: rotate(15deg);\n}\n.pivot2 {\n  transform-origin: 0 100%;         /* x y, length or % */\n}"
+      },
+      {
+        "caption": "Independent transform properties (Baseline 2022+) and the raw matrix",
+        "lang": "css",
+        "code": "/* Animate axes independently — no shorthand fights */\n.card {\n  translate: 0 0;\n  rotate: 0deg;\n  scale: 1;\n  transition: translate .2s, rotate .2s, scale .2s;\n}\n.card:hover {\n  translate: 0 -8px;\n  rotate: 2deg;\n  scale: 1.03;\n}\n\n/* matrix(a, b, c, d, e, f) — a/d scale, b/c skew+rotate, e/f translate */\n.identity { transform: matrix(1, 0, 0, 1, 0, 0); }   /* no-op */\n.scaled2x { transform: matrix(2, 0, 0, 2, 0, 0); }   /* = scale(2) */\n.moved    { transform: matrix(1, 0, 0, 1, 30, 10); } /* = translate(30px,10px) */"
+      }
+    ],
+    "properties": [
+      {
+        "name": "translate(tx[, ty])",
+        "values": "<length> | <percentage>, both axes",
+        "description": "Moves the box. Percentages resolve against the element's OWN size (50% = half its width/height), unlike top/left which use the containing block. ty defaults to 0."
+      },
+      {
+        "name": "scale(sx[, sy])",
+        "values": "<number> | <percentage>",
+        "description": "Resizes around the origin. 1 = unchanged, negative flips (mirror). One arg scales both axes uniformly. Scales children, borders, and text alike — it's a visual zoom, not a layout resize."
+      },
+      {
+        "name": "rotate(angle)",
+        "values": "<angle>: deg | rad | grad | turn",
+        "description": "Rotates clockwise (positive) around the origin. 1turn = 360deg. Combine with translate to orbit a point."
+      },
+      {
+        "name": "skew(ax[, ay])",
+        "values": "<angle>, <angle>",
+        "description": "Slants the box; ax shears along X, ay along Y. skewX/skewY target one axis. Heavy skew distorts text rendering — use sparingly."
+      },
+      {
+        "name": "matrix(a,b,c,d,e,f)",
+        "values": "6 <number>s (affine 3x3)",
+        "description": "The raw form all 2D functions compile to. a,d = scale; b,c = skew/rotate; e,f = translate. Useful for computed/JS-generated transforms; unreadable by hand."
+      },
+      {
+        "name": "transform-origin",
+        "values": "<position> [<length>] — x y, keywords, %",
+        "description": "The pivot for rotate/scale/skew. Default 50% 50% (center). Percentages and keywords (top/left/center) supported; a third value sets Z for 3D."
+      },
+      {
+        "name": "transform-box",
+        "values": "content-box | border-box | fill-box | stroke-box | view-box",
+        "description": "Defines the reference box that transform-origin/transform resolve against. border-box is the default for HTML; fill-box matters for SVG elements."
+      },
+      {
+        "name": "translate / rotate / scale (individual)",
+        "values": "translate: x y; rotate: angle; scale: n",
+        "description": "Standalone properties (Baseline 2022) applied in fixed order translate→rotate→scale, then the transform property. Let you transition/animate each axis without one shorthand clobbering the others."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The four primitive 2D transforms applied to a square",
+        "ascii": "  ORIGINAL        translate(+x,+y)     scale(1.5)\n  +------+              +------+        +--------+\n  |      |          ->  |      |        |        |\n  |      |              |      |        |        |\n  +------+              +------+        |        |\n                                       +--------+\n\n  rotate(30deg)        skewX(25deg)\n     +---+               +------+\n    /   /               /      /\n   /   /               /      /\n  +---+               +------+\n  (corner pivots      (top edge slides\n   about center)       right, base fixed)"
+      },
+      {
+        "caption": "Why order matters: translate then rotate vs rotate then translate",
+        "ascii": "translate(100px) rotate(45deg)   rotate(45deg) translate(100px)\n\n  origin                            origin\n    o------------>[box]               o\n         move 100px                    \\\n         then spin in place             \\  axes tilt 45deg first,\n                                         \\ THEN move 100px along\n                                          \\ the tilted X axis\n                                           [box]\n\n  Same functions, different matrices => different final position."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between moving an element with `transform: translate()` versus `top`/`left`?",
+        "a": "`top`/`left` (on a positioned element) change the box's geometry, so they trigger a **layout (reflow)** pass and then paint — potentially for siblings and ancestors too. `transform: translate()` runs **after** layout: the box keeps its laid-out position as far as flow is concerned, and the movement is applied during paint/composite, usually on a dedicated GPU layer.\n\nPractical consequences:\n- Animating `transform` can run on the compositor thread at 60fps even when the main thread is busy; animating `top`/`left` cannot.\n- `transform` doesn't affect surrounding elements; `top`/`left` with non-static positioning can.\n- `translate` percentages resolve against the element's **own** size; `top`/`left` percentages resolve against the **containing block**.\n\nUse `transform` for animation and visual nudges; use `top`/`left`/inset for actual positioned placement.",
+        "level": "junior"
+      },
+      {
+        "q": "Does `transform: scale(2)` change the element's layout size? What knock-on effects does applying any transform have?",
+        "a": "No. `scale(2)` is a **visual** zoom applied after layout. The element's box in the flow is unchanged — siblings don't move, and `offsetWidth`/`getBoundingClientRect()`... note: `getBoundingClientRect()` actually *does* return the transformed (visual) rect, while `offsetWidth/Height` return the untransformed layout size. That distinction trips people up.\n\nApplying *any* `transform` other than `none` also has structural side effects:\n- Creates a new **stacking context** (z-index now compares within it).\n- Becomes the **containing block** for `position: fixed` and `absolute` descendants — a fixed child will be positioned relative to the transformed ancestor, not the viewport. This is a classic 'my fixed header broke' bug.\n- Typically promotes the element to its own **compositor layer**.\n- Can act as a paint containment boundary.\n\nSo a transform is never purely cosmetic; it changes the reference frame.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain how `transform: translate(100px) rotate(45deg)` differs from `rotate(45deg) translate(100px)`, and how you'd reason about it with matrices.",
+        "a": "Transform functions are composed by **matrix multiplication in listed order**, and each is applied in the element's current local coordinate space. Reading left-to-right, the first function transforms the coordinate system, and subsequent functions operate within that transformed frame.\n\n- `translate(100px) rotate(45deg)`: shift the origin 100px along the original X axis, then rotate the box 45° about that shifted origin. The box ends up 100px to the right, rotated in place.\n- `rotate(45deg) translate(100px)`: rotate the coordinate axes 45° first, then translate 100px along the **now-tilted** X axis. The box ends up offset diagonally (down-right), not straight right.\n\nMatrix view: `M = M_translate · M_rotate` vs `M = M_rotate · M_translate`. Matrix multiplication isn't commutative, so the products differ. A point p maps to `M · p`. This is identical to nested coordinate transforms in graphics: the rightmost matrix is 'closest to the geometry.' When animations look wrong, reorder the functions or switch to the independent `translate`/`rotate`/`scale` properties, which have a defined, stable order.",
+        "level": "senior"
+      },
+      {
+        "q": "You're animating a card flip / large hero with `scale` and it looks blurry or janky on mid-range Android. Walk me through diagnosing and fixing it.",
+        "a": "First, separate **jank** (dropped frames) from **blur** (rasterization quality).\n\n**Jank** usually means the animation isn't compositor-only. I'd open DevTools Performance, record, and check: is there a green 'Layout' or purple 'Paint' bar per frame? If so, something layout-affecting is animating alongside the transform (e.g. `width`, `box-shadow` spread, or a sibling reacting). I'd confirm the layer in the Layers panel and ensure I'm animating only `transform`/`opacity`. I'd add `will-change: transform` *just before* the animation starts and remove it after — leaving it on permanently wastes GPU memory and can backfire.\n\n**Blur** with `scale` happens because the element is rasterized at its original size, then the bitmap is scaled up by the GPU — so you're magnifying a fixed-resolution texture. Fixes:\n- Render at the target size and scale *down* to 1 instead of up (animate from `scale(1.2)` to `scale(1)`).\n- For text/sharp content, prefer animating `width`/`font-size` if the perf budget allows, or use a higher initial raster.\n- On some engines `will-change` or a 3D hint changes raster behavior; test, don't assume.\n\nI'd also check `transform-origin` (an off-center origin can amplify subpixel shimmer), cap the layer count (too many promoted layers blow the GPU memory budget and cause their own jank), and verify `prefers-reduced-motion` is honored. Finally, measure on the actual device with `Performance.mark`/the Performance panel rather than trusting a fast laptop.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Lift-and-tilt card on hover (independent properties)",
+        "html": "<div class=\"card\">\n  <h3>Hover me</h3>\n  <p>Lifts, scales, and tilts — all on the compositor.</p>\n</div>",
+        "css": ".card {\n  width: 220px;\n  margin: 40px auto;\n  padding: 20px;\n  border-radius: 12px;\n  background: #1e293b;\n  color: #e2e8f0;\n  font-family: system-ui, sans-serif;\n  translate: 0 0;\n  rotate: 0deg;\n  scale: 1;\n  transition: translate .2s ease, rotate .2s ease, scale .2s ease,\n              box-shadow .2s ease;\n  box-shadow: 0 2px 6px rgba(0,0,0,.3);\n}\n.card:hover {\n  translate: 0 -8px;\n  rotate: -1.5deg;\n  scale: 1.04;\n  box-shadow: 0 16px 30px rgba(0,0,0,.4);\n}\n@media (prefers-reduced-motion: reduce) {\n  .card, .card:hover {\n    translate: 0 0; rotate: 0deg; scale: 1;\n    transition: none;\n  }\n}",
+        "explanation": "Notice we animate `translate`, `rotate`, and `scale` as **separate** properties, so each can have its own value without a shorthand stomping the others. Only `transform`-class properties and `box-shadow` animate; no layout runs. The `prefers-reduced-motion` block is non-negotiable for accessible motion."
+      },
+      {
+        "title": "Orbit: rotate around a remote point with translate ordering",
+        "html": "<div class=\"system\">\n  <div class=\"planet\"></div>\n</div>",
+        "css": ".system {\n  position: relative;\n  width: 200px;\n  height: 200px;\n  margin: 40px auto;\n  border: 1px dashed #94a3b8;\n  border-radius: 50%;\n}\n.planet {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  width: 24px;\n  height: 24px;\n  margin: -12px;\n  border-radius: 50%;\n  background: #38bdf8;\n  /* rotate the axes, THEN push out along them = orbit */\n  animation: orbit 3s linear infinite;\n}\n@keyframes orbit {\n  from { transform: rotate(0deg)   translate(90px); }\n  to   { transform: rotate(360deg) translate(90px); }\n}",
+        "explanation": "Because `rotate` comes **before** `translate`, the coordinate frame spins first and the 90px push happens along the rotating X axis — producing a circular orbit around the container's center. Swap the order and the dot would just spin in place 90px to the right. This is the cleanest demonstration of why function order is matrix multiplication, not addition."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting `transform` on an ancestor and then expecting a `position: fixed` child to stick to the viewport.",
+        "fix": "Any non-`none` transform makes the element a containing block for fixed/absolute descendants, so the fixed child now anchors to the transformed ancestor. Move the transform off that ancestor, or move the fixed element out from under it (e.g. portal it to the body)."
+      },
+      {
+        "mistake": "Assuming function order doesn't matter, e.g. writing `transform: rotate(45deg) translate(100px)` when you wanted a straight 100px move plus a spin.",
+        "fix": "Order is matrix multiplication and applies in the current (possibly already-rotated) frame. Put `translate` first if you want movement in the original axes, or use the independent `translate`/`rotate`/`scale` properties which have a fixed, predictable order."
+      },
+      {
+        "mistake": "Leaving `will-change: transform` set permanently on many elements to 'make them fast.'",
+        "fix": "Each promoted layer costs GPU memory; over-promotion causes its own jank and can blur text. Add `will-change` shortly before animating and remove it after, or rely on the browser's own heuristics. Treat it as a scalpel, not seasoning."
+      },
+      {
+        "mistake": "Using `transform: scale()` to make an element bigger and expecting siblings to reflow around the new size.",
+        "fix": "Scale is visual only; layout keeps the original box, so the scaled element overlaps neighbors. If you need real space changes, animate `width`/`height` or use grid/flex sizing — or accept the overlap and design for it (cards, tooltips)."
+      },
+      {
+        "mistake": "Animating `transform` from no declared value, e.g. only setting it in `:hover`, then wondering why the reverse transition is abrupt.",
+        "fix": "Declare a baseline (`transform: none` or `scale: 1` etc.) on the base selector so the browser has two endpoints to interpolate in both directions."
+      }
+    ],
+    "performance": "Transforms are the cheapest way to move pixels because they skip the expensive parts of the pipeline. Animating `transform` (and `opacity`) on a promoted layer is **composite-only**: no layout, no paint, just the GPU re-positioning an existing texture. That's why `transform` animations can hit 60fps on the compositor thread even while JS hammers the main thread.\n\nCost model:\n- **Static transform**: nearly free; just affects how the existing paint is composited.\n- **Animating transform/opacity**: composite-only if the element is on its own layer. Triggers nothing on the main thread per frame.\n- **Animating layout-affecting props alongside it** (width, top/left, box-shadow spread, margin): forces layout/paint every frame — this is where 'I'm animating transform but it's still janky' comes from.\n\nGotchas:\n- `scale` magnifies a pre-rasterized texture, so scaling **up** can look blurry; prefer rendering large and scaling toward 1, or re-raster.\n- Each promoted layer uses GPU memory. Hundreds of `will-change` layers will blow the budget and *cause* jank.\n\nHow to measure: Chrome DevTools **Performance** panel — record an interaction and look for per-frame Layout (green) / Paint (purple) bars; ideally you see only compositing. The **Layers** panel shows what's promoted and why. **Rendering > Paint flashing** highlights repaints. Always profile on a representative low-end device, not your dev machine."
+  ,
+    "browserCompat": "The `transform`, `transform-origin`, and `transform-box` properties and all 2D functions are **Baseline / widely available** — they've been unprefixed and interoperable in every modern engine for years. You can drop `-webkit-`/`-moz-` prefixes for ordinary web work; only add them if you support truly ancient WebKit/UC builds (check caniuse for your audience).\n\nThe **individual** `translate`, `rotate`, and `scale` properties reached Baseline around 2022 (Chrome 104, Firefox 72, Safari 14.1) and are safe in 2026, but if you must support very old Safari, keep a `transform`-shorthand fallback.\n\nMobile Safari quirks to remember: it historically needed a 3D nudge (`translateZ(0)` / `translate3d`) to force layer promotion and is fussy about `transform` interacting with `position: fixed`, `overflow`, and `border-radius` clipping during animation (corners can flash square). When a transformed/animated element with `border-radius` looks wrong on iOS, adding `overflow: hidden` or an explicit `will-change` usually resolves it. As always, verify edge cases on a real device and consult caniuse rather than trusting any single source."
+  ,
+    "bestPractices": [
+      "Animate `transform` and `opacity` for motion; avoid animating `top`/`left`/`width`/`height` when a transform can achieve the same visual.",
+      "Prefer the independent `translate`/`rotate`/`scale` properties when you need to animate axes separately — they avoid shorthand clobbering and have a defined order.",
+      "Always declare a baseline value (e.g. `transform: none` or `scale: 1`) so transitions interpolate in both directions.",
+      "Respect `@media (prefers-reduced-motion: reduce)` — reduce or disable transform animations for users who ask for it.",
+      "Use `will-change: transform` sparingly and temporarily; remove it after the animation. Don't sprinkle it everywhere.",
+      "Remember a transform creates a stacking + containing-block context: keep it off ancestors of `position: fixed` elements you want anchored to the viewport.",
+      "Set `transform-origin` intentionally for rotate/scale; the default center isn't always what a flip or menu reveal needs.",
+      "To avoid blurry scale-ups, render at the larger size and animate toward `scale(1)` instead of past it."
+    ],
+    "relatedConcepts": ["transform-3d", "transitions", "keyframe-animations", "will-change", "stacking-context", "position", "box-model"],
+    "exercises": [
+      "Center a box absolutely using only `top: 50%; left: 50%; transform: translate(-50%, -50%)` and explain why the percentages center it (hint: translate %s use the element's own size).",
+      "Build a hover state that lifts a card 8px and scales it to 1.03 using the independent `translate` and `scale` properties, with a 200ms transition and a reduced-motion fallback.",
+      "Make a dot orbit a center point with `@keyframes` using `rotate(...) translate(...)`, then swap the function order and describe in one sentence how the motion changes.",
+      "Create a flip-on-click toggle for a square using only 2D `scaleX` from 1 to -1 and observe how content mirrors; then add `transform-origin: left` and note the difference.",
+      "Reproduce `scale(1.5) translate(20px, 0)` exactly with a single `matrix(a,b,c,d,e,f)` and verify by toggling between the two — derive a, d, e, f.",
+      "Stress-test performance: animate `left` on 50 boxes vs `transform: translateX` on 50 boxes, record both in the Performance panel, and compare the Layout/Paint/Composite breakdown."
+    ],
+    "miniChallenge": {
+      "prompt": "Build an accessible 'hamburger to X' button: three bars that, when the button has class `.open`, animate into an X using only 2D transforms (translate + rotate). No layout-affecting properties may animate, and motion must be disabled under prefers-reduced-motion.",
+      "starterHtml": "<button class=\"menu\" aria-label=\"Menu\">\n  <span class=\"bar\"></span>\n  <span class=\"bar\"></span>\n  <span class=\"bar\"></span>\n</button>\n<!-- toggle .open on .menu via your own click handler/devtools -->",
+      "starterCss": ".menu {\n  display: inline-grid;\n  gap: 6px;\n  padding: 12px;\n  border: none;\n  background: #0f172a;\n  border-radius: 8px;\n  cursor: pointer;\n}\n.bar {\n  width: 28px;\n  height: 3px;\n  background: #e2e8f0;\n  border-radius: 2px;\n  /* TODO: add a baseline transform + transition */\n}\n/* TODO: .menu.open .bar:nth-child(1/2/3) transforms into an X */",
+      "solution": ".menu {\n  display: inline-grid;\n  gap: 6px;\n  padding: 12px;\n  border: none;\n  background: #0f172a;\n  border-radius: 8px;\n  cursor: pointer;\n}\n.bar {\n  width: 28px;\n  height: 3px;\n  background: #e2e8f0;\n  border-radius: 2px;\n  transform-origin: center;\n  transition: transform .25s ease, opacity .25s ease;\n  transform: none;\n  opacity: 1;\n}\n/* gap is 6px and bar is 3px, so each bar's center is 9px from its neighbor */\n.menu.open .bar:nth-child(1) {\n  transform: translateY(9px) rotate(45deg);\n}\n.menu.open .bar:nth-child(2) {\n  opacity: 0;            /* fade the middle bar out */\n}\n.menu.open .bar:nth-child(3) {\n  transform: translateY(-9px) rotate(-45deg);\n}\n@media (prefers-reduced-motion: reduce) {\n  .bar { transition: none; }\n}",
+      "hint": "The top and bottom bars must first `translateY` to meet in the middle, THEN `rotate` ±45deg — and remember order: with a single transform value, put translate before rotate so the move happens in the upright frame."
+    },
+    "cheatSheet": [
+      {"item": "transform: translate(x, y)", "note": "Move; % is of the element's own size. translateX/Y for one axis."},
+      {"item": "transform: scale(n) / scaleX/scaleY", "note": "Visual resize; negative = mirror; layout size unchanged."},
+      {"item": "transform: rotate(Ndeg | Nturn)", "note": "Clockwise spin about transform-origin. 1turn = 360deg."},
+      {"item": "transform: skew(ax, ay) / skewX/skewY", "note": "Shear; angles. Distorts text — use lightly."},
+      {"item": "transform: a() b() c()", "note": "Composed left-to-right (matrix mult). Order matters!"},
+      {"item": "translate / rotate / scale (props)", "note": "Independent, fixed order T→R→S, then transform. Best for animation."},
+      {"item": "transform-origin: x y", "note": "Pivot point; default 50% 50% (center)."},
+      {"item": "translate(-50%, -50%)", "note": "Classic absolute-centering combo with top/left: 50%."},
+      {"item": "matrix(1,0,0,1,tx,ty)", "note": "= translate; matrix(s,0,0,s,0,0) = scale. The compiled form."},
+      {"item": "Side effects", "note": "Any transform => new stacking context + containing block for fixed/absolute."},
+      {"item": "will-change: transform", "note": "Promote to a layer; add before animating, remove after."}
+    ],
+    "summary": "- **Transforms run after layout**, so `translate`/`scale`/`rotate`/`skew` move pixels without reflowing the page — the cheap, GPU-friendly way to animate.\n- **Order is matrix multiplication**: `translate() rotate()` ≠ `rotate() translate()`. Use the independent `translate`/`rotate`/`scale` properties for predictable, animatable axes.\n- **Any transform has side effects**: it creates a stacking context and becomes the containing block for `fixed`/`absolute` children — the source of many 'fixed broke' bugs.\n- **scale/translate are visual, not layout**: siblings don't reflow; `getBoundingClientRect` sees the transform, `offsetWidth` doesn't; scaling up can blur.\n- **For 60fps**, animate only `transform`/`opacity`, declare a baseline value, use `will-change` sparingly, and honor `prefers-reduced-motion`."
+  },
+  "demos": ["transform-playground"]
+}

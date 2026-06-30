@@ -1,0 +1,169 @@
+{
+  "id": "floats",
+  "category": "layout",
+  "title": "Floats & Clear",
+  "icon": "🏝️",
+  "level": "intermediate",
+  "summary": "Floats pull a box out of normal flow so inline content wraps around it; clear and BFCs control the fallout.",
+  "tags": ["float", "clear", "wrapping", "bfc", "layout", "clearfix", "shape-outside"],
+  "sections": {
+    "definition": "A **float** takes a box, shifts it to the left or right edge of its containing block, and lets inline content (text and inline-level boxes) flow alongside it. The float is removed from *normal flow* in the vertical sense — surrounding block boxes act as if it isn't there — but it still occupies horizontal space, so line boxes are shortened to make room for it. The canonical use is wrapping a paragraph around a magazine-style image.\n\n**clear** is the counterpart property: it tells an element \"do not sit next to floats on the side(s) I name — push me below them instead.\" `clear: left` clears left floats, `clear: right` clears right floats, and `clear: both` clears both.\n\nThe deeper truth is that floats are not really a layout system; they are a *text-wrapping* feature that the web abused for grid-like layouts from roughly 2005 to 2017 because there was nothing better. Understanding floats well means understanding the two problems they create — height collapse and content overlap — and the mechanism that solves both: the **block formatting context (BFC)**. In 2026, you reach for floats almost exclusively for their original job (wrapping text around an image), and you reach for Flexbox or Grid for everything else.",
+    "whyItExists": "Floats exist to reproduce the print-design pattern where body text flows around a figure. In a magazine you place an image and the column text hugs its contour; CSS floats brought that to the web. That is the problem they were *designed* to solve, and they still solve it better than anything else, especially when combined with `shape-outside` for non-rectangular wrapping.\n\nBefore CSS had Flexbox (2015+ usable) and Grid (2017+ usable), floats were the least-bad tool for multi-column page layouts, sidebars, and navigation bars. Developers floated columns left, gave them widths, and used \"clearfix\" hacks to stop parents from collapsing. This worked but was fragile: source order mattered, equal-height columns were nearly impossible, and vertical centering was a nightmare. Whole CSS frameworks (early Bootstrap grids, the 960 grid) were built on this.\n\nToday those layout use cases are obsolete — Flexbox and Grid do the job with less code and no clearfix. Floats remain in the language for backward compatibility and for their one irreplaceable feature: shape-aware inline wrapping.",
+    "howItWorks": "When the layout engine encounters a floated box, it runs roughly this algorithm:\n\n1. The box is taken out of normal flow. Its computed `display` is forced to a block-level value (a floated `display: inline` becomes effectively `block`).\n2. It is shifted as far to the named side (left/right) of its containing block as possible, but not past the containing block's edge and not past any earlier float on that side. If there isn't room on the current line, it drops down until it fits.\n3. The float's top is aligned with the top of the line box it would have appeared in (it cannot float higher than the top of its containing block or higher than any preceding block-level box).\n4. **Line boxes** of subsequent (and current) block content are shortened: their available width is reduced by the float's margin box so text wraps around it. But the *block boxes themselves* still compute their width as if the float were not there — only their line boxes are clipped. This is why a non-cleared block can have its border/background slide *under* a float while its text wraps around it.\n5. The parent's height calculation ignores in-flow-removed floats. If a container holds *only* floats, its content height resolves to zero — the classic \"collapsed parent.\"\n\n**clear** works by adding clearance: the browser increases the cleared element's top margin (computing clearance, a special value) until the element's border edge is below the bottom margin edge of the relevant floats.\n\n**Block Formatting Context (BFC)** is the key escape hatch. A BFC is an isolated layout region. A box that establishes a BFC (1) contains its floats — its height grows to include them — and (2) does not let its own line boxes overlap outside floats. Modern code triggers a BFC with `display: flow-root`, which has no side effects, unlike older triggers (`overflow: hidden/auto`, `float`, `position: absolute`, `display: inline-block`, table cells).",
+    "syntax": [
+      {
+        "caption": "Float an image and wrap text around it; the figure clears earlier floats",
+        "lang": "css",
+        "code": ".figure {\n  float: left;          /* left | right | none | inline-start | inline-end */\n  width: 240px;\n  margin: 0 1.5rem 1rem 0; /* space between float and wrapping text */\n}\n\n.next-section {\n  clear: both;          /* left | right | both | none | inline-start | inline-end */\n}"
+      },
+      {
+        "caption": "Contain floats with a modern BFC (flow-root) vs the legacy clearfix hack",
+        "lang": "css",
+        "code": "/* Modern: zero side effects, this is the 2026 default */\n.container {\n  display: flow-root;\n}\n\n/* Legacy clearfix — only needed for very old browsers (no flow-root) */\n.clearfix::after {\n  content: \"\";\n  display: block;\n  clear: both;\n}"
+      },
+      {
+        "caption": "Non-rectangular wrapping with shape-outside",
+        "lang": "css",
+        "code": ".avatar {\n  float: left;\n  width: 160px;\n  height: 160px;\n  shape-outside: circle(50%);  /* text hugs the circle, not the box */\n  clip-path: circle(50%);      /* also visually clip to the circle */\n  margin: 0 1rem 1rem 0;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "float",
+        "values": "none | left | right | inline-start | inline-end",
+        "description": "Removes the box from normal flow and shifts it to the named side; inline content wraps the opposite side. `inline-start`/`inline-end` are writing-mode/direction aware (LTR start = left)."
+      },
+      {
+        "name": "clear",
+        "values": "none | left | right | both | inline-start | inline-end",
+        "description": "Forces the element below preceding floats on the named side(s) by adding clearance (extra top spacing). `both` is the common choice; logical values follow writing direction."
+      },
+      {
+        "name": "display: flow-root",
+        "values": "keyword value of display",
+        "description": "Establishes a new block formatting context with no other side effects. The modern, intentional way to contain floats so the parent doesn't collapse."
+      },
+      {
+        "name": "shape-outside",
+        "values": "none | circle()/ellipse()/inset()/polygon() | <image> (e.g. url() alpha) | margin-box/border-box/content-box",
+        "description": "Defines the geometry that inline content wraps around for a float, enabling non-rectangular text wrapping. Only affects floated elements."
+      },
+      {
+        "name": "shape-margin",
+        "values": "<length> | <percentage>",
+        "description": "Adds a margin around the `shape-outside` contour, pushing wrapped text further from the shape without changing the box's actual margins."
+      },
+      {
+        "name": "overflow (BFC trigger)",
+        "values": "hidden | auto | clip | scroll (any non-visible value)",
+        "description": "A non-`visible` overflow value also establishes a BFC, historically used to contain floats. Side effect: it clips/scrolls content, so prefer `flow-root`."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Left-floated image: text wraps the right side; block backgrounds slide under it",
+        "ascii": "Containing block\n+--------------------------------------------------+\n| +-----------+  Text starts to the right of the   |\n| |           |  float and wraps around it line by  |\n| |  FLOAT    |  line. Line boxes are shortened by  |\n| |  (left)   |  the float's margin box width.      |\n| +-----------+  Once text passes the float's       |\n| bottom, lines return to full width and use the   |\n| entire content area again like normal flow.      |\n+--------------------------------------------------+"
+      },
+      {
+        "caption": "Collapsed parent (left) vs. BFC-contained parent (right)",
+        "ascii": "WITHOUT containment            WITH display: flow-root\n+--------------+  parent       +--------------+  parent\n| (height: 0)  |  border       | +----------+ |  wraps\n+--------------+  hugs top     | |  float   | |  the\n  +----------+                 | +----------+ |  float\n  |  float   |  spills out     +--------------+\n  +----------+  below parent     (parent height\n                                  includes float)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `float: left` actually do to a box and to the content around it?",
+        "a": "It removes the box from normal flow vertically (later block boxes lay out as if it were absent) and shifts it to the left edge of its containing block. Its computed `display` becomes block-level. Crucially, it still reserves horizontal space: the **line boxes** of nearby content are shortened so inline text wraps around the float. A subtle point that trips people up: only the line boxes wrap — a sibling *block* box still computes full width and its background/border can slide *underneath* the float; just its text gets pushed aside. That asymmetry (block box ignores the float, but its line boxes don't) is the source of most float confusion.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does a container that holds only floated children collapse to zero height, and what are the ways to fix it?",
+        "a": "Height calculation for a block container with `overflow: visible` only counts in-flow children. Floats are out of flow for that purpose, so a parent containing nothing but floats resolves its content height to 0 — its border hugs the top and the floats spill out below.\n\nFixes, best to worst:\n1. **`display: flow-root`** on the parent — establishes a BFC that contains floats with zero side effects. This is the 2026 default.\n2. **Clearfix** (`::after { content:''; display:block; clear:both }`) — adds an in-flow cleared pseudo-element that the parent's height must include. Use only if you must support browsers without `flow-root` (essentially none today).\n3. **`overflow: hidden`/`auto`** — also establishes a BFC, but has side effects (clipping shadows/tooltips, possible scrollbars). Avoid unless you wanted that overflow behavior anyway.\n4. A trailing cleared element in markup — works but pollutes HTML.\n\nThe right framing in an interview is: \"the real fix is to make the parent establish a BFC; `flow-root` is the explicit way to ask for exactly that.\"",
+        "level": "mid"
+      },
+      {
+        "q": "Explain block formatting contexts and how they relate to floats, both for containment and for sitting *beside* a float without overlap.",
+        "a": "A **BFC** is a self-contained block layout region: boxes inside it lay out top-to-bottom, margins of in-flow children don't collapse through its boundary, and — the float-relevant parts — (1) it **contains** any floats descended from it (its height grows to include them), and (2) its own border box **does not overlap** the margin box of floats outside it; instead it shrinks/shifts.\n\nThat second property is the elegant 'media object' / two-column trick: float an avatar left, then give the adjacent text block `display: flow-root` (or `overflow: hidden`). Instead of its lines merely wrapping around the float, the *whole block* becomes a narrower column next to the float — because a BFC won't overlap an outside float. No widths or margins needed.\n\nBFCs are established by: the root element; floats; absolutely positioned elements; `display: inline-block`, `table-cell`, `table-caption`, `flow-root`; `overflow` other than `visible`/`clip`; flex/grid items (which establish their own formatting contexts); `contain: layout/content/paint`; and multi-column containers. The cleanest, side-effect-free trigger is `display: flow-root`.",
+        "level": "senior"
+      },
+      {
+        "q": "We have a legacy float-based grid. When is rewriting to Flexbox/Grid worth it, and what concrete bugs does it eliminate?",
+        "a": "Almost always worth it for any *layout* use (sidebars, card grids, navbars). The float grid carries real costs: clearfix boilerplate on every row; source-order coupling (the float order dictates visual order); no native equal-height columns (you'd hack `display:table` or huge negative margins); painful vertical centering; and gutter math via margins that breaks with `box-sizing` edge cases.\n\nGrid/Flex eliminate all of those: `gap` replaces margin gutters and clearfix entirely, equal-height is the default (`align-items: stretch`), vertical centering is `align-items/justify-content`, and visual order decouples from DOM order via `order`/explicit placement.\n\nWhere I'd *keep* floats: genuine text-wrap-around-an-image (especially with `shape-outside`), and drop-cap initial letters (or use `initial-letter`). For everything resembling a grid, rewrite. The migration is usually mechanical: delete clearfix, set the row container to `display: grid; grid-template-columns: repeat(N, 1fr); gap: ...`, drop the per-column widths/floats. The biggest risk is relying on the old float wrap behavior somewhere unexpected, so test content overflow and responsive breakpoints.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Magazine text wrap (the right use of floats)",
+        "html": "<article class=\"article\">\n  <img class=\"figure\" src=\"https://placehold.co/220x150\" alt=\"demo figure\">\n  <p>Floats were built for exactly this: a figure pinned to one side while body copy hugs its edge. Notice how each line of this paragraph is shortened on the left to make room for the floated image, then the text returns to full width once it flows past the bottom of the float. This is the one job floats still do better than Flexbox or Grid, because those layout systems do not reflow inline text around a sibling box. Resize the width to watch the wrap recompute live.</p>\n  <p class=\"caption\">A normal paragraph after the float content.</p>\n</article>",
+        "css": ".article { display: flow-root; max-width: 520px; font: 15px/1.5 system-ui, sans-serif; }\n.figure { float: left; margin: 0 1rem 0.5rem 0; border-radius: 6px; }\n.caption { clear: both; color: #666; font-style: italic; }",
+        "explanation": "The `<img>` floats left; the first paragraph's **line boxes** shorten so text wraps to its right. `display: flow-root` on `.article` contains the float so the article's height includes the image. The caption uses `clear: both` to guarantee it starts below the image even if the paragraph above it is short."
+      },
+      {
+        "title": "Media object using a BFC (no widths, no overlap)",
+        "html": "<div class=\"media\">\n  <img class=\"avatar\" src=\"https://placehold.co/64x64\" alt=\"avatar\">\n  <div class=\"body\">\n    <strong>Block formatting context trick.</strong>\n    Because <code>.body</code> establishes its own BFC, it refuses to overlap the floated avatar. Instead of merely wrapping its lines, the entire text block becomes a column beside the float and stays a clean rectangle even when the text is much taller than the image. No column widths or margins are needed.\n  </div>\n</div>",
+        "css": ".media { display: flow-root; max-width: 460px; font: 15px/1.5 system-ui, sans-serif; }\n.avatar { float: left; margin-right: 0.75rem; border-radius: 50%; }\n.body { display: flow-root; }",
+        "explanation": "This is the classic media object. The avatar floats; `.body { display: flow-root }` makes it a BFC, so its **border box** won't overlap the float — it shrinks to a tidy column to the right. Remove the `.body` rule and the text would instead wrap under the avatar once it passes the bottom. This demonstrates the BFC 'sit beside, don't overlap' rule, not just float containment."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Parent collapses because it contains only floats, so its background/border vanishes and following content overlaps the floats.",
+        "fix": "Establish a BFC on the parent with `display: flow-root` (preferred). Avoid `overflow: hidden` for this unless you also want clipping, and avoid markup-based clearfix divs."
+      },
+      {
+        "mistake": "Using `clear` on the *float itself* or on the parent, expecting it to contain the float. `clear` only moves the cleared element below earlier floats — it does not make a parent grow.",
+        "fix": "Use a BFC (`flow-root`) or the clearfix `::after` to contain floats. Reserve `clear` for an element that must start below a preceding float (like a caption or the next section)."
+      },
+      {
+        "mistake": "Reaching for floats to build multi-column page layouts or card grids in new code, then fighting equal-height columns, source order, and gutter math.",
+        "fix": "Use CSS Grid or Flexbox with `gap`. Floats are for text-wrapping-around-media, not page layout, in 2026."
+      },
+      {
+        "mistake": "Expecting `shape-outside` to wrap text without floating the element.",
+        "fix": "`shape-outside` only affects floated elements. Add `float: left/right` (and usually a matching `clip-path` to visually trim the box) for it to take effect."
+      }
+    ],
+    "performance": "Floats are cheap on their own — a float is a one-time layout (reflow) computation, not a continuous cost. There is no GPU/composite implication and no repaint storm inherent to floating.\n\nThe real performance trap is *reflow churn* when float geometry depends on flowing content: with many floats, narrow columns, or `shape-outside` driven by an image's alpha channel, changing a float's size or the container width forces the engine to re-run the line-breaking and wrap pass for all affected content. `shape-outside: url(image)` is the most expensive variant because the browser samples the image's alpha to derive the contour — keep those images small and cache-friendly.\n\nWhen to worry: pages with hundreds of floated items that resize/reflow on scroll or interaction. Measure with DevTools Performance panel — look for long 'Layout' (reflow) entries; the 'Layout Shift' and 'Recalculate Style' rows tell you if float changes are triggering work. To reduce cost, prefer fixed dimensions on floats (avoid percentage widths that recompute on every resize), and isolate subtrees with `contain: layout` so a float change inside one widget doesn't reflow the whole page. For modern layout work, Flexbox/Grid are not meaningfully faster than floats per se, but they remove the clearfix DOM nodes and let you isolate layout more cleanly.",
+    "browserCompat": "`float` and `clear` are universally supported — they predate every modern browser and are part of Baseline 'widely available' since forever. The logical values `inline-start`/`inline-end` for both properties are well supported across modern Chrome, Firefox, and Safari; if you must support very old engines, fall back to `left`/`right`.\n\n`display: flow-root` is Baseline widely available (Chrome 58+, Firefox 53+, Safari 13+) and is safe to use as the default float-containment technique in 2026. For the rare requirement to support pre-2019 Safari, fall back to a clearfix or `overflow: hidden`.\n\n`shape-outside` and `shape-margin` are supported in all modern browsers (Chrome, Edge, Firefox 62+, Safari). `shape-outside` with basic shapes and `url()` (alpha-image) works broadly; double-check `caniuse` if you target legacy. There are no notable mobile-Safari-specific float bugs today; historically iOS Safari had quirks with `overflow:hidden` BFCs and momentum scrolling, which is another reason to prefer `flow-root`. As always, verify exact version targets on caniuse rather than trusting memory for edge releases.",
+    "bestPractices": [
+      "Use floats only for their intended job: wrapping inline text around an image/figure (optionally with `shape-outside`). Use Grid/Flexbox for page and component layout.",
+      "Contain floats with `display: flow-root` on the parent. It is explicit, side-effect-free, and self-documenting.",
+      "Reserve `clear` for elements that genuinely must start below a float (next section, caption, footer); don't use it as a containment tool.",
+      "Prefer logical `inline-start`/`inline-end` over `left`/`right` when you support RTL or vertical writing modes.",
+      "Pair `shape-outside` with a matching `clip-path` so the visual box and the wrap contour agree, and add `shape-margin` for breathing room.",
+      "Always set a width (or rely on intrinsic image size) on a float; a floated block with no width shrinks to its content and can behave unexpectedly.",
+      "When migrating legacy float grids, delete clearfix and per-column widths and replace gutters with `gap` on a grid/flex container.",
+      "Avoid `overflow: hidden` purely to contain floats; it clips shadows, tooltips, and sticky/positioned children — use `flow-root` instead."
+    ],
+    "relatedConcepts": ["box-model", "flex-container", "grid-template", "positioning", "display", "writing-modes", "overflow"],
+    "exercises": [
+      "Float an image left inside an article and wrap a long paragraph around it. Then add a caption below the image that uses `clear: both` and verify it never overlaps the float, even when the paragraph is short.",
+      "Create a container with two floated child divs and observe the parent collapse to zero height. Fix it three different ways (`display: flow-root`, clearfix `::after`, `overflow: hidden`) and note the differences/side effects of each.",
+      "Build a 'media object': a floated 64px avatar with a text block beside it. First let the text wrap under the avatar, then add `display: flow-root` to the text block and observe it become a clean non-overlapping column (the BFC rule).",
+      "Use `shape-outside: circle(50%)` plus `clip-path: circle(50%)` on a floated square image and watch text hug the circle. Then add `shape-margin: 12px` and compare.",
+      "Take a 3-column layout written with floats + clearfix and rewrite it with CSS Grid (`grid-template-columns: repeat(3, 1fr); gap`). Confirm equal-height columns now work for free.",
+      "Reproduce the classic drop cap: float the first letter of a paragraph left, enlarge it, and align it with the first few text lines. Then compare with the modern `::first-letter { initial-letter: 3 }` approach."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a pull-quote layout: a `<blockquote>` floated to the right that body text wraps around, inside an article whose height correctly includes the quote (no collapse). The footer must always sit below everything.",
+      "starterHtml": "<article class=\"post\">\n  <blockquote class=\"pull\">\"Floats wrap text; BFCs contain floats.\"</blockquote>\n  <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>\n  <footer class=\"end\">— End of article —</footer>\n</article>",
+      "starterCss": ".post { max-width: 520px; border: 2px solid #444; }\n.pull { /* TODO: float it right and style it */ }\n.end { /* TODO: keep below everything */ }",
+      "solution": ".post {\n  display: flow-root;            /* contain the float so .post height includes .pull */\n  max-width: 520px;\n  border: 2px solid #444;\n  padding: 1rem;\n  font: 15px/1.5 system-ui, sans-serif;\n}\n.pull {\n  float: right;\n  width: 200px;\n  margin: 0 0 0.75rem 1rem;\n  padding: 0.75rem 1rem;\n  border-left: 4px solid #0a7;\n  background: #f4f8f7;\n  font-style: italic;\n  font-size: 1.1rem;\n}\n.end {\n  clear: both;                   /* always start below the floated quote */\n  margin-top: 1rem;\n  color: #666;\n}",
+      "hint": "Two separate jobs: the *parent* needs a BFC (`display: flow-root`) so its height includes the float; the *footer* needs `clear: both` so it drops below the float regardless of paragraph length. Don't try to use `clear` to do the containing."
+    },
+    "cheatSheet": [
+      {"item": "float: left | right | inline-start | inline-end | none", "note": "Pull box to a side; inline content wraps the other side. Logical values are RTL-aware."},
+      {"item": "clear: left | right | both | none", "note": "Push this element below preceding floats on the named side(s). For captions/next sections, not containment."},
+      {"item": "display: flow-root", "note": "Best way to contain floats (make parent grow). Zero side effects. 2026 default."},
+      {"item": ".cf::after { content:''; display:block; clear:both }", "note": "Legacy clearfix. Only for pre-flow-root browsers."},
+      {"item": "overflow: hidden / auto", "note": "Also makes a BFC (contains floats) but clips/scrolls — side effects. Avoid for containment alone."},
+      {"item": "shape-outside: circle() | polygon() | url()", "note": "Non-rectangular wrap contour. Requires the element to be floated."},
+      {"item": "shape-margin: <length>", "note": "Gap between the shape contour and wrapped text."},
+      {"item": "Sit beside (not under) a float", "note": "Give the adjacent block `display: flow-root` — a BFC won't overlap outside floats (media object)."},
+      {"item": "Parent height = 0?", "note": "It only contains floats → give it `flow-root`."},
+      {"item": "Use Grid/Flex for layout", "note": "Floats are for text-around-media only in modern CSS."}
+    ],
+    "summary": "- **Floats are a text-wrapping feature, not a layout system.** Use them to wrap inline content around an image/figure (with `shape-outside` for non-rectangular wraps); use Grid/Flexbox for everything else.\n- A floated box leaves vertical flow but reserves horizontal space, so nearby **line boxes** shorten — but sibling *block* boxes still compute full width and can slide under the float.\n- A parent containing only floats **collapses to zero height**. Fix it by establishing a BFC, best done with `display: flow-root` (clearfix and `overflow:hidden` are legacy/side-effecty alternatives).\n- **`clear`** pushes an element below preceding floats; it does *not* contain floats — that's a common mix-up.\n- A **BFC** also refuses to overlap outside floats, which gives you the zero-width media-object column trick for free.\n- Prefer logical `inline-start`/`inline-end` for RTL/vertical writing modes."
+  },
+  "demos": ["live-editor"]
+}

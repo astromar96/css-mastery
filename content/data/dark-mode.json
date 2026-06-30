@@ -1,0 +1,194 @@
+{
+  "id": "dark-mode",
+  "category": "architecture",
+  "title": "Dark Mode",
+  "icon": "🌙",
+  "level": "intermediate",
+  "summary": "Ship light + dark UIs from one token layer using prefers-color-scheme, color-scheme, and a class/attribute override.",
+  "tags": ["dark-mode", "prefers-color-scheme", "color-scheme", "theming", "design-tokens", "css-variables", "light-dark"],
+  "sections": {
+    "definition": "Dark mode is a UI **theme** where the page paints light text and chrome on dark surfaces instead of the reverse. In CSS it is not one property — it's an **architecture**: a set of semantic color tokens (usually custom properties) that swap values based on a signal (the OS preference, a user toggle, or both).\n\nThe modern stack has three moving parts. **`prefers-color-scheme`** is a media query that reports the user's OS-level preference (`light` or `dark`). **`color-scheme`** is a CSS property (and a `<meta>`) that tells the browser which built-in light/dark renderings to use for **form controls, scrollbars, and the canvas default background**. **`light-dark()`** is a CSS function that returns one of two values depending on the *used* color scheme — letting you express both themes inline without a media query.\n\nA correct implementation defers to the OS by default, lets the user override it, persists that choice, and applies it **before first paint** so there is no flash of the wrong theme (FOUC/FART — \"flash of inaccurate response theme\")."
+  ,
+    "whyItExists": "Before any of this, \"dark mode\" meant maintaining a second hand-edited stylesheet and toggling a `<link>` or a giant `.dark` selector that duplicated every rule. It was unmaintainable, drifted out of sync, and ignored what the user actually wanted at the OS level.\n\nTwo problems needed first-class platform support. First, **respecting the user**: people set their phone/laptop to dark for comfort or accessibility, and the web should honor that without a per-site toggle. `prefers-color-scheme` (Baseline since 2020) exposes that signal. Second, **native UI**: even if you restyle every `<div>`, the browser still paints form inputs, scrollbars, the `<select>` dropdown, spellcheck underlines, and the default page background using its own light theme — producing white scrollbars and unreadable date pickers on a dark page. `color-scheme` fixes that by opting elements into the browser's dark rendering of native widgets.\n\nThe before/after: **before**, dark mode was a duplicated stylesheet that broke native controls and ignored OS preference. **After**, you author one token layer, override its values in `@media (prefers-color-scheme: dark)` and/or a `[data-theme]` block, set `color-scheme` so the chrome follows, and the entire UI re-themes through CSS variable inheritance."
+  ,
+    "howItWorks": "**The signal.** The OS exposes a color-scheme preference; the browser surfaces it to CSS as the `prefers-color-scheme` media feature and to JS via `matchMedia('(prefers-color-scheme: dark)')`. This is a *preference*, not a command — your CSS decides what to do with it.\n\n**The token swap.** You declare semantic variables on `:root` (`--bg`, `--fg`, `--surface`, `--border`). In a dark block you redefine the *same* names with dark values. Because custom properties **inherit and cascade**, every `var(--bg)` in the tree re-resolves the moment the active definition changes — no per-element rules needed. The override source is either a media query (auto) or a selector like `:root[data-theme=\"dark\"]` (manual). Manual must win, so its specificity/order has to beat the media block.\n\n**`color-scheme` and the rendering pipeline.** Setting `color-scheme: light dark` (or a forced single value) on `:root` does three things in the engine: (1) it picks the **used color scheme** for that element and descendants, which (2) drives the browser's default rendering of form controls, scrollbars, and the **initial canvas background** (so an unstyled page isn't white in dark mode), and (3) it is the value `light-dark()` reads to decide which branch to return. `light-dark(a, b)` is resolved at **computed-value time** — the engine evaluates the used color-scheme of the element, then substitutes `a` for light or `b` for dark. It is purely a value selection; it does not itself create a new theme.\n\n**Avoiding the flash.** CSS alone can't read `localStorage`, so a saved manual choice isn't known until JS runs. If JS runs after first paint, the user sees the default theme flash, then the correct one. The fix is a tiny **blocking inline script in `<head>`** that reads the stored value and sets `data-theme` on `<html>` *before* the body paints. Changing a theme is a **style recalc** of everything that reads the swapped variables, followed by **paint** of the new colors; layout (reflow) is untouched if only colors change, so it's cheap. Animating the swap with `transition` on `color`/`background-color` triggers repeated paints during the transition — fine for a one-off, but disable it during the initial load and for `prefers-reduced-motion`."
+  ,
+    "syntax": [
+      {
+        "caption": "Token layer + automatic OS-driven dark mode",
+        "lang": "css",
+        "code": ":root {\n  color-scheme: light dark;        /* native UI follows the theme */\n  --bg: #ffffff;\n  --fg: #16181d;\n  --surface: #f4f5f7;\n  --border: #d7dae0;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    --bg: #0f1115;\n    --fg: #e7e9ee;\n    --surface: #1a1d24;\n    --border: #2a2f3a;\n  }\n}\n\nbody { background: var(--bg); color: var(--fg); }"
+      },
+      {
+        "caption": "User toggle that can override the OS (auto / light / dark)",
+        "lang": "css",
+        "code": "/* Auto: keep matching the OS via the media query above. */\n/* Manual overrides win because the attribute selector is more specific. */\n:root[data-theme=\"light\"] {\n  color-scheme: light;\n  --bg: #ffffff; --fg: #16181d;\n}\n:root[data-theme=\"dark\"] {\n  color-scheme: dark;\n  --bg: #0f1115; --fg: #e7e9ee;\n}"
+      },
+      {
+        "caption": "Single-property theming with light-dark() (no media query)",
+        "lang": "css",
+        "code": ":root { color-scheme: light dark; }\n\n.card {\n  /* returns arg 1 in light, arg 2 in dark */\n  background: light-dark(#ffffff, #1a1d24);\n  color:      light-dark(#16181d, #e7e9ee);\n  border: 1px solid light-dark(#d7dae0, #2a2f3a);\n}"
+      },
+      {
+        "caption": "Flash-free init: blocking inline script before paint",
+        "lang": "html",
+        "code": "<head>\n  <meta name=\"color-scheme\" content=\"light dark\">\n  <script>\n    // Runs before <body> paints — no flash of wrong theme.\n    (function () {\n      var saved = localStorage.getItem('theme'); // 'light'|'dark'|null\n      if (saved) document.documentElement.dataset.theme = saved;\n    })();\n  </script>\n  <link rel=\"stylesheet\" href=\"/app.css\">\n</head>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "prefers-color-scheme",
+        "values": "light | dark (media feature)",
+        "description": "Media query reporting the OS-level theme preference. Read-only signal; defaults to light when unknown. Pair with @media to swap token values automatically."
+      },
+      {
+        "name": "color-scheme",
+        "values": "normal | [ light | dark | <custom-ident> ]+ | only && ...",
+        "description": "CSS property (set on :root). Declares which schemes an element supports and picks the used scheme, driving native control / scrollbar / canvas-background rendering and what light-dark() returns. 'only' forbids the browser from auto-overriding."
+      },
+      {
+        "name": "light-dark()",
+        "values": "light-dark(<value-light>, <value-dark>)",
+        "description": "Value function usable anywhere a <color> (and per spec any value) is allowed; returns arg 1 for a light used-scheme, arg 2 for dark. Requires color-scheme to be set so it knows which to pick. Resolved at computed-value time."
+      },
+      {
+        "name": "meta name=color-scheme",
+        "values": "<meta name=\"color-scheme\" content=\"light dark\">",
+        "description": "HTML hint that sets the page's supported schemes before CSS loads, so the initial canvas background and UA controls render correctly during the first paint. Cheap insurance against a white flash."
+      },
+      {
+        "name": "matchMedia()",
+        "values": "matchMedia('(prefers-color-scheme: dark)')",
+        "description": "JS API to read the preference and subscribe to OS changes via .addEventListener('change', ...). Use it to drive an 'auto' mode and update icons / charts that aren't pure CSS."
+      },
+      {
+        "name": "[data-theme] / .dark",
+        "values": "attribute or class selector on :root",
+        "description": "The manual-override hook. Set by JS from a persisted choice. Must beat the media-query defaults in the cascade so a user's explicit toggle wins over the OS."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Three signals → one used color scheme → token values",
+        "ascii": "  OS preference        User toggle           Page support\n (prefers-color-     [data-theme=...]       color-scheme /\n   scheme: dark)        (overrides OS)        <meta scheme>\n        |                    |                     |\n        +---------+----------+----------+----------+\n                  v                     v\n           +--------------+      +----------------+\n           | USED  COLOR  |----->| native UI,     |\n           |   SCHEME     |      | scrollbars,    |\n           +------+-------+      | canvas bg,     |\n                  |             | light-dark()   |\n                  v             +----------------+\n        --bg / --fg / --surface  re-resolve via\n        custom-property inheritance -> repaint"
+      },
+      {
+        "caption": "Cascade: why a manual toggle beats the OS media query",
+        "ascii": "  source order / specificity (later & more specific wins)\n  -----------------------------------------------------\n  :root            { --bg:#fff }   <- light defaults\n  @media (dark)\n    :root          { --bg:#0f1115 } <- auto dark (0,0,1)\n  :root[data-theme=dark]\n                   { --bg:#0f1115 } <- manual  (0,1,1) WINS\n  :root[data-theme=light]\n                   { --bg:#fff }    <- manual  (0,1,1) WINS\n\n  toggle sets data-theme -> attribute rule outranks @media"
+      },
+      {
+        "caption": "Theme switch in the pixel pipeline (colors only)",
+        "ascii": "  set data-theme='dark' on <html>\n        |\n        v\n  [ Style recalc ] re-resolve var(--bg/--fg) on matches\n        |\n        v   (geometry unchanged -> NO reflow)\n  [ Paint ] new fill colors into layers\n        |\n        v\n  [ Composite ] present frame\n\n  cost: recalc + paint. transition:color adds N repaints."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between the prefers-color-scheme media query and the color-scheme CSS property?",
+        "a": "They sit on opposite ends of the pipe. **`prefers-color-scheme`** is an *input*: a media feature that reports what the **user/OS prefers** (`light` or `dark`). You read it; you can't set it. **`color-scheme`** is an *output/declaration*: a CSS property (and `<meta>`) where **you tell the browser** which schemes your page supports and which to use, so it renders **form controls, scrollbars, and the default canvas background** in the matching theme — and so `light-dark()` knows which branch to return.\n\nA classic bug: you restyle everything with `prefers-color-scheme` but never set `color-scheme`, so on a dark page the scrollbars and `<input>`s stay white. Setting `color-scheme: light dark` on `:root` fixes the native chrome.",
+        "level": "junior"
+      },
+      {
+        "q": "Walk me through building dark mode that defaults to the OS but lets the user override and persists the choice.",
+        "a": "Three layers:\n\n1. **Tokens + auto.** Declare semantic variables on `:root`, set `color-scheme: light dark`, and override the variable *values* inside `@media (prefers-color-scheme: dark)`. That gives free OS-driven theming.\n\n2. **Manual override.** Add `:root[data-theme=\"dark\"]` and `:root[data-theme=\"light\"]` blocks that redefine the same variables and set `color-scheme` to the forced value. Because the attribute selector is more specific than `:root` and the bare media query, a present `data-theme` **wins** over the OS. No attribute = fall back to auto.\n\n3. **JS + persistence.** A toggle cycles auto → light → dark, writes the choice to `localStorage`, and sets/removes `data-theme` on `<html>`. For *auto*, optionally subscribe to `matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ...)` to update non-CSS bits (charts, theme-color meta).\n\nCrucially, restore the saved value with a **blocking inline script in `<head>`** so the attribute is set before first paint — otherwise the page flashes the default theme then snaps to the saved one.",
+        "level": "mid"
+      },
+      {
+        "q": "What causes the flash of the wrong theme on load, and how do you eliminate it?",
+        "a": "The flash happens because the **saved preference lives in `localStorage`, which CSS cannot read**. If you set `data-theme` from a script that runs after the document has already painted (a deferred bundle, a React effect, a module at the bottom of `<body>`), the browser paints the *default* theme first, then your JS flips the attribute and triggers a repaint — a visible flash.\n\nFix: read the stored value and set the attribute in a **synchronous, render-blocking `<script>` in `<head>`, before the stylesheet/body**. It runs before first paint, so the very first frame is already correct. Keep it tiny and inline (no external request). Add `<meta name=\"color-scheme\" content=\"light dark\">` so even the initial canvas background and UA controls match while CSS loads. For SSR/SSG you can't know the OS preference on the server, so this client-side pre-paint script is the standard solution; some teams also send a cookie to render the right class server-side.",
+        "level": "mid"
+      },
+      {
+        "q": "How would you architect color tokens so dark mode stays maintainable across a large design system, and how does the theme swap affect rendering performance?",
+        "a": "**Token architecture.** Use a two-tier system. *Primitive* (reference) tokens are raw values: `--blue-500: #3b82f6`. *Semantic* (alias) tokens express intent: `--color-bg`, `--color-text`, `--color-border`, `--color-accent`, `--color-text-on-accent`. Components consume **only semantic tokens**. A theme is then just a remapping of semantic → primitive: light maps `--color-bg` to white, dark maps it to a near-black. This keeps the dark override to a small list of aliases instead of touching every component, and it makes \"dark isn't just inverted\" doable — dark UIs need **desaturated, slightly lighter accents** and **elevation via lighter surfaces** (no heavy shadows on black). Bake contrast (WCAG AA, 4.5:1 body / 3:1 large) into the token pairs.\n\n**Performance.** Custom properties **inherit**, so swapping `:root` values invalidates style on every element that reads them → a full-ish **style recalc**, then **paint** of new colors. There's **no reflow** if only colors change (geometry is identical), so it's relatively cheap, but it's not free on huge DOMs. Avoid transitioning the whole tree (`* { transition: background-color .3s }`) — that schedules a repaint every frame for the duration across thousands of nodes and can jank; scope transitions to a few surfaces or skip them. Disable transitions during the initial pre-paint set, and honor `prefers-reduced-motion`. Use DevTools Rendering → *Paint flashing* to confirm you're only repainting, not relayouting, and *Performance* to check recalc time.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you reach for light-dark() versus media-query token overrides versus a data-attribute toggle? What are the trade-offs?",
+        "a": "They solve overlapping but different problems:\n\n- **`@media (prefers-color-scheme)` token overrides** are the backbone for *auto* theming and scale to any number of tokens in one block. Downside: a media query is OS-driven only; a manual override needs a second mechanism.\n\n- **`[data-theme]` / `.dark` selector overrides** add a *manual, persistable* switch and are the only way to let a user pick a theme that differs from the OS. They must out-specify the media defaults. This is the production default for apps with a toggle.\n\n- **`light-dark()`** is great for *one-off, local* two-value choices and for SSR-friendly inline values — no separate dark block, less duplication. But it keys off `color-scheme` (the *used* scheme), so by itself it follows the OS; to honor a manual toggle you still flip `color-scheme` via `[data-theme]`. It also can't express more than two themes, and putting it on hundreds of declarations spreads theme logic everywhere instead of centralizing it in tokens.\n\nPragmatic answer: **central semantic tokens overridden by both a media query (auto) and a `[data-theme]` selector (manual), with `light-dark()` reserved for the occasional local exception.** That gives auto + manual + persistence + correct native UI, which `light-dark()` alone can't.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Token-driven theme with auto OS + manual toggle",
+        "html": "<header class=\"bar\">\n  <strong>Aurora</strong>\n  <button id=\"toggle\" class=\"btn\" aria-pressed=\"false\">🌙 Dark</button>\n</header>\n<main class=\"card\">\n  <h2>Hello, theme</h2>\n  <p>Surfaces, text, and borders all read semantic tokens.</p>\n  <input class=\"field\" placeholder=\"Native control follows color-scheme\">\n</main>\n<script>\n  const root = document.documentElement;\n  const btn = document.getElementById('toggle');\n  const saved = localStorage.getItem('theme');\n  if (saved) root.dataset.theme = saved;\n  btn.addEventListener('click', () => {\n    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';\n    root.dataset.theme = next;\n    localStorage.setItem('theme', next);\n    btn.setAttribute('aria-pressed', String(next === 'dark'));\n    btn.textContent = next === 'dark' ? '☀️ Light' : '🌙 Dark';\n  });\n</script>",
+        "css": ":root {\n  color-scheme: light dark;\n  --bg: #ffffff; --fg: #16181d;\n  --surface: #f4f5f7; --border: #d7dae0; --accent: #5b50e6;\n}\n@media (prefers-color-scheme: dark) {\n  :root { --bg:#0f1115; --fg:#e7e9ee; --surface:#1a1d24;\n          --border:#2a2f3a; --accent:#9b91ff; }\n}\n:root[data-theme=\"light\"] { color-scheme: light;\n  --bg:#fff; --fg:#16181d; --surface:#f4f5f7; --border:#d7dae0; --accent:#5b50e6; }\n:root[data-theme=\"dark\"]  { color-scheme: dark;\n  --bg:#0f1115; --fg:#e7e9ee; --surface:#1a1d24; --border:#2a2f3a; --accent:#9b91ff; }\n\nbody { margin:0; background:var(--bg); color:var(--fg);\n  font-family:system-ui; transition:background-color .2s, color .2s; }\n.bar { display:flex; justify-content:space-between; align-items:center;\n  padding:12px 16px; border-bottom:1px solid var(--border); }\n.card { margin:16px; padding:16px; background:var(--surface);\n  border:1px solid var(--border); border-radius:12px; }\n.btn { background:var(--accent); color:#fff; border:0;\n  padding:8px 12px; border-radius:8px; cursor:pointer; }\n.field { margin-top:8px; padding:8px; width:100%; box-sizing:border-box; }",
+        "explanation": "One semantic token set, overridden three ways: defaults on `:root`, auto dark via the media query, and manual `[data-theme]` blocks that **out-specify** the media query so the toggle wins. `color-scheme` on each block makes the `<input>` and scrollbars adopt the matching native rendering. The toggle persists to `localStorage` and updates `aria-pressed` for assistive tech. (In a real app, also add the head pre-paint script to restore the saved value before first paint.)"
+      },
+      {
+        "title": "Same component with light-dark() and no dark block",
+        "html": "<article class=\"note\">\n  <h3>light-dark() inline theming</h3>\n  <p>No media query, no .dark selector — values branch on the\n     used color scheme.</p>\n</article>",
+        "css": ":root { color-scheme: light dark; }\n.note {\n  background: light-dark(#ffffff, #1a1d24);\n  color:      light-dark(#16181d, #e7e9ee);\n  border: 1px solid light-dark(#d7dae0, #2a2f3a);\n  box-shadow: light-dark(0 1px 3px rgba(0,0,0,.12), 0 1px 0 rgba(255,255,255,.04));\n  padding: 16px; border-radius: 12px; max-width: 420px;\n}",
+        "explanation": "`light-dark()` collapses the two themes into each declaration; the engine returns arg 1 or arg 2 based on the element's **used color-scheme** (here driven by `color-scheme: light dark` + the OS). Notice the **box-shadow differs per theme** — dark UIs use elevation via subtle light edges, not heavy black shadows. Trade-off: theme logic is now spread across declarations instead of centralized in tokens, and it can't express a manual override on its own (you'd still flip `color-scheme` via `[data-theme]`)."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Restyling everything with prefers-color-scheme but never setting color-scheme, so scrollbars, form controls, and the default page background stay light on a dark page.",
+        "fix": "Set `color-scheme: light dark` on `:root` (and `<meta name=\"color-scheme\" content=\"light dark\">`) so native UI and the canvas background follow the theme. Force a single value (`color-scheme: dark`) in your manual dark block."
+      },
+      {
+        "mistake": "Reading the saved theme in a deferred/late script (bottom of body, React effect, async bundle), causing a visible flash of the wrong theme on every load.",
+        "fix": "Restore the persisted choice in a tiny **render-blocking inline `<script>` in `<head>`** that sets `data-theme` on `<html>` before first paint."
+      },
+      {
+        "mistake": "Letting the OS media query override an explicit user choice (or vice-versa) because the selectors don't have the right cascade order/specificity.",
+        "fix": "Make the manual selector (`:root[data-theme=\"dark\"]`, specificity 0,1,1) beat the bare `@media :root` (0,0,1), and place it after. No `data-theme` = auto; present = it wins."
+      },
+      {
+        "mistake": "Treating dark mode as a pure inversion (`filter: invert(1)` or just flipping black/white), producing muddy images, vibrating saturated accents, and broken logos/screenshots.",
+        "fix": "Design dark as its own palette: near-black (not pure #000) surfaces, **desaturated/lighter accents**, elevation via lighter surfaces not heavy shadows, and check WCAG AA contrast on the dark pairs."
+      },
+      {
+        "mistake": "Adding `* { transition: background-color .3s, color .3s }` so the whole tree repaints every frame during a theme swap — janky on large DOMs and animating on the very first load.",
+        "fix": "Scope transitions to a handful of surfaces, skip them entirely on initial set, and disable under `prefers-reduced-motion: reduce`."
+      }
+    ],
+    "performance": "A color-only theme swap is comparatively cheap: it triggers a **style recalc** (custom properties inherit, so every element reading a swapped variable is invalidated) followed by **paint** of the new colors — but **no reflow**, because geometry is unchanged. On very large DOMs the recalc + paint can still cost several milliseconds; scope hot variables and keep the swapped set to semantic aliases, not hundreds of primitives.\n\nThe expensive mistake is animating the transition across the whole tree: `* { transition: background-color }` schedules a paint every frame for thousands of nodes for the transition's duration, which can drop frames. Transition only a few surfaces, or not at all. `background-color`/`color` are **not** compositor-only properties, so each transition frame is a real paint — keep the count and area small.\n\nAvoid layout-affecting differences between themes (different fonts, padding, or images that change box size) or the swap will also reflow. Set the theme before first paint to avoid a second full paint on load. In DevTools, **Rendering → Paint flashing** should light up only the recolored regions (not the whole page), and **Performance** should show recalc + paint with no \"Layout\" entries during the swap.",
+    "browserCompat": "**`prefers-color-scheme`** — Baseline / widely available since 2020 across Chrome, Edge, Firefox, and Safari; safe to rely on. **`color-scheme` property and `<meta name=\"color-scheme\">`** — also Baseline and broadly supported in current engines; the main caveat is older browsers ignoring it (they simply keep light native UI, a graceful degradation). **`light-dark()`** — newer: it became Baseline in 2024 (Chrome/Edge 123, Firefox 120, Safari 17.5). For audiences that may include older browsers, treat it as a progressive enhancement or provide a token fallback (`background: #fff; background: light-dark(#fff, #1a1d24);`).\n\n`matchMedia('(prefers-color-scheme: dark)')` and its `change` event are universally supported. `prefers-reduced-motion` (for gating theme transitions) is likewise Baseline. Verify exact versions on MDN/Baseline rather than trusting memorized numbers, and feature-detect `light-dark()` with `CSS.supports('color', 'light-dark(#fff,#000)')` if you need a hard fallback path.",
+    "bestPractices": [
+      "Default to the OS with `@media (prefers-color-scheme)`, and let a `[data-theme]` (or `.dark`) override persisted in `localStorage` win for explicit user choice.",
+      "Always set `color-scheme` on `:root` and add `<meta name=\"color-scheme\" content=\"light dark\">` so native controls, scrollbars, and the canvas background follow the theme.",
+      "Restore the saved theme in a render-blocking inline `<head>` script before first paint to eliminate the flash of the wrong theme.",
+      "Use a two-tier token system: primitive color refs + semantic aliases (`--color-bg`, `--color-text`); components read only semantic tokens, themes remap them.",
+      "Design dark as its own palette (near-black surfaces, desaturated accents, elevation via lighter surfaces) and verify WCAG AA contrast on the dark pairs — don't just invert.",
+      "Scope theme transitions to a few surfaces, skip them on initial load, and disable them under `prefers-reduced-motion: reduce`.",
+      "Offer three states — auto / light / dark — so 'follow system' remains reachable; default to auto when nothing is stored.",
+      "Update non-CSS surfaces too: `<meta name=\"theme-color\">`, favicons/og images, syntax-highlight themes, charts, and `matchMedia` 'change' listeners for auto mode."
+    ],
+    "relatedConcepts": ["theming", "design-tokens", "css-variables", "cascade", "specificity", "paint", "reflow", "performance-optimization", "devtools", "content-visibility"],
+    "exercises": [
+      "Build a three-state toggle (auto → light → dark) that persists to localStorage, sets/removes data-theme on <html>, and falls back to the OS when no choice is stored.",
+      "Add the render-blocking <head> script and prove it works: throttle CPU in DevTools, hard-reload, and confirm no flash of the wrong theme.",
+      "Convert a component styled with a duplicated .dark block into a single semantic-token set overridden by both a media query and a [data-theme] selector.",
+      "Rewrite a card's colors using light-dark() with no media query, then extend it to honor a manual toggle by flipping color-scheme in [data-theme].",
+      "Open DevTools Rendering, enable Paint flashing, and switch themes — confirm only recolored regions flash and that the Performance panel shows no Layout during the swap.",
+      "Audit your dark palette for WCAG AA contrast (4.5:1 body, 3:1 large/UI) and fix any failing token pairs without breaking the light theme."
+    ],
+    "miniChallenge": {
+      "prompt": "Make this card support auto OS dark mode AND a manual toggle that wins over the OS. Native controls must follow the theme, and a saved choice must persist. Fill in the CSS tokens and the toggle's JS so clicking cycles light ↔ dark, persists to localStorage, and overrides the system preference.",
+      "starterHtml": "<button id=\"t\">Toggle theme</button>\n<section class=\"card\">\n  <h3>Status</h3>\n  <p>Theme should follow the OS by default, but this button wins.</p>\n  <input placeholder=\"native field\">\n</section>\n<script>\n  const root = document.documentElement;\n  // TODO: restore saved theme, then wire the toggle\n  document.getElementById('t').addEventListener('click', () => {\n    // TODO\n  });\n</script>",
+      "starterCss": ":root {\n  /* TODO: color-scheme + light tokens */\n}\n/* TODO: auto dark via media query */\n/* TODO: manual [data-theme] overrides that win */\nbody { font-family: system-ui; background: var(--bg); color: var(--fg); }\n.card { background: var(--surface); border:1px solid var(--border);\n  padding:16px; border-radius:12px; }\ninput { padding:6px; }",
+      "solution": ":root {\n  color-scheme: light dark;\n  --bg:#fff; --fg:#16181d; --surface:#f4f5f7; --border:#d7dae0;\n}\n@media (prefers-color-scheme: dark) {\n  :root { --bg:#0f1115; --fg:#e7e9ee; --surface:#1a1d24; --border:#2a2f3a; }\n}\n:root[data-theme=\"light\"] { color-scheme: light;\n  --bg:#fff; --fg:#16181d; --surface:#f4f5f7; --border:#d7dae0; }\n:root[data-theme=\"dark\"] { color-scheme: dark;\n  --bg:#0f1115; --fg:#e7e9ee; --surface:#1a1d24; --border:#2a2f3a; }\nbody { font-family: system-ui; background: var(--bg); color: var(--fg); }\n.card { background: var(--surface); border:1px solid var(--border);\n  padding:16px; border-radius:12px; }\ninput { padding:6px; }\n\n/* JS:\n  const root = document.documentElement;\n  const saved = localStorage.getItem('theme');\n  if (saved) root.dataset.theme = saved;\n  document.getElementById('t').addEventListener('click', () => {\n    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';\n    root.dataset.theme = next;\n    localStorage.setItem('theme', next);\n  });\n*/",
+      "hint": "Override the SAME variable names three times: defaults on :root, auto values in @media (prefers-color-scheme: dark), and manual values in :root[data-theme=...]. The attribute selector (0,1,1) out-specifies the media query's :root (0,0,1), so the toggle wins. Don't forget color-scheme so the <input> follows."
+    },
+    "cheatSheet": [
+      { "item": "@media (prefers-color-scheme: dark)", "note": "Read the OS preference; override token values inside. Auto theming." },
+      { "item": "color-scheme: light dark;", "note": "On :root: native UI + scrollbars + canvas bg follow theme; powers light-dark()." },
+      { "item": "color-scheme: dark;", "note": "Force one scheme (use in the manual dark block)." },
+      { "item": "<meta name=\"color-scheme\" content=\"light dark\">", "note": "Pre-CSS hint so the first paint's background/controls match." },
+      { "item": "light-dark(a, b)", "note": "Returns a in light, b in dark used-scheme. No media query needed." },
+      { "item": ":root[data-theme=\"dark\"]", "note": "Manual override; specificity 0,1,1 beats bare @media :root (0,0,1)." },
+      { "item": "matchMedia('(prefers-color-scheme: dark)')", "note": "JS read + 'change' event for auto mode and non-CSS surfaces." },
+      { "item": "Head inline script sets data-theme", "note": "Render-blocking, before paint = no theme flash." },
+      { "item": "localStorage 'theme': auto|light|dark", "note": "Persist choice; missing = follow OS." },
+      { "item": "Semantic tokens, not raw colors", "note": "--color-bg/text/border; themes remap, components don't change." },
+      { "item": "Dark ≠ invert", "note": "Near-black surfaces, desaturated accents, lighter-surface elevation." },
+      { "item": "Swap cost = recalc + paint", "note": "No reflow for color-only; avoid * transitions." },
+      { "item": "<meta name=\"theme-color\">", "note": "Update mobile browser chrome to match the active theme." },
+      { "item": "prefers-reduced-motion: reduce", "note": "Disable theme-transition animations for these users." }
+    ],
+    "summary": "- Dark mode is an **architecture**, not a property: semantic color tokens that swap values from a signal (OS, toggle, or both).\n- **`prefers-color-scheme`** reads the OS preference (input); **`color-scheme`** declares supported schemes and makes native UI, scrollbars, and the canvas bg follow (output) and powers **`light-dark()`**.\n- Default to the OS via `@media`, let a `[data-theme]`/`.dark` override **win** (more specific) and persist it in `localStorage`.\n- Restore the saved theme in a **render-blocking `<head>` script before first paint** to kill the flash of the wrong theme.\n- A color-only swap costs **style recalc + paint, no reflow**; avoid `* { transition }` and honor `prefers-reduced-motion`.\n- Design dark as its own contrast-checked palette — **not** a pure inversion."
+  },
+  "demos": ["live-editor"]
+}

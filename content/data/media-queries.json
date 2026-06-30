@@ -1,0 +1,181 @@
+{
+  "id": "media-queries",
+  "category": "responsive",
+  "title": "Media Queries",
+  "icon": "🔍",
+  "level": "intermediate",
+  "summary": "Conditional CSS that adapts layout to viewport size, device features, and user preferences via @media rules.",
+  "tags": ["media-queries", "responsive", "breakpoints", "viewport", "prefers-color-scheme", "mobile-first"],
+  "sections": {
+    "definition": "A **media query** is a conditional rule that applies CSS only when the browsing environment matches a set of conditions — most commonly the viewport width, but also things like device orientation, pixel density, color-scheme preference, and reduced-motion settings.\n\nYou write them with the `@media` at-rule. The block inside takes effect only while the query evaluates to `true`, and the browser re-evaluates continuously: rotate the phone, resize the window, or toggle dark mode, and the matching rules flip in real time.\n\nThe deeper truth is that a media query is a boolean expression over **media features**. `@media (min-width: 768px)` means \"apply this when the feature `width` is at least `768px`.\" You can combine features with `and`, comma (logical OR), `not`, and the modern `or`/range syntax. They are the backbone of responsive design, but they are not the only tool — container queries (`@container`) handle component-level adaptation that media queries cannot.",
+    "whyItExists": "Before media queries, the web was either fixed-width (a 960px layout that broke on phones) or served entirely separate sites — the dreaded `m.example.com` with its own codebase, URLs, and SEO problems. Developers also abused JavaScript to sniff `navigator.userAgent` and swap stylesheets, which was fragile and constantly outdated.\n\nThe CSS2 spec had **media types** (`screen`, `print`, `handheld`) but they were coarse — `handheld` was so badly implemented that browsers ignored it. The Media Queries Level 3 spec (2012) added **media features** like `min-width`, letting one HTML document adapt fluidly to any screen. This unlocked Ethan Marcotte's *Responsive Web Design* approach: a single, flexible codebase instead of device-specific forks.\n\nToday media queries also answer a second problem: respecting **user and environment preferences**. `prefers-color-scheme`, `prefers-reduced-motion`, and `prefers-contrast` let CSS react to accessibility and OS settings without any JavaScript.",
+    "howItWorks": "Media queries are part of CSS, so they participate in the normal cascade — but the `@media` wrapper acts as a gate. Here is the mechanical pipeline:\n\n1. **Parse time:** The browser parses every `@media` block regardless of whether it currently matches. The contained rules are stored in the CSSOM as conditional rules. There is no parse-time discarding.\n2. **Evaluation:** For each media query, the browser evaluates the feature expression against the current environment (viewport size, DPR, orientation, OS preferences). The result is a boolean.\n3. **Cascade participation:** Rules inside a *matching* query are treated like any other rules — same specificity, same source order. **A media query adds zero specificity.** If two rules have equal specificity, the one that comes later in source order wins, even if one is inside a media query.\n4. **Re-evaluation:** On viewport resize, orientation change, or preference change, the browser re-runs evaluation. Matching/unmatching queries trigger style recalculation and layout. `window.matchMedia()` exposes the same engine to JS with `change` events.\n\nA crucial consequence of point 3: because media queries do not add specificity and the later rule wins, **source order of your breakpoints matters**. In mobile-first CSS you place `min-width` queries in ascending order so larger breakpoints override smaller ones.",
+    "syntax": [
+      {
+        "caption": "Core @media syntax: type, features, and logical operators",
+        "lang": "css",
+        "code": "/* Single feature */\n@media (min-width: 768px) {\n  .card { display: grid; }\n}\n\n/* Media type + feature combined with AND */\n@media screen and (min-width: 768px) and (max-width: 1199px) {\n  .card { gap: 1rem; }\n}\n\n/* Comma = logical OR (matches if ANY condition is true) */\n@media (max-width: 480px), (orientation: portrait) {\n  .nav { flex-direction: column; }\n}\n\n/* NOT negates the whole query (type is required with not) */\n@media not all and (min-width: 1200px) {\n  .sidebar { display: none; }\n}\n\n/* Modern range syntax (Media Queries Level 4) */\n@media (768px <= width <= 1199px) {\n  .card { gap: 1rem; }\n}"
+      },
+      {
+        "caption": "Linking stylesheets and matchMedia in JavaScript",
+        "lang": "html",
+        "code": "<!-- Required for media queries to work correctly on mobile -->\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\n<!-- media attribute on <link>: browser still downloads it, but\n     deprioritizes non-matching sheets so they don't block render -->\n<link rel=\"stylesheet\" href=\"print.css\" media=\"print\">\n<link rel=\"stylesheet\" href=\"wide.css\" media=\"(min-width: 1024px)\">\n\n<script>\n  // Same engine as @media, available to JS\n  const mq = window.matchMedia('(min-width: 768px)');\n  function handle(e) {\n    document.body.classList.toggle('is-wide', e.matches);\n  }\n  handle(mq);                       // run once on load\n  mq.addEventListener('change', handle); // react to changes\n</script>"
+      },
+      {
+        "caption": "Preference-based queries (accessibility & theming)",
+        "lang": "css",
+        "code": "/* Respect OS dark mode */\n@media (prefers-color-scheme: dark) {\n  :root { --bg: #111; --fg: #eee; }\n}\n\n/* Respect reduced-motion (a11y) */\n@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after {\n    animation-duration: 0.01ms !important;\n    transition-duration: 0.01ms !important;\n  }\n}\n\n/* High-density (\"retina\") screens */\n@media (min-resolution: 2dppx) {\n  .logo { background-image: url(logo@2x.png); }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "width / min-width / max-width",
+        "values": "<length> e.g. 768px, 48rem; range: (400px <= width <= 900px)",
+        "description": "Viewport width. Prefer width over device-width. Use em/rem so breakpoints scale with the user's font size. The most common feature by far."
+      },
+      {
+        "name": "height / min-height / max-height",
+        "values": "<length>",
+        "description": "Viewport height. Useful for short landscape screens or keeping a hero fully visible; rarely a primary breakpoint because content flows vertically."
+      },
+      {
+        "name": "orientation",
+        "values": "portrait | landscape",
+        "description": "True landscape when width >= height. Note: a desktop window taller than wide reports portrait, so do not equate it with 'phone'."
+      },
+      {
+        "name": "prefers-color-scheme",
+        "values": "light | dark",
+        "description": "User's OS theme preference. The standard, JS-free way to implement dark mode."
+      },
+      {
+        "name": "prefers-reduced-motion",
+        "values": "no-preference | reduce",
+        "description": "User has requested minimized motion. Always gate large animations/parallax behind this for accessibility."
+      },
+      {
+        "name": "resolution / min-resolution",
+        "values": "<resolution> e.g. 2dppx, 192dpi, 1x",
+        "description": "Pixel density. Use dppx (device-pixel-ratio) over dpi. Serve high-res assets to retina screens. Prefer image-set() where possible."
+      },
+      {
+        "name": "hover / pointer",
+        "values": "hover: none | hover; pointer: none | coarse | fine",
+        "description": "Interaction capabilities. (pointer: coarse) ~ touch; (hover: none) means no reliable hover. Better than guessing 'is mobile'."
+      },
+      {
+        "name": "aspect-ratio",
+        "values": "<ratio> e.g. 16/9, min-aspect-ratio: 4/3",
+        "description": "Ratio of viewport width to height. Handy for media-heavy layouts and game/video canvases."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Mobile-first breakpoint stack: each min-width query layers on top",
+        "ascii": "viewport width  -->  0      640px     1024px    1440px\n                     |        |         |         |\nbase styles      [==================================>]  always on\n(min-width:640)           [=========================>]  +tablet\n(min-width:1024)                    [===============>]  +desktop\n(min-width:1440)                              [=====>]  +wide\n\nLater (wider) queries override earlier ones via source order,\nnot specificity. Cascade resolves the overlap."
+      },
+      {
+        "caption": "How a media query evaluates to a boolean gate",
+        "ascii": "@media screen and (min-width: 768px) and (orientation: landscape)\n         |              |                      |\n         v              v                      v\n      type=screen?   width>=768?           landscape?\n         true    AND   true        AND      false\n         \\______________|______________________/\n                        v\n                   FALSE -> rules inside are NOT applied"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does a media query do, and what is the difference between min-width and max-width?",
+        "a": "A media query applies CSS conditionally based on the environment, most often viewport width. `min-width: 768px` matches when the viewport is **768px or wider** — it's the basis of **mobile-first** design, where you write base styles for small screens and progressively *add* rules as the screen grows. `max-width: 767px` matches when the viewport is **767px or narrower** — the basis of **desktop-first**, where you start big and *subtract*.\n\nMobile-first is generally preferred: base styles are the simplest layout, queries only add complexity, and you avoid loading heavy desktop rules on constrained devices. A subtle gotcha: with `min-width: 768px` and `max-width: 768px` both present, both match at exactly 768px — avoid this overlap by using 767.98px or, better, the modern range syntax `(width >= 768px)`.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does the order of your media queries matter, and how does it relate to specificity?",
+        "a": "**Media queries add zero specificity.** A rule inside `@media (min-width: 768px)` has the exact same specificity as the same selector outside it. So when two rules with equal specificity target the same element, the **cascade falls back to source order — last one wins**.\n\nThat's why mobile-first CSS orders `min-width` queries **ascending** (640 → 1024 → 1440). The desktop rule comes later in the source, so it correctly overrides the tablet rule at large widths. If you wrote them descending, the smaller breakpoint would win and your desktop styles would silently break.\n\nThe deeper lesson: never reach for `!important` to fix a breakpoint conflict. The conflict is almost always a source-order problem, and fixing the order keeps the cascade clean and debuggable.",
+        "level": "mid"
+      },
+      {
+        "q": "Media queries vs. container queries — when do you reach for each, and why can't media queries replace container queries?",
+        "a": "Media queries respond to the **viewport** (or device). Container queries (`@container`) respond to the size of an **ancestor element**. The distinction is fundamental: a media query asks \"how big is the window?\" while a container query asks \"how much room does *this component* have?\"\n\nConsider a `<Card>` component reused in a wide main column AND a narrow sidebar on the same page, at the same viewport width. A media query cannot tell them apart — viewport width is identical for both. A container query can, because each card measures its own parent. This makes components **truly portable**: their layout depends on where they're placed, not on global page state.\n\nThe practical rule I give teams: use **media queries** for page-level/global concerns (overall grid template, showing/hiding nav, typography scale, dark mode, reduced motion) and **container queries** for component-internal layout. They compose — a card uses container queries internally while the page shell uses media queries. Container queries are Baseline as of 2023, so by 2026 they're safe in production. They do NOT replace media queries for preference features like `prefers-color-scheme`, which are environmental, not size-based.",
+        "level": "senior"
+      },
+      {
+        "q": "How would you architect responsive breakpoints in a large design system, and what are the tradeoffs of em vs px vs custom properties?",
+        "a": "**Strategy:** Define a small, named set of breakpoints (e.g. sm/md/lg/xl) derived from *content*, not device models — add a breakpoint where the layout actually breaks, not at '768px because iPad.' Centralize them so they're consistent across the codebase.\n\n**Units:** I prefer **em** in media queries. Media-query `em` is always relative to the *browser default* font size (16px), unaffected by `html { font-size }`, so `48em` reliably means '48 × 16 = 768px at default zoom.' The win: when a user increases their browser's base font size (a real accessibility need), em-based breakpoints shift with them, so the layout reflows at a comfortable point instead of cramming large text into a narrow column. `px` breakpoints ignore that preference entirely.\n\n**Custom properties caveat:** You *cannot* use `var()` inside a media-query feature — `@media (min-width: var(--bp))` does **not** work, because media conditions are evaluated before custom-property substitution. The modern answer in 2026 is **CSS custom media** via the `@custom-media` at-rule (Media Queries Level 5), used with a build step like PostCSS today since native support is still landing: `@custom-media --md (min-width: 48em);` then `@media (--md) { ... }`. For now, a Sass map or PostCSS custom-media is the pragmatic centralization. I'd also expose the *resolved* breakpoint to JS via a single source of truth (a JSON/JS constants file the CSS build consumes) so `matchMedia` calls never drift from the CSS.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Mobile-first responsive card grid",
+        "html": "<div class=\"grid\">\n  <article class=\"card\">One</article>\n  <article class=\"card\">Two</article>\n  <article class=\"card\">Three</article>\n  <article class=\"card\">Four</article>\n</div>",
+        "css": ".grid {\n  display: grid;\n  gap: 1rem;\n  grid-template-columns: 1fr;       /* base: 1 column (mobile) */\n  padding: 1rem;\n}\n.card {\n  background: #4f46e5;\n  color: #fff;\n  padding: 2rem 1rem;\n  border-radius: 8px;\n  text-align: center;\n  font-family: system-ui, sans-serif;\n}\n\n/* tablet: 2 columns */\n@media (min-width: 600px) {\n  .grid { grid-template-columns: repeat(2, 1fr); }\n}\n\n/* desktop: 4 columns */\n@media (min-width: 960px) {\n  .grid { grid-template-columns: repeat(4, 1fr); }\n}",
+        "explanation": "Resize the preview. Notice the **base** rule is the simplest (1 column) and each `min-width` query *adds* columns — pure mobile-first. The queries are in ascending order so the 960px rule correctly overrides the 600px rule on wide screens, even though neither adds specificity. Tip: a single `grid-template-columns: repeat(auto-fit, minmax(200px, 1fr))` could achieve a similar grid with *zero* media queries — proof that not every responsive layout needs them."
+      },
+      {
+        "title": "Dark mode and reduced motion from user preferences",
+        "html": "<div class=\"panel\">\n  <h2>Preference-aware UI</h2>\n  <p>Toggle your OS theme to see this change.</p>\n  <div class=\"spinner\"></div>\n</div>",
+        "css": ":root {\n  --bg: #ffffff;\n  --fg: #1a1a1a;\n  --accent: #4f46e5;\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n    --bg: #14151a;\n    --fg: #e8e8ea;\n    --accent: #818cf8;\n  }\n}\n.panel {\n  background: var(--bg);\n  color: var(--fg);\n  padding: 1.5rem;\n  border-radius: 12px;\n  font-family: system-ui, sans-serif;\n  transition: background 0.3s, color 0.3s;\n}\n.spinner {\n  width: 36px; height: 36px;\n  border: 4px solid var(--accent);\n  border-top-color: transparent;\n  border-radius: 50%;\n  animation: spin 0.8s linear infinite;\n}\n@keyframes spin { to { transform: rotate(360deg); } }\n\n@media (prefers-reduced-motion: reduce) {\n  .spinner { animation: none; border-top-color: var(--accent); }\n  .panel { transition: none; }\n}",
+        "explanation": "Two preference queries do real work with no JavaScript. Switching your OS to dark mode swaps the custom-property values — note the theme lives in variables on `:root`, so one query re-themes the whole page. The `prefers-reduced-motion` query disables the spinner animation for users who get motion sickness; respecting it is a baseline accessibility requirement, not a nicety."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Forgetting the viewport meta tag, so mobile browsers render at a fake 980px width and your min-width queries never match correctly.",
+        "fix": "Always include <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> in <head>. Without it, mobile Safari/Chrome assume a desktop-width viewport and zoom out, defeating responsive CSS."
+      },
+      {
+        "mistake": "Trying to use a custom property in the media condition: @media (min-width: var(--bp)) { } — it silently fails.",
+        "fix": "var() is not allowed in media feature values; conditions are resolved before custom-property substitution. Centralize breakpoints with a Sass variable or PostCSS @custom-media, or use the @custom-media at-rule via a build step."
+      },
+      {
+        "mistake": "Overlapping ranges like @media (max-width: 768px) and @media (min-width: 768px) both firing at exactly 768px, causing flicker or double-applied styles.",
+        "fix": "Make ranges exclusive: use max-width: 767.98px paired with min-width: 768px, or switch to range syntax (width < 768px) and (width >= 768px), which has no overlap."
+      },
+      {
+        "mistake": "Equating (orientation: portrait) or (max-width) with 'is a phone' and (hover) with 'is desktop' — desktop windows can be tall/narrow and touch laptops support both.",
+        "fix": "Query capabilities, not device categories. Use (pointer: coarse) / (hover: none) to detect touch-primary devices, and size queries only for layout. Never assume device class from a single feature."
+      }
+    ],
+    "performance": "Media queries are cheap to evaluate but not free in their consequences. **Evaluation cost** is negligible — the engine checks a handful of boolean features on resize. The real cost is what happens when a query flips: crossing a breakpoint triggers a **style recalculation and layout (reflow)** for the affected subtree, and often a **paint**. During an interactive window resize the browser may cross several breakpoints rapidly, firing repeated reflows; this is normal but can feel janky if your breakpoint rules change expensive properties (grid templates, font-size cascades).\n\n**What to watch:** Avoid putting layout-thrashing JS inside `matchMedia` `change` handlers that read geometry (`offsetWidth`) then write styles in a loop. Batch DOM reads/writes. Prefer animating `transform`/`opacity` (composited) over `width`/`top` (reflow) regardless of breakpoint.\n\n**Loading cost:** A `<link media=\"print\">` or `<link media=\"(min-width:1024px)\">` is **still downloaded** by the browser — `media` only lowers its priority and prevents it from blocking the initial render. It does not save bandwidth. To truly avoid downloading large desktop assets on phones, use `<picture>`/`srcset`/`image-set()` for images, which are bandwidth-aware.\n\n**How to measure:** Use Chrome DevTools Performance panel — record while dragging the window across breakpoints and look for 'Recalculate Style' and 'Layout' bars. The 'Rendering' tab's paint-flashing overlay shows what repaints when a query flips. `PerformanceObserver` with layout-shift entries catches CLS introduced by breakpoint jumps.",
+    "browserCompat": "Core media queries (`@media`, `min/max-width`, `orientation`, media types) are universally supported and have been for over a decade — fully Baseline, no prefixes needed. `prefers-color-scheme` and `prefers-reduced-motion` are Baseline since 2020 and safe everywhere modern. `min-resolution`/`dppx` is widely supported (older WebKit needed `-webkit-min-device-pixel-ratio`, but that's no longer necessary in 2026).\n\nThe **Level 4 range syntax** — `(width >= 768px)` and `(400px <= width <= 900px)` — reached Baseline in 2023 (Chrome/Edge 104, Firefox 63, Safari 16.4) and is production-safe by 2026, but if you must support very old browsers keep `min-width`/`max-width` as the fallback. **`@custom-media`** (Level 5) is still not natively shipping broadly as of 2026 — use PostCSS `postcss-custom-media` for it today. `prefers-contrast`, `prefers-reduced-data` (data-saver), and `scripting`/`update` features are newer; check caniuse before relying on them. **Mobile Safari quirk:** without the viewport meta tag iOS renders at 980px CSS px and your queries misfire; also be mindful that iOS Safari's dynamic toolbar changes the viewport height, so height-based queries and `100vh` behave inconsistently — prefer `100dvh` where height matters.",
+    "bestPractices": [
+      "Go mobile-first: write base styles for small screens, then add complexity with ascending min-width queries.",
+      "Choose breakpoints by where content breaks, not by device model dimensions; name them semantically (sm/md/lg) and centralize them.",
+      "Use em (or rem) units for width breakpoints so they scale with the user's font-size preference; em in media queries is always relative to the 16px default.",
+      "Always ship the viewport meta tag; without it responsive CSS is effectively disabled on mobile.",
+      "Gate animations and parallax behind prefers-reduced-motion, and implement dark mode with prefers-color-scheme + custom properties.",
+      "Reach for container queries for component-internal layout and intrinsic techniques (clamp, minmax, auto-fit) to reduce the number of media queries you need at all.",
+      "Make breakpoint ranges non-overlapping (range syntax, or .98px boundaries) to avoid double-applied rules and flicker.",
+      "Never use !important to win a breakpoint conflict — fix the source order, since media queries add no specificity."
+    ],
+    "relatedConcepts": ["container-queries", "viewport-units", "fluid-typography", "responsive-images", "specificity", "custom-properties", "grid-container"],
+    "exercises": [
+      "Take a fixed 3-column layout and make it mobile-first: 1 column by default, 2 columns at min-width:600px, 3 at min-width:900px, using only min-width queries in ascending order.",
+      "Implement dark mode for a small card UI using prefers-color-scheme and CSS custom properties on :root — no JavaScript, no class toggling.",
+      "Add prefers-reduced-motion handling to a page that has a CSS keyframe animation, disabling or shortening the animation when reduce is set.",
+      "Rewrite a set of px-based breakpoints into em-based ones, then increase your browser's default font size to 24px and observe how the layout reflows earlier.",
+      "Use window.matchMedia to add an 'is-wide' class to <body> at min-width:1024px and toggle it live on resize via the change event.",
+      "Convert one overlapping (max-width)/(min-width) breakpoint pair into the Level 4 range syntax and verify there's no double-application at the boundary."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive site header. On mobile (base) the logo sits above a vertical nav. At >=720px, the logo and a horizontal nav sit on one row with the nav pushed to the right. The header must also respect dark mode via prefers-color-scheme.",
+      "starterHtml": "<header class=\"site-header\">\n  <div class=\"logo\">ACME</div>\n  <nav class=\"nav\">\n    <a href=\"#\">Home</a>\n    <a href=\"#\">Products</a>\n    <a href=\"#\">About</a>\n    <a href=\"#\">Contact</a>\n  </nav>\n</header>",
+      "starterCss": ":root {\n  --bg: #f4f4f5;\n  --fg: #18181b;\n}\n.site-header {\n  /* TODO: stack vertically on mobile */\n  background: var(--bg);\n  color: var(--fg);\n  padding: 1rem;\n  font-family: system-ui, sans-serif;\n}\n.logo { font-weight: 700; font-size: 1.25rem; }\n.nav { /* TODO: vertical on mobile, horizontal on desktop */ }\n.nav a { color: inherit; text-decoration: none; }\n\n/* TODO: >=720px layout */\n/* TODO: dark mode */",
+      "solution": ":root {\n  --bg: #f4f4f5;\n  --fg: #18181b;\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n    --bg: #18181b;\n    --fg: #f4f4f5;\n  }\n}\n.site-header {\n  display: flex;\n  flex-direction: column;\n  gap: 1rem;\n  background: var(--bg);\n  color: var(--fg);\n  padding: 1rem;\n  font-family: system-ui, sans-serif;\n}\n.logo { font-weight: 700; font-size: 1.25rem; }\n.nav {\n  display: flex;\n  flex-direction: column;\n  gap: 0.75rem;\n}\n.nav a { color: inherit; text-decoration: none; }\n\n@media (min-width: 720px) {\n  .site-header {\n    flex-direction: row;\n    align-items: center;\n    justify-content: space-between;\n  }\n  .nav {\n    flex-direction: row;\n    gap: 1.5rem;\n  }\n}",
+      "hint": "Use flexbox: column direction in the base (mobile) styles, then switch to row inside a single min-width:720px query. Put dark-mode variable overrides in a separate prefers-color-scheme query on :root."
+    },
+    "cheatSheet": [
+      { "item": "@media (min-width: 768px) { }", "note": "Mobile-first: applies at 768px and wider. The workhorse." },
+      { "item": "@media (max-width: 767.98px) { }", "note": "Desktop-first: applies at 767.98px and narrower; .98 avoids overlap." },
+      { "item": "@media (width >= 768px) { }", "note": "Level 4 range syntax — cleaner, no overlap. Baseline 2023." },
+      { "item": "@media (min-width: 600px) and (max-width: 999px)", "note": "AND: both must match (a band)." },
+      { "item": "@media (max-width: 480px), (orientation: portrait)", "note": "Comma = OR: matches if either is true." },
+      { "item": "@media (prefers-color-scheme: dark) { }", "note": "OS dark mode; pair with custom props on :root." },
+      { "item": "@media (prefers-reduced-motion: reduce) { }", "note": "Kill/shorten animations for a11y." },
+      { "item": "@media (pointer: coarse) / (hover: none)", "note": "Detect touch-primary devices instead of guessing 'mobile'." },
+      { "item": "@media (min-resolution: 2dppx) { }", "note": "Retina/high-DPI screens; serve @2x assets." },
+      { "item": "window.matchMedia('(min-width: 768px)').matches", "note": "Same engine in JS; listen via .addEventListener('change', fn)." },
+      { "item": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">", "note": "Required or mobile queries misfire." },
+      { "item": "48em == 768px at default zoom", "note": "Use em so breakpoints respect the user's font size." }
+    ],
+    "summary": "- **Media queries** apply CSS conditionally based on viewport size, device features, and user preferences via the `@media` at-rule.\n- Go **mobile-first**: base styles for small screens, then add with ascending `min-width` queries — order matters because media queries add **zero specificity** (later rule wins).\n- Always ship the **viewport meta tag**, or responsive CSS breaks on mobile.\n- Use them for **page-level** concerns; reach for **container queries** for component-internal layout — media queries can't measure an element's own context.\n- Respect users with **prefers-color-scheme** and **prefers-reduced-motion**; query **capabilities** (pointer/hover) instead of guessing device class.\n- Prefer **em** breakpoints and the Level 4 **range syntax**; you can't use `var()` in a media condition — centralize breakpoints via build tooling."
+  },
+  "demos": ["responsive-preview"]
+}

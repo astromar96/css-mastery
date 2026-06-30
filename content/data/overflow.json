@@ -1,0 +1,201 @@
+{
+  "id": "overflow",
+  "category": "layout",
+  "title": "Overflow",
+  "icon": "🌀",
+  "level": "beginner",
+  "summary": "Control what happens when content is too big for its box: clip it, scroll it, or let it spill.",
+  "tags": ["overflow", "scroll", "clip", "scrollbar", "layout", "bfc", "overflow-clip-margin"],
+  "sections": {
+    "definition": "`overflow` decides what a box does when its content is bigger than the box itself. Out of the box, content that doesn't fit just spills out and remains visible — `overflow` lets you instead clip the extra, add scrollbars, or keep the spill.\n\nThe shorthand sets two longhands at once: `overflow-x` (horizontal) and `overflow-y` (vertical). The classic values are `visible` (the default, spill), `hidden` (clip, no scrollbar, but still programmatically scrollable), `scroll` (always show scrollbars), and `auto` (scrollbars only when needed). Modern CSS adds `clip` (clip with no scrolling at all) and `overlay` (deprecated alias of `auto`).\n\nA subtle but important detail: setting `overflow` to anything other than `visible` (except `clip`) makes the element a **scroll container** and establishes a new **block formatting context (BFC)**. That single fact powers half of overflow's real-world uses — from containing floats to cutting off rounded corners cleanly.\n\nThink of a box as a window onto its content. `visible` removes the window frame so content paints outside it; `hidden`/`clip` paint only what's inside the frame; `scroll`/`auto` keep the frame but let you slide the content underneath it."
+  ,
+    "whyItExists": "Boxes have a finite size, but content is unpredictable — user-generated text, translated strings, dynamic data, and images all vary. Without a rule for the overflow case, browsers would have to guess, and any guess breaks some layout. `overflow` makes the decision explicit and per-element.\n\nBefore `overflow` was well-supported and well-understood, developers faked scrolling regions with framesets and `<iframe>`, clipped content with the long-deprecated `clip` property on absolutely-positioned elements, and 'cleared floats' with empty `<div class=\"clear\"></div>` markup. The discovery that `overflow: hidden` (and later `overflow: auto`) creates a BFC gave us a clean, semantic way to contain floats and stop margin collapse — long before `display: flow-root` existed.\n\nIt also exists for accessibility and UX: a contained, scrollable region keeps a long sidebar, code block, or modal body usable without blowing out the page. The newer `clip` value exists because people kept reaching for `overflow: hidden` purely to cut content off, accidentally creating scroll containers and BFCs they didn't want — `clip` clips without those side effects."
+  ,
+    "howItWorks": "When the layout engine sizes a box and finds its content (the 'scrollable overflow region') extends past the padding box, the computed `overflow` value decides the rendering and interaction:\n\n- **`visible`**: ink paints outside the box; the box does not clip, scroll, or establish a BFC. This is the only value that does none of those.\n- **`hidden` / `clip` / `scroll` / `auto`**: the box clips painting at its overflow clip edge (the padding box by default). `hidden`, `scroll`, `auto` become scroll containers and establish a BFC; `clip` clips but is **not** scrollable and does **not** create a scroll container.\n- **`auto`**: the engine measures; if content fits, no scrollbar and (with classic scrollbars) no reserved space; if it doesn't, a scrollbar appears. This measurement can change box size, which is why `auto` can trigger a second layout pass.\n- **`scroll`**: scrollbars (or their gutter) are always present, even when not needed — stable but visually heavier.\n\n**Computed-value coupling (the gotcha):** `overflow-x` and `overflow-y` interact. If you set one axis to `visible` and the other to anything non-`visible`/non-`clip`, the `visible` is computed as `auto`. If you set one axis to `clip` and the other to `visible`, the `visible` computes to `clip`. You essentially cannot have one axis visible and the other scrolling.\n\n**Scrollbar gutter:** classic (overlay-style on macOS, or persistent on Windows) scrollbars consume layout space. `scrollbar-gutter: stable` reserves that space up-front so content doesn't shift when a scrollbar appears. The `scrollbar-width` and `scrollbar-color` properties (the standard replacements for `::-webkit-scrollbar`) let you style them."
+  ,
+    "syntax": [
+      {
+        "caption": "The shorthand and both longhands, with the modern values",
+        "lang": "css",
+        "code": "/* shorthand: one value = both axes */\n.box { overflow: hidden; }\n\n/* shorthand: two values = x then y */\n.box { overflow: hidden auto; } /* x: hidden, y: auto */\n\n/* longhands */\n.box {\n  overflow-x: auto;\n  overflow-y: scroll;\n}\n\n/* values */\n.a { overflow: visible; } /* default: content spills */\n.b { overflow: hidden; }  /* clip, no scrollbar, IS scrollable via JS */\n.c { overflow: scroll; }  /* always show scrollbars */\n.d { overflow: auto; }    /* scrollbars only when needed */\n.e { overflow: clip; }    /* clip, NOT scrollable, no BFC, no scroll container */"
+      },
+      {
+        "caption": "Scrollbar control: gutter, width, color, and clip margin",
+        "lang": "css",
+        "code": ".panel {\n  overflow: auto;\n  /* reserve scrollbar space so content never shifts */\n  scrollbar-gutter: stable both-edges;\n  /* thin standard scrollbar */\n  scrollbar-width: thin;            /* auto | thin | none */\n  scrollbar-color: #888 #222;       /* thumb track */\n}\n\n.card {\n  overflow: clip;\n  /* allow a little bleed past the clip edge before clipping */\n  overflow-clip-margin: 8px;\n}\n\n/* legacy WebKit pseudo-elements (still useful for fine control) */\n.panel::-webkit-scrollbar { width: 8px; }\n.panel::-webkit-scrollbar-thumb { background: #888; border-radius: 4px; }"
+      },
+      {
+        "caption": "Programmatic scrolling and reading overflow state in JS",
+        "lang": "js",
+        "code": "const el = document.querySelector('.panel');\n\n// Is the element actually overflowing?\nconst overflowsY = el.scrollHeight > el.clientHeight;\nconst overflowsX = el.scrollWidth > el.clientWidth;\n\n// Smooth scroll to bottom (works even with overflow: hidden)\nel.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });\n\n// Scroll a child into view within its scroll container\nel.querySelector('.target').scrollIntoView({ block: 'nearest' });"
+      }
+    ],
+    "properties": [
+      {
+        "name": "overflow",
+        "values": "visible | hidden | clip | scroll | auto | overlay (deprecated) | <one or two values>",
+        "description": "Shorthand for overflow-x and overflow-y. One value sets both; two values set x then y."
+      },
+      {
+        "name": "overflow-x / overflow-y",
+        "values": "visible | hidden | clip | scroll | auto",
+        "description": "Per-axis control. Mixing visible with a non-visible value forces the visible axis to compute as auto."
+      },
+      {
+        "name": "visible",
+        "values": "keyword",
+        "description": "Default. Content paints outside the box; no clip, no scroll, no BFC."
+      },
+      {
+        "name": "hidden",
+        "values": "keyword",
+        "description": "Clips overflow, hides scrollbars, but the box is still a scroll container (scrollable via JS/keyboard). Establishes a BFC."
+      },
+      {
+        "name": "clip",
+        "values": "keyword",
+        "description": "Clips overflow with no scrolling of any kind. Does NOT create a scroll container or BFC. Pair with overflow-clip-margin."
+      },
+      {
+        "name": "scroll",
+        "values": "keyword",
+        "description": "Always shows scrollbars (or reserves gutter), even when content fits. Creates a scroll container and BFC."
+      },
+      {
+        "name": "auto",
+        "values": "keyword",
+        "description": "Shows scrollbars only when content overflows. Most common for panels. Creates a scroll container and BFC."
+      },
+      {
+        "name": "scrollbar-gutter",
+        "values": "auto | stable | stable both-edges",
+        "description": "Reserves space for the scrollbar so content doesn't reflow when it appears. 'both-edges' mirrors the gutter on the opposite side."
+      },
+      {
+        "name": "scrollbar-width",
+        "values": "auto | thin | none",
+        "description": "Standard scrollbar thickness control. 'none' hides the bar while keeping scrollability."
+      },
+      {
+        "name": "overflow-clip-margin",
+        "values": "<length> | <visual-box> (e.g. content-box, padding-box)",
+        "description": "With overflow: clip, how far content may paint past the clip edge before being clipped."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The four classic values on the same overflowing content",
+        "ascii": "  visible            hidden            scroll            auto\n+--------+        +--------+        +--------+--+     +--------+\n|content |        |content |        |content |^|     |content |\n|that is |        |that is |        |that is | |     |that is |\n|too tall+----+   |too tall|        |too tall|v|     |too tall|\n+--------+    |   +--------+        +--------+--+     +--------+\n| spills |    |   (rest is         (bars always      (bars only\n| below  |    |    clipped)         present)          if needed)\n+--------+----+"
+      },
+      {
+        "caption": "Where the clip edge sits (default = padding box) and the gutter",
+        "ascii": "   margin (never clipped)\n  +-----------------------------+\n  |  border                     |\n  |  +-----------------------+  |\n  |  | padding   <- clip     |  |\n  |  |  +-----------------+  |  |\n  |  |  | content   |scrl||  |  |  scrl = scrollbar gutter\n  |  |  |           |bar ||  |  |  (reserved with\n  |  |  +-----------------+  |  |   scrollbar-gutter: stable)\n  |  +-----------------------+  |\n  +-----------------------------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between overflow: hidden, overflow: clip, and overflow: scroll?",
+        "a": "All three prevent content from visibly spilling, but they differ in scrollability and side effects:\n\n- **`hidden`** clips the overflow and shows no scrollbar, **but the element is still a scroll container** — it can be scrolled programmatically (`el.scrollTop = ...`), by keyboard, or by focus. It also establishes a BFC.\n- **`scroll`** clips and **always** shows scrollbars (or reserves their gutter), even when content fits.\n- **`clip`** clips with **no scrolling whatsoever** — not even via JS — and crucially does **not** create a scroll container or a BFC, so it's cheaper and has fewer side effects. Use `clip` when you just want to cut content off (e.g. cropping an image to its rounded corners) and don't want the BFC/scroll-container behavior.\n\nRule of thumb: want a real scroll region → `auto`/`scroll`; want to cut content with no scroll and no layout side effects → `clip`; need the BFC trick or legacy support → `hidden`.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does overflow: hidden 'contain' floats and stop margin collapse?",
+        "a": "Because any `overflow` value other than `visible` (and other than `clip`) establishes a new **Block Formatting Context (BFC)**. A BFC is a self-contained layout region where:\n\n1. **Floats are contained** — the BFC's box grows to include its floated descendants, so a parent with `overflow: hidden` wraps around floated children instead of collapsing to zero height. This was the pre-`display: flow-root` idiom for the 'clearfix' problem.\n2. **Margins don't collapse through it** — margins of elements inside the BFC won't collapse with margins outside it, fixing the classic 'child's top margin pokes out of the parent' bug.\n3. **It doesn't overlap floats** — a BFC box won't flow under a sibling float; it sits beside it.\n\nThe modern, intention-revealing way to get a BFC without clipping or scroll-container side effects is `display: flow-root`. Reach for that instead of `overflow: hidden` when containing floats is your only goal — you avoid accidentally clipping content like tooltips or focus rings.",
+        "level": "mid"
+      },
+      {
+        "q": "A user reports the page 'jumps' horizontally when a panel's content grows tall enough to add a vertical scrollbar. Why, and how do you fix it without layout shift?",
+        "a": "With classic (space-consuming) scrollbars, when `overflow: auto` flips from no-scrollbar to scrollbar, the scrollbar eats into the content box width. The content reflows narrower, shifting everything — a Cumulative Layout Shift problem and a visible 'jump'.\n\nFixes, best to worst:\n\n1. **`scrollbar-gutter: stable`** — reserves the scrollbar space up front, so the box width is identical whether or not the bar is visible. This is the modern, correct fix. Use `stable both-edges` if you need symmetry (e.g. centered content that must stay centered).\n2. **Force `overflow-y: scroll`** — always show the bar so it never appears/disappears. Works but adds a permanent, sometimes-empty bar.\n3. **Apply `scrollbar-gutter: stable` on the `<html>`/`:root`** for the whole document so navigating between short and tall pages doesn't shift the layout horizontally.\n4. On platforms with overlay scrollbars (default macOS), the bar doesn't consume space, so the jump may not reproduce — test on Windows or with 'always show scrollbars' enabled. Don't assume it's fixed just because it looks fine on your Mac.\n\nA staff-level answer also mentions measuring with the Layout Shift section of DevTools Performance and that `scrollbar-gutter` is now Baseline and the right default for app shells.",
+        "level": "senior"
+      },
+      {
+        "q": "You set overflow-x: visible and overflow-y: auto on a dropdown that needs to scroll vertically but let a submenu spill out horizontally. The horizontal spill is clipped. Why?",
+        "a": "Because of the **computed-value coupling** rule in the CSS Overflow spec: you cannot have one axis `visible` while the other is a scrolling value. When `overflow-x` is `visible` and `overflow-y` is `auto`/`scroll`/`hidden`, the `visible` is forced to compute as `auto`. So your `overflow-x: visible` silently becomes `overflow-x: auto`, which clips (and would scroll) horizontally. The browser does this because a scroll container must clip on both axes to be coherent — there's no sensible way to scroll vertically while letting content escape horizontally from the same box.\n\nThe correct architecture is to **not make the menu itself the scroll container**. Wrap the scrollable list in an inner element that has `overflow-y: auto`, and let the outer positioning context keep `overflow: visible` so the submenu (positioned absolutely/with the Popover or anchor APIs) can escape. Better still in 2026: render the submenu in the top layer via `popover` or use CSS anchor positioning, which escapes ancestor clipping entirely and avoids the whole problem.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Scrollable panel with stable gutter (no layout shift)",
+        "html": "<div class=\"panel\">\n  <h3>Release notes</h3>\n  <p>v3.2 — Added anchor positioning.</p>\n  <p>v3.1 — scrollbar-gutter shipped.</p>\n  <p>v3.0 — Container queries everywhere.</p>\n  <p>v2.9 — :has() lands.</p>\n  <p>v2.8 — Subgrid.</p>\n  <p>v2.7 — Cascade layers.</p>\n  <p>v2.6 — Nesting.</p>\n  <p>v2.5 — color-mix().</p>\n</div>",
+        "css": ".panel {\n  width: 240px;\n  height: 160px;\n  padding: 12px 16px;\n  border: 2px solid #4f46e5;\n  border-radius: 10px;\n  overflow-y: auto;\n  scrollbar-gutter: stable;\n  scrollbar-width: thin;\n  scrollbar-color: #4f46e5 #e0e7ff;\n  font: 14px/1.5 system-ui, sans-serif;\n}\n.panel h3 { margin: 0 0 8px; }\n.panel p { margin: 0 0 6px; }",
+        "explanation": "Notice the box scrolls vertically only when content exceeds 160px. `scrollbar-gutter: stable` reserves the bar's space so the text width never changes whether or not the bar is showing — resize the content and the layout stays put. `scrollbar-width` and `scrollbar-color` style the bar with standard properties (no `::-webkit-` needed)."
+      },
+      {
+        "title": "clip vs hidden: cropping to rounded corners without a BFC",
+        "html": "<figure class=\"clip\">\n  <img src=\"https://picsum.photos/300/200\" alt=\"\">\n  <figcaption>overflow: clip</figcaption>\n</figure>\n<figure class=\"hidden\">\n  <img src=\"https://picsum.photos/300/200\" alt=\"\">\n  <figcaption>overflow: hidden</figcaption>\n</figure>",
+        "css": "figure {\n  width: 150px;\n  border-radius: 16px;\n  margin: 0 8px 0 0;\n  display: inline-block;\n  vertical-align: top;\n  position: relative;\n}\nfigure img { width: 170px; display: block; }\nfigcaption {\n  position: absolute; bottom: 0; left: 0; right: 0;\n  background: rgba(0,0,0,.6); color: #fff;\n  font: 12px system-ui; padding: 4px 8px;\n}\n.clip { overflow: clip; }\n.hidden { overflow: hidden; }",
+        "explanation": "Both crop the oversized image to the rounded box. Visually they look identical here — but `clip` does it **without** creating a scroll container or BFC, so it's the cheaper, more side-effect-free choice for pure cropping. Use `hidden` only when you actually want the BFC behavior or need to support very old engines that predate `clip`."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using overflow: hidden just to contain floats or fix margin collapse, then being surprised when tooltips, dropdowns, or focus outlines get clipped.",
+        "fix": "Use `display: flow-root` to get the BFC without clipping. Reserve `overflow: hidden` for when you genuinely want to clip overflow."
+      },
+      {
+        "mistake": "Setting overflow-x: visible alongside overflow-y: auto and expecting horizontal content to escape.",
+        "fix": "It can't — `visible` computes to `auto` when the other axis scrolls. Move the scroll to an inner wrapper, or render escaping content in the top layer (popover/anchor positioning)."
+      },
+      {
+        "mistake": "Hiding scrollbars with scrollbar-width: none (or ::-webkit-scrollbar { display:none }) on a region users must scroll, leaving no affordance.",
+        "fix": "Keep a visible cue: don't hide the bar on primary scroll regions, or add scroll shadows/arrows. Hiding scrollbars is acceptable for carousels with other obvious controls, not for content panes."
+      },
+      {
+        "mistake": "Relying on overflow: auto for layout while testing only on macOS, where overlay scrollbars don't consume space — then shipping a horizontal 'jump' on Windows.",
+        "fix": "Use `scrollbar-gutter: stable` and test with always-on scrollbars (System Settings) or on Windows/Linux to catch the reflow."
+      },
+      {
+        "mistake": "Assuming overflow: hidden makes content unreachable, then having keyboard/JS scroll reveal clipped content unexpectedly (e.g. tab focus scrolls a 'hidden' box).",
+        "fix": "Remember `hidden` is still a scroll container. If you truly want no scrolling at all, use `overflow: clip`."
+      }
+    ],
+    "performance": "`overflow` itself is cheap to declare, but its values change how much work the browser does:\n\n- **`auto` can cost an extra layout pass.** The engine may lay out once, discover overflow, add a scrollbar (shrinking the content box), and lay out again. `scroll` and `scrollbar-gutter: stable` avoid this oscillation by reserving space up front — prefer them for app shells where the bar is usually present.\n- **Scroll containers are composited.** A scrollable element typically gets its own layer so the browser can scroll it on the compositor thread (off main thread) for smooth 60–120fps scrolling. That's good for jank but uses GPU memory; thousands of tiny scroll containers waste it.\n- **Clipping is a paint operation.** `hidden`/`clip`/rounded-corner clipping adds a clip during paint. It's usually negligible, but combining clipping with large blurs, filters, or many overlapping layers can get expensive.\n- **Scrolling triggers repaint/composite, not reflow** (as long as you scroll, not resize). Animating `scrollTop` via JS each frame is fine; animating properties that resize the scroll container (like `height` that flips a scrollbar on/off) is not — that's layout thrash.\n- **Measure** with DevTools: the Performance panel's Layout Shift entries reveal scrollbar-induced jumps; the Layers panel shows which scroll containers got their own composited layer; the Rendering tab's 'Scrolling performance issues' overlay flags non-composited scrolls.\n\nWhen to worry: rarely for a handful of panels; do worry when you create many scroll containers (virtualized lists, large grids) or animate sizes that toggle scrollbars."
+  ,
+    "browserCompat": "The core `overflow`, `overflow-x`, and `overflow-y` properties are universally supported and have been for two decades. The modern additions are all Baseline as of 2026:\n\n- **`overflow: clip`** and **`overflow-clip-margin`** — Baseline (Chrome, Edge, Firefox, Safari). Safari shipped `clip` relatively late, so for very old Safari you may want an `overflow: hidden` fallback ordered before it (later declaration wins where supported).\n- **`scrollbar-gutter`** — Baseline; supported across modern Chrome, Edge, Firefox, and Safari. Safe to use as a default for app shells.\n- **`scrollbar-width` / `scrollbar-color`** — Baseline. These standard properties now work in Chromium and Safari in addition to Firefox, so you can drop `::-webkit-scrollbar` for most styling. WebKit pseudo-elements still give finer control (per-part styling) and remain available in Chromium/Safari.\n- **`overlay`** value — deprecated; aliases `auto`. Don't ship it.\n\nMobile Safari quirks: iOS uses momentum/overlay scrollbars that don't consume space, so scrollbar-related layout jumps usually don't reproduce there. The old `-webkit-overflow-scrolling: touch` hack is no longer needed (momentum scrolling is default). Nested scroll containers on iOS can still trap scroll/over-scroll chaining oddly; pair with `overscroll-behavior: contain` to control it. Always verify edge behaviors on caniuse for your support matrix."
+  ,
+    "bestPractices": [
+      "Default to `overflow: auto` for content panes and `overflow: clip` for pure cropping — only use `hidden` when you need its BFC/scroll-container behavior.",
+      "Use `display: flow-root` (not `overflow: hidden`) when your only goal is containing floats or stopping margin collapse.",
+      "Add `scrollbar-gutter: stable` to scroll containers (and consider it on `:root`) to eliminate scrollbar-induced layout shift.",
+      "Style scrollbars with the standard `scrollbar-width`/`scrollbar-color` first; fall back to `::-webkit-scrollbar` only for fine-grained control.",
+      "Never fully hide scrollbars on a region users are expected to scroll — preserve an affordance (visible bar, scroll shadow, or explicit controls).",
+      "Don't put the scroll on an element that also needs to let descendants escape; split into an outer (overflow: visible / positioning) and inner (overflow: auto) wrapper, or use popover/anchor positioning.",
+      "Reach for `overscroll-behavior: contain` on modals and nested scrollers to stop scroll chaining to the page behind.",
+      "Test scrollbar behavior on Windows/Linux or with always-on scrollbars, not just macOS overlay scrollbars."
+    ],
+    "relatedConcepts": ["box-model", "block-formatting-context", "position", "flex-container", "grid-container", "scroll-snap"],
+    "exercises": [
+      "Build a fixed-height card whose body scrolls (`overflow-y: auto`) while its header and footer stay pinned. Verify the header doesn't scroll away.",
+      "Reproduce the horizontal 'jump' bug: an `auto` panel that gains a vertical scrollbar when content grows. Then fix it two ways — once with `scrollbar-gutter: stable`, once with `overflow-y: scroll` — and compare.",
+      "Take a parent containing only floated children and make it wrap them three different ways: `overflow: hidden`, `display: flow-root`, and a clearfix pseudo-element. Note the side effects of each.",
+      "Crop an oversized avatar image to a circle using `overflow: clip` + `border-radius: 50%`, and confirm via DevTools that no scroll container/BFC was created (e.g. a sibling float still interacts with it).",
+      "Create a horizontal card carousel using `overflow-x: auto` and `scroll-snap-type: x mandatory`; hide the scrollbar with `scrollbar-width: none` but keep keyboard scroll working.",
+      "Make two stacked scroll regions (a modal body inside a scrollable page) and use `overscroll-behavior: contain` so scrolling the modal to its end doesn't scroll the page."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a chat window: a 300px-tall, 260px-wide bordered box with a sticky title bar, a vertically scrolling message list, and a sticky input row at the bottom. The message list must scroll without the title or input moving, and the layout must not shift horizontally when the scrollbar appears.",
+      "starterHtml": "<div class=\"chat\">\n  <div class=\"bar\">Support</div>\n  <ul class=\"msgs\">\n    <li>Hi! How can I help?</li>\n    <li>My order is late.</li>\n    <li>Let me check that.</li>\n    <li>Order #4821, right?</li>\n    <li>Yes, that's the one.</li>\n    <li>It ships tomorrow.</li>\n    <li>Great, thanks!</li>\n    <li>Anything else?</li>\n  </ul>\n  <div class=\"input\">Type a message…</div>\n</div>",
+      "starterCss": ".chat {\n  width: 260px;\n  height: 300px;\n  border: 2px solid #334155;\n  border-radius: 12px;\n  font: 14px system-ui, sans-serif;\n  /* TODO: make this a column layout */\n}\n.bar { background: #334155; color: #fff; padding: 8px 12px; }\n.msgs { margin: 0; padding: 8px 12px; list-style: none; }\n.msgs li { background: #e2e8f0; border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }\n.input { border-top: 1px solid #cbd5e1; padding: 8px 12px; color: #64748b; }\n/* TODO: only the message list should scroll; no horizontal shift */",
+      "solution": ".chat {\n  width: 260px;\n  height: 300px;\n  border: 2px solid #334155;\n  border-radius: 12px;\n  font: 14px system-ui, sans-serif;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden; /* keep rounded corners clipping children */\n}\n.bar { background: #334155; color: #fff; padding: 8px 12px; flex: 0 0 auto; }\n.msgs {\n  margin: 0;\n  padding: 8px 12px;\n  list-style: none;\n  flex: 1 1 auto;          /* take remaining height */\n  overflow-y: auto;        /* only this region scrolls */\n  scrollbar-gutter: stable;/* no horizontal shift when bar appears */\n  min-height: 0;           /* allow flex child to shrink and scroll */\n}\n.msgs li { background: #e2e8f0; border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }\n.input { border-top: 1px solid #cbd5e1; padding: 8px 12px; color: #64748b; flex: 0 0 auto; }",
+      "hint": "The classic flex trap: a flex item won't scroll until you let it shrink below its content size with `min-height: 0`. Put the scroll on the message list, not the whole chat box."
+    },
+    "cheatSheet": [
+      { "item": "overflow: visible", "note": "Default — content spills, no clip/scroll/BFC." },
+      { "item": "overflow: hidden", "note": "Clip, no bar, BUT still a scroll container + BFC." },
+      { "item": "overflow: clip", "note": "Clip with zero scrolling, no BFC, no scroll container — cheapest crop." },
+      { "item": "overflow: auto", "note": "Scrollbars only when needed — default for panes." },
+      { "item": "overflow: scroll", "note": "Always show bars — stable, no auto reflow." },
+      { "item": "overflow: hidden auto", "note": "Two values = x then y (x clip, y auto)." },
+      { "item": "display: flow-root", "note": "Contain floats / stop margin collapse WITHOUT clipping." },
+      { "item": "scrollbar-gutter: stable", "note": "Reserve bar space → no horizontal layout jump." },
+      { "item": "scrollbar-width: thin | none", "note": "Standard bar sizing; 'none' hides bar but keeps scroll." },
+      { "item": "scrollbar-color: thumb track", "note": "Standard bar coloring (no ::-webkit needed)." },
+      { "item": "overflow-clip-margin: 8px", "note": "Allow content to bleed N px past the clip edge (with clip)." },
+      { "item": "overscroll-behavior: contain", "note": "Stop scroll chaining to the page behind modals/nested scrollers." },
+      { "item": "min-height: 0 on flex item", "note": "Required so a flex child can actually scroll." }
+    ],
+    "summary": "- `overflow` controls what a box does with content that's too big: `visible` (spill), `hidden` (clip, no bar), `scroll` (always bar), `auto` (bar when needed), and `clip` (crop, no scroll, no BFC).\n- Any value except `visible` and `clip` makes the box a **scroll container and BFC** — that's why `overflow: hidden` contains floats; use `display: flow-root` when containment is all you want.\n- You can't have one axis `visible` and the other scrolling: the `visible` axis computes to `auto`.\n- Use `scrollbar-gutter: stable` to kill scrollbar-induced layout shift, and `scrollbar-width`/`scrollbar-color` to style bars with standard CSS.\n- `clip` is the modern, side-effect-free way to crop; `hidden` is the legacy/BFC tool. Test scrollbars beyond macOS overlay bars."
+  },
+  "demos": ["live-editor"]
+}

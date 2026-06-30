@@ -1,0 +1,179 @@
+{
+  "id": "pe-after",
+  "category": "pseudo",
+  "title": "::after",
+  "icon": "➡️",
+  "level": "intermediate",
+  "summary": "Generates a styleable pseudo-element as the last child of an element, driven by the content property.",
+  "tags": ["pseudo-element", "after", "content", "generated-content", "css", "decoration"],
+  "sections": {
+    "definition": "`::after` is a **pseudo-element** that creates an extra box as the *very last child* inside the element it's attached to. It doesn't exist in your HTML — the browser generates it for you, and you style it with CSS.\n\nThe single most important rule: the `::after` box only renders if the `content` property is set (even to an empty string `content: \"\"`). With no `content` declaration, the pseudo-element is not generated at all.\n\nBy default `::after` is an *inline* box laid out at the end of the element's content. You can change that with `display`, and you can fill it with text, an attribute value, a counter, an image, or pure decoration. It's the natural pairing of `::before`, which generates a box at the *start* instead.\n\nA subtle but interview-relevant point: generated content from `::after` lives in the box tree but is **not part of the DOM**. JavaScript can't select it as a real node, it isn't in `element.children`, and (with rare exceptions) it isn't reliably exposed to the accessibility tree or copy/paste — so treat it as decoration, not data."
+  ,
+    "whyItExists": "Before generated content, adding small decorative or semantic flourishes — a trailing icon, a clearfix, a required-field asterisk, a tooltip arrow — meant polluting your HTML with empty `<span>`s and `<i>`s that had no meaning. That made markup noisier and coupled presentation to structure.\n\n`::after` (and `::before`) let you push *purely presentational* content into CSS where it belongs. The classic example is the **clearfix** hack: before flexbox and `display: flow-root`, the idiomatic way to make a parent contain its floated children was `.clearfix::after { content: \"\"; display: block; clear: both; }`. That single pseudo-element saved an entire generation of layouts from extra markup.\n\nToday many of those original use cases have modern replacements (flexbox/grid killed clearfix, `gap` killed separator hacks), but `::after` remains the go-to for decoration that must not enter the DOM: counters, quote marks, custom list markers, tooltip arrows, and overlay layers."
+  ,
+    "howItWorks": "When the cascade resolves, the browser checks whether a `::after` rule sets a valid `content` value for the element. If — and only if — `content` is something other than `none`, a pseudo-element box is created and inserted into the **box tree** as the last child of the originating element's principal box, *after* all real content and after `::before` siblings.\n\nKey mechanics to know:\n\n- **`content` is mandatory.** `content: none` (the initial value) means no box. Any other value, including `\"\"`, generates the box.\n- **It's a child, not a sibling.** `::after` sits *inside* its host element, so it inherits from the host and is clipped/positioned relative to it. This is why `position: absolute` on `::after` plus `position: relative` on the host is the canonical overlay pattern.\n- **Default display is inline.** It participates in the host's inline formatting context unless you set `display: block`, `inline-block`, `flex`, etc.\n- **It can't have its own children or pseudo-elements** (no `::after::after`), and you can't attach real DOM to it.\n- **Restriction on replaced/void elements.** Generated content needs a place to go *inside* the element. Void elements like `<img>`, `<input>`, `<br>`, and `<hr>` have no content model, so `::after` on them generally does nothing.\n- **Painting order:** the pseudo-element paints as part of its host's stacking context, after the host's own content, following normal stacking rules once you add `z-index`/positioning."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic generated content appended after an element",
+        "lang": "css",
+        "code": ".price::after {\n  content: \" USD\";\n  color: #6b7280;\n  font-size: 0.8em;\n}"
+      },
+      {
+        "caption": "Pure decoration: an empty box you size and style",
+        "lang": "css",
+        "code": ".badge {\n  position: relative;\n}\n\n.badge::after {\n  content: \"\";          /* required, even when empty */\n  position: absolute;\n  top: -4px;\n  right: -4px;\n  width: 10px;\n  height: 10px;\n  border-radius: 50%;\n  background: #ef4444;\n}"
+      },
+      {
+        "caption": "Pull data from an attribute (tooltip / label)",
+        "lang": "css",
+        "code": "button[data-shortcut]::after {\n  content: \" (\" attr(data-shortcut) \")\";\n  opacity: 0.6;\n}"
+      },
+      {
+        "caption": "Single-colon legacy syntax (CSS2) — still parses",
+        "lang": "css",
+        "code": "/* :after with ONE colon is the old CSS2 form.\n   Browsers accept it for backwards compatibility,\n   but always write ::after in new code. */\n.note:after { content: \"!\"; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "content",
+        "values": "none | normal | <string> | <image> | attr() | counter() | open-quote | close-quote | / <alt-text>",
+        "description": "The trigger. Required to render the box. Strings can concatenate with attr()/counter(). Use `/ \"text\"` to supply alt text for a11y."
+      },
+      {
+        "name": "display",
+        "values": "inline (default) | block | inline-block | flex | grid | …",
+        "description": "Pseudo-elements are inline by default; change this to give the box width/height/margins reliably or to lay out children-less decoration."
+      },
+      {
+        "name": "position",
+        "values": "static (default) | relative | absolute | fixed | sticky",
+        "description": "`absolute` (with a positioned host) is the core pattern for overlays, arrows, and badges anchored to the element."
+      },
+      {
+        "name": "attr()",
+        "values": "attr(name) | attr(name <type>) | attr(name, <fallback>)",
+        "description": "Reads an HTML attribute as the content value. The typed form (e.g. attr(data-x px)) is newer Baseline-2024+; the string form is universal."
+      },
+      {
+        "name": "counter() / counters()",
+        "values": "counter(name, <style>) | counters(name, <sep>, <style>)",
+        "description": "Renders a CSS counter — the basis for custom numbered lists and section numbering, paired with counter-reset/counter-increment."
+      },
+      {
+        "name": "quotes (with open-quote/close-quote)",
+        "values": "content: open-quote | close-quote | no-open-quote | no-close-quote",
+        "description": "Inserts locale-aware quotation marks defined by the `quotes` property; classic for `<q>` and `<blockquote>` styling."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Where ::before and ::after sit in the box tree",
+        "ascii": "Element <p class=\"x\">  Hello  </p>\n\n  +-----------------------------------------+\n  |  <p> principal box                      |\n  |   +---------+  +-------+  +---------+    |\n  |   | ::before|  | Hello |  | ::after |    |\n  |   |  (box)  |  | (text)|  |  (box)  |    |\n  |   +---------+  +-------+  +---------+    |\n  +-----------------------------------------+\n      ^ first child            ^ last child\n      both are INSIDE <p>, not siblings of it"
+      },
+      {
+        "caption": "Tooltip arrow built from an absolutely-positioned ::after",
+        "ascii": "  +-------------------------+\n  |        Tooltip          |   host: position: relative\n  +-----------+-------------+\n              |  <- ::after content:\"\"\n               \\                width/height:0\n                v               border trick =\n             (triangle)         CSS triangle"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is `::after` and what is the one property without which it won't render?",
+        "a": "`::after` is a pseudo-element that the browser generates as the **last child inside** the element it's attached to (not a sibling). You style it like a normal box. It will **not render at all unless the `content` property is declared** with a value other than `none` — even `content: \"\"` is enough to make the box appear. People forget this constantly and then wonder why their `::after` is invisible.\n\nWorth adding: because it lives inside the host, it inherits the host's properties and is positioned/clipped relative to it.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `::after` on an `<img>` or `<input>` do nothing?",
+        "a": "Those are **replaced / void elements** — their rendered content comes from outside CSS's box model (the image bitmap, the native form control) and they have *no content model* to insert generated boxes into. Since `::before`/`::after` are defined as the first/last child *of the element's content*, there's nowhere to put them, so browsers skip generation.\n\nThe common workaround is to wrap the replaced element in a container (e.g. a `<span>` or `<figure>`) and attach the pseudo-element to the wrapper, positioning it over the image. Note `<button>` and `<textarea>` are *not* replaced in the same way and do accept generated content.",
+        "level": "mid"
+      },
+      {
+        "q": "Is content generated by `::after` accessible to screen readers and copy/paste? How would you handle it?",
+        "a": "It's inconsistent and you should not rely on it. Generated content is **not in the DOM**, so it's not selectable as a node by JS and historically wasn't exposed to assistive tech. Modern engines *do* expose some text content from pseudo-elements to the accessibility tree, but support varies and you can't depend on it cross-browser/cross-AT.\n\nRules of thumb:\n- **Decorative only** (icons, arrows, separators): keep it in `::after` and make sure it's ignored — e.g. use an empty string with a background image, or pair an icon font glyph with `aria-hidden` semantics on the host where appropriate.\n- **Meaningful text** (a required-field marker, a status word, a count): put the real value in the DOM, or supply alt text via the `content: \"x\" / \"accessible text\"` syntax, or use a visually-hidden span. Never encode information *only* in `::after`.\n- Copy/paste: generated content usually does **not** get copied, which is actually desirable for decoration but a bug if you put real data there.",
+        "level": "senior"
+      },
+      {
+        "q": "Walk me through how `::after` interacts with the cascade, specificity, transitions, and stacking.",
+        "a": "**Specificity:** a pseudo-element counts as one element (type-selector) token — the same weight as a tag. So `.foo::after` has specificity (0,1,1): one class + one pseudo-element. It does *not* add a class- or id-level weight. Standard cascade rules then apply.\n\n**Cascade/inheritance:** because `::after` is a child box, it **inherits** from its host (color, font, etc.) but starts each non-inherited property at its initial value. It's a fresh box, not a clone of the host.\n\n**Transitions/animations:** pseudo-elements are animatable and transitionable in all modern browsers (this was a real gap years ago in some engines but is Baseline now). You can transition `::after` opacity/transform for hover effects, and even target them with `@keyframes`.\n\n**Stacking:** the pseudo-element paints within the host's painting/stacking context. A common trick is `::before`/`::after` with `z-index: -1` to sit *behind* the host's own content while staying in front of the host's background — useful for layered backgrounds. Adding `position` + `z-index` lets you order it precisely. A subtle gotcha: if the host establishes a stacking context (e.g. via `transform` or `opacity`), a negative `z-index` on the pseudo can't escape behind the host's parent.\n\n**Layout cost:** changing `content` to a different string can trigger reflow because box size may change; transforming/fading it is cheap (composite/paint).",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Required-field asterisk with accessible label",
+        "html": "<form>\n  <label class=\"required\">Email</label>\n  <input type=\"email\" />\n</form>",
+        "css": ".required::after {\n  content: \" *\" / \"required\";\n  color: #dc2626;\n  font-weight: 700;\n}\n\nform { font: 16px/1.5 system-ui, sans-serif; }\ninput {\n  display: block;\n  margin-top: 4px;\n  padding: 6px 8px;\n}",
+        "explanation": "Notice the `content: \" *\" / \"required\"` syntax: the part before the slash is the *visible* glyph, the quoted string after the slash is **alternative text** for the accessibility tree. This is the modern, correct way to add a meaningful marker via `::after` without lying to screen-reader users. The asterisk inherits the label's font but gets its own color."
+      },
+      {
+        "title": "Pure-CSS tooltip arrow",
+        "html": "<span class=\"tip\" data-tip=\"Saved to cloud\">Hover me</span>",
+        "css": ".tip {\n  position: relative;\n  border-bottom: 1px dotted #555;\n  cursor: help;\n}\n\n.tip::before {\n  content: attr(data-tip);\n  position: absolute;\n  bottom: 140%;\n  left: 50%;\n  transform: translateX(-50%);\n  white-space: nowrap;\n  background: #111827;\n  color: #fff;\n  padding: 6px 10px;\n  border-radius: 6px;\n  font-size: 13px;\n  opacity: 0;\n  transition: opacity 0.15s ease;\n  pointer-events: none;\n}\n\n.tip::after {\n  content: \"\";\n  position: absolute;\n  bottom: 140%;\n  left: 50%;\n  transform: translateX(-50%) translateY(100%);\n  border: 6px solid transparent;\n  border-top-color: #111827;\n  opacity: 0;\n  transition: opacity 0.15s ease;\n  pointer-events: none;\n}\n\n.tip:hover::before,\n.tip:hover::after {\n  opacity: 1;\n}",
+        "explanation": "The bubble uses `::before` with `attr(data-tip)`; the triangle uses `::after` with `content: \"\"` and the classic zero-size-box + transparent-border trick (only `border-top-color` is opaque, producing a downward triangle). Both fade in on hover via `transition: opacity`. `pointer-events: none` keeps the decoration from stealing hover. This is a no-extra-markup, no-JS tooltip."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Forgetting `content`, so the pseudo-element silently never renders.",
+        "fix": "Always declare `content` — use `content: \"\"` for purely decorative boxes. No `content` = no box, period."
+      },
+      {
+        "mistake": "Expecting `::after` to work on `<img>`, `<input>`, `<br>`, or `<hr>`.",
+        "fix": "Those are replaced/void elements with no content model. Wrap them in a container and attach the pseudo-element (or a positioned overlay) to the wrapper instead."
+      },
+      {
+        "mistake": "Putting real, meaningful information only inside `::after` content.",
+        "fix": "Generated content isn't reliably in the a11y tree, the DOM, or copy/paste. Keep meaning in real markup; use `content: \"x\" / \"alt\"` or visually-hidden text for anything that matters."
+      },
+      {
+        "mistake": "Setting width/height on a default (inline) `::after` and being confused it has no size.",
+        "fix": "Inline boxes ignore explicit width/height. Set `display: block`/`inline-block` (or position it absolutely) before sizing the pseudo-element."
+      }
+    ],
+    "performance": "`::after` is cheap by default — it's one extra box, comparable to adding one real element. The cost model is the same as any box:\n\n- **Reflow (layout):** changing `content` to a different-sized string, or toggling `display`, resizes the box and can reflow surrounding content. Animating *layout* properties (width, top/left, margin) on a pseudo-element is as expensive as on any element.\n- **Paint:** color/background/border changes repaint the box's area only.\n- **Composite (cheap):** animate `opacity` and `transform` on `::after` for hover/reveal effects — these stay on the compositor and avoid layout/paint. The tooltip example above deliberately animates only `opacity`.\n\nWatch-outs: large background images on many `::after` elements (e.g. one per list row in a long list) multiply paint area and decode cost — prefer a sprite, an icon font, or `mask` with `currentColor`. Using `attr()`/`counter()` that updates frequently (via DOM attribute changes) re-runs content generation and may reflow.\n\nMeasure with DevTools: the **Layers** and **Performance** panels show paint/composite; **Rendering > Paint flashing** highlights repaint regions; the element inspector lists `::before`/`::after` so you can confirm they're generated. As a rule, you only worry when you have hundreds of pseudo-elements animating layout properties simultaneously."
+  ,
+    "browserCompat": "`::after` with the double-colon syntax is **Baseline / universally supported** across all modern browsers and has been for many years — safe everywhere with no prefixes. The single-colon `:after` (CSS2) form is still parsed by every browser for legacy reasons, but you should write `::after` in new code.\n\nNotable points as of 2026:\n- **Transitions & animations on pseudo-elements**: fully supported in all current engines (older IE/early-Edge had gaps, no longer relevant).\n- **`content` alt-text syntax (`content: \"x\" / \"alt\"`)**: Baseline and broadly supported; great for accessibility.\n- **Typed `attr()`** (e.g. `attr(data-w px)` returning a length, usable beyond `content`): newer — Baseline 2024-era in Chromium, rolling out elsewhere; verify on caniuse before relying on it outside `content`. The plain string `attr(name)` in `content` is universal.\n- **Mobile Safari/iOS WebKit**: `::after` itself works fine. The usual quirks are unrelated to the pseudo-element (e.g. font rendering, sticky/stacking-context edge cases) and apply to any box. Generated content is not selectable/copyable on iOS, which is the expected behavior for decoration.\n\nWhen in doubt about a newer `content`/`attr()` feature, check caniuse — but for everyday `::after` decoration, assume it just works."
+  ,
+    "bestPractices": [
+      "Always pair `::after` with an explicit `content` (use `content: \"\"` for decoration) — make the requirement a habit.",
+      "Use double-colon `::after` in new code; reserve single-colon only when you must support truly ancient engines (you almost never do).",
+      "Keep `::after` for decoration; never store data only there. For meaningful text use `content: \"x\" / \"alt\"` or real/visually-hidden markup.",
+      "Set `position: relative` on the host before `position: absolute` on the pseudo so it anchors correctly.",
+      "Set `display: block`/`inline-block` before sizing — inline pseudo-elements ignore width/height.",
+      "Animate only `opacity`/`transform` on pseudo-elements for smooth, compositor-only effects.",
+      "Add `pointer-events: none` to overlay/arrow pseudo-elements so they don't intercept clicks or hover.",
+      "Prefer modern layout (flex/grid `gap`, `display: flow-root`) over old `::after` clearfix/separator hacks unless supporting legacy."
+    ],
+    "relatedConcepts": ["pe-before", "pseudo-first-letter", "pseudo-selection", "specificity", "stacking-context", "position-absolute"],
+    "exercises": [
+      "Add a trailing ` ↗` arrow to every external link (`a[target=\"_blank\"]`) using `::after` with `content`.",
+      "Build a notification badge: a red dot in the top-right corner of a bell icon using `::after`, `content: \"\"`, and absolute positioning.",
+      "Create a custom blockquote that wraps its text in curly quotes using `::before`/`::after` with `open-quote`/`close-quote` and the `quotes` property.",
+      "Make a horizontal divider with centered text (\"OR\") where the lines on each side are drawn with `::before` and `::after` and `flex: 1`.",
+      "Recreate the legacy clearfix with `::after`, then refactor the same layout to use `display: flow-root` and note which markup you removed.",
+      "Build a step indicator (1, 2, 3…) using a CSS counter rendered through `::after` instead of hardcoded numbers."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a tag/pill component that shows a removable 'x' on the right. The 'x' must be drawn with `::after` (no extra markup, no icon font), be vertically centered, and turn red on hover of the whole pill. Decorative only — assume the real remove button is handled elsewhere.",
+      "starterHtml": "<span class=\"pill\">React</span>\n<span class=\"pill\">CSS</span>\n<span class=\"pill\">TypeScript</span>",
+      "starterCss": ".pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 10px;\n  border-radius: 999px;\n  background: #e5e7eb;\n  font: 14px system-ui, sans-serif;\n}\n\n/* TODO: add the ::after 'x' */\n.pill::after {\n  /* fill me in */\n}",
+      "solution": ".pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 10px;\n  border-radius: 999px;\n  background: #e5e7eb;\n  font: 14px system-ui, sans-serif;\n}\n\n.pill::after {\n  content: \"\\00d7\";   /* × multiplication sign */\n  display: inline-block;\n  line-height: 1;\n  color: #6b7280;\n  cursor: pointer;\n  transition: color 0.15s ease;\n}\n\n.pill:hover::after {\n  color: #dc2626;\n}",
+      "hint": "The 'x' glyph is the multiplication sign `\\00d7`. Because the pill is a flex container, the `::after` becomes a flex item and centers itself via the parent's `align-items: center` — no manual vertical centering needed."
+    },
+    "cheatSheet": [
+      {"item": ".el::after { content: \"\"; }", "note": "Minimum to render a decorative box — content is mandatory."},
+      {"item": "content: attr(data-x);", "note": "Insert the value of an HTML attribute as text."},
+      {"item": "content: \"x\" / \"accessible text\";", "note": "Visible glyph + alt text for the a11y tree."},
+      {"item": ".host{position:relative} .host::after{position:absolute}", "note": "Anchor overlays/badges/arrows to the element."},
+      {"item": "display: block; width/height …", "note": "Required before sizing — pseudo is inline by default."},
+      {"item": "border:6px solid transparent; border-top-color:#000;", "note": "Zero-size box → CSS triangle (tooltip arrows)."},
+      {"item": ".clearfix::after{content:\"\";display:block;clear:both}", "note": "Legacy float containment — prefer display:flow-root today."},
+      {"item": "pointer-events: none;", "note": "Stop decorative pseudo-elements from catching clicks/hover."},
+      {"item": "content: counter(item);", "note": "Render a CSS counter for custom numbered lists."},
+      {"item": "::after vs ::before", "note": "after = last child, before = first child; both inside the host."}
+    ],
+    "summary": "- `::after` generates a box as the **last child inside** an element and renders **only when `content` is set** (`content: \"\"` counts).\n- It's a **child, not a sibling**: it inherits from the host and is the basis for the `position: relative` host + `position: absolute` pseudo overlay/badge/arrow pattern.\n- Default display is **inline** — set `display: block`/`inline-block` before giving it width/height.\n- Keep it **decorative**; generated content isn't reliable in the DOM, accessibility tree, or copy/paste. Use `content: \"x\" / \"alt\"` for meaningful markers.\n- Doesn't work on **replaced/void elements** (`img`, `input`, `br`, `hr`) — wrap them instead.\n- Animate **opacity/transform** for cheap effects; modern layout (`gap`, `flow-root`) has retired most old `::after` hacks."
+  },
+  "demos": ["live-editor"]
+}

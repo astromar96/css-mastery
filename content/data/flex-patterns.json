@@ -1,0 +1,184 @@
+{
+  "id": "flex-patterns",
+  "category": "flexbox",
+  "title": "Common Flex Layout Patterns",
+  "icon": "🧩",
+  "level": "advanced",
+  "summary": "Battle-tested flexbox recipes — navbars, sticky footers, holy grail, media objects, auto margins — explained from the algorithm up.",
+  "tags": ["flexbox", "patterns", "layout", "navbar", "sticky-footer", "auto-margins", "holy-grail"],
+  "sections": {
+    "definition": "A *flex layout pattern* is a small, reusable recipe of flexbox properties that solves a recurring UI shape: a navbar with logo left and links right, a card that fills the same height as its siblings, a footer that sticks to the bottom of short pages, a centered hero. None of these are new CSS features — they are idiomatic *combinations* of `display: flex`, `justify-content`, `align-items`, `flex`, and the auto-margin trick.\n\nThe value of learning them as named patterns is twofold. First, they cover the overwhelming majority of one-dimensional layout work you do day to day, so recognizing the shape instantly tells you the property set. Second, in interviews and code review, naming the pattern (\"this is the media object\", \"that's an auto-margin spacer\") signals that you understand *why* the layout works, not just that it happens to.\n\nUnder the hood every one of these patterns is the same flex algorithm distributing free space along a main axis and aligning on a cross axis. Once you internalize how free space is computed and consumed, the patterns stop being magic incantations and become predictable outputs of the model."
+  ,
+    "whyItExists": "Before flexbox (broadly usable from ~2015), one-dimensional layouts were genuinely painful. Centering a box vertically required `display: table-cell` hacks, absolute positioning with negative margins, or the infamous ghost-element `vertical-align: middle` trick. Equal-height columns needed faux-background images or JavaScript that measured the tallest child and resized siblings on every resize. Pushing one item to the far edge of a bar meant `float: right` with clearfix scaffolding, which broke source order and fought you constantly.\n\nThese patterns exist because flexbox replaced all of that with a content-aware distribution model. Instead of *you* computing pixel offsets, the browser distributes leftover space for you and keeps items the same height for free. The patterns are simply the community converging on the cleanest property combinations for the layouts everyone keeps needing.\n\nThey persist in 2026 even though Grid exists because flex is the right tool for *intrinsically-sized, content-driven, one-axis* arrangements: toolbars, button rows, chips, tag lists, a label next to a value. Grid wins when you need a real two-dimensional grid or explicit track sizing; flex wins when you want items to size to their content and flow."
+  ,
+    "howItWorks": "Every flex pattern is produced by the same resolution pass the browser runs on a flex container. Understanding the order makes the patterns deterministic instead of trial-and-error:\n\n1. **Establish axes.** `flex-direction` picks the main axis (row = inline/horizontal by default, column = block/vertical). `justify-content` always works on the main axis; `align-items`/`align-content` always work on the cross axis. Half of all flex confusion is forgetting that switching direction swaps which property does what.\n2. **Compute the base size.** For each item the browser resolves `flex-basis` (or `width`/`height`, or the content size if `auto`) to a hypothetical main size, clamped by `min-`/`max-` constraints. Note: the default `min-width`/`min-height` of a flex item is `auto`, not 0 — this is why long text or large images refuse to shrink and overflow.\n3. **Measure free space.** Free space = container main size − sum of item base sizes − gaps. If positive, `flex-grow` distributes it proportionally. If negative, `flex-shrink` removes it (weighted by shrink factor × base size).\n4. **Align the leftovers.** Any free space *not* consumed by grow is distributed by `justify-content` (start/center/end/space-between/space-around/space-evenly). **Auto margins eat all free space before `justify-content` even runs** — this is the mechanism behind the \"push one item to the edge\" pattern.\n5. **Cross-axis placement.** Each item is positioned on the cross axis per `align-self` (falling back to the container's `align-items`). `align-items: stretch` (the default) is what gives you equal-height columns automatically.\n\nSo \"navbar\", \"sticky footer\", and \"holy grail\" are not separate algorithms — they are different inputs to these five steps."
+  ,
+    "syntax": [
+      {
+        "caption": "Space-between navbar: logo on the left, links pushed to the right",
+        "lang": "css",
+        "code": ".navbar {\n  display: flex;\n  align-items: center;        /* vertically center logo + links */\n  justify-content: space-between; /* first item left, last item right */\n  gap: 1rem;\n  padding: 0.75rem 1.5rem;\n}\n\n.navbar nav {\n  display: flex;\n  align-items: center;\n  gap: 1.5rem;                /* spacing between links */\n}"
+      },
+      {
+        "caption": "Auto-margin spacer: push everything after .spacer to the far end",
+        "lang": "css",
+        "code": ".toolbar {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n}\n\n/* margin-left:auto absorbs ALL remaining free space,\n   shoving this item (and everything after it) to the right */\n.toolbar .end {\n  margin-left: auto;\n}"
+      },
+      {
+        "caption": "Sticky footer with a flex column on the body",
+        "lang": "css",
+        "code": "body {\n  min-height: 100vh;          /* or 100dvh for mobile address-bar safety */\n  margin: 0;\n  display: flex;\n  flex-direction: column;\n}\n\nmain {\n  flex: 1;                    /* main grows to fill, footer drops to bottom */\n}"
+      },
+      {
+        "caption": "Holy-grail body row: fixed sidebars, fluid center",
+        "lang": "html",
+        "code": "<div class=\"layout\">\n  <aside class=\"left\">nav</aside>\n  <main class=\"center\">content</main>\n  <aside class=\"right\">ads</aside>\n</div>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "justify-content",
+        "values": "flex-start | flex-end | center | space-between | space-around | space-evenly | start | end",
+        "description": "Distributes leftover main-axis free space. space-between is the workhorse for bars (first item flush start, last flush end). Has no effect once a child uses an auto margin in that direction."
+      },
+      {
+        "name": "align-items",
+        "values": "stretch | flex-start | flex-end | center | baseline",
+        "description": "Cross-axis alignment for all items. Default stretch gives equal-height columns automatically; center is the vertical-centering half of the centering pattern; baseline aligns text baselines in a media object."
+      },
+      {
+        "name": "flex",
+        "values": "<grow> <shrink> <basis> (shorthand) — e.g. 1, 1 1 0, 0 0 auto",
+        "description": "Per-item sizing. flex:1 = grow and fill (sticky-footer main, holy-grail center). flex:0 0 240px = fixed, non-flexing track (sidebar). flex:1 1 0 = equal-width columns regardless of content."
+      },
+      {
+        "name": "margin: auto",
+        "values": "auto on any side of a flex item",
+        "description": "Consumes free space on that side BEFORE justify/align run. margin-left:auto pushes right; margin:auto centers an item on both axes. The cleanest 'spacer' technique — no empty <div> needed."
+      },
+      {
+        "name": "flex-wrap",
+        "values": "nowrap | wrap | wrap-reverse",
+        "description": "nowrap (default) keeps one line and shrinks items; wrap lets items flow to new lines, enabling responsive chip/card grids. Pair with gap and flex-basis for a self-wrapping card row."
+      },
+      {
+        "name": "gap / row-gap / column-gap",
+        "values": "<length> | <percentage> (e.g. 1rem, 8px 16px)",
+        "description": "Spacing between flex items only (not the outer edges). Replaces margin hacks and the awkward :not(:last-child) selectors; safe in all evergreen browsers since 2021."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "space-between navbar vs. auto-margin spacer — same visual result, different mechanics",
+        "ascii": "justify-content: space-between\n+----------------------------------------------------+\n| [Logo]                          [Home][Docs][Sign] |\n+----------------------------------------------------+\n  ^ first item flush left      last item flush right ^\n  (works only with exactly the gap you want at edges)\n\nmargin-left: auto on the nav group\n+----------------------------------------------------+\n| [Logo] <-------- free space -------> [Home][Docs]  |\n+----------------------------------------------------+\n         auto margin swallows the gap and pushes >>>\n  (works even with 3+ groups: put auto on the one\n   you want to start the right-hand cluster)"
+      },
+      {
+        "caption": "Sticky footer: main grows (flex:1) so the footer is pinned to the viewport bottom on short pages",
+        "ascii": "body { min-height:100vh; display:flex; flex-direction:column }\n\n+------------------+   <- header (natural height)\n|     header       |\n+------------------+\n|                  |\n|   main flex:1    |   <- absorbs ALL leftover vertical\n|   (grows down)   |      space, pushing footer down\n|                  |\n+------------------+\n|     footer       |   <- sits at bottom even if content\n+------------------+      is short; flows normally if long"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "How do you horizontally and vertically center a single element with flexbox?",
+        "a": "Put `display: flex; align-items: center; justify-content: center;` on the **parent**. `justify-content` centers on the main axis, `align-items` on the cross axis, so together they center the child both ways.\n\nA slicker single-line alternative is to set `display: flex` on the parent and `margin: auto` on the child — auto margins absorb free space on every side equally, centering it. This is handy when you can only touch the child or when there are mixed siblings.\n\nGotcha to mention: the parent needs a defined height (or to be stretched by its own parent) for *vertical* centering to be visible; centering in zero height does nothing.",
+        "level": "junior"
+      },
+      {
+        "q": "Build a navbar with a logo on the left and a button on the far right, but keep the nav links centered. How?",
+        "a": "Three groups with the middle one taking all the slack:\n\n```css\n.nav { display: flex; align-items: center; }\n.nav .links { margin: 0 auto; } /* auto on both sides centers the group */\n```\n\nWith `margin: 0 auto`, the links group grabs equal free space on each side, centering it in the *full bar* while the logo stays left and the button stays right. \n\nIf you instead want the links centered between logo and button (not the full width), make all three groups `flex: 1` and the center one `text-align: center`. The interviewer is probing whether you know auto margins center relative to the container, whereas equal `flex: 1` tracks center relative to neighbors — a subtle but real difference.",
+        "level": "mid"
+      },
+      {
+        "q": "Why does a flex item containing a long word or a large image overflow its container instead of shrinking, and how do you fix it?",
+        "a": "Because the default `min-width` (for a row) / `min-height` (for a column) of a flex item is `auto`, **not** `0`. The flex algorithm will not shrink an item below its content's intrinsic minimum size (the longest unbreakable word, the image's natural width). So `flex-shrink` is effectively clamped and the item blows out the row.\n\nThe fix is to override that floor: `min-width: 0` (or `min-height: 0` in a column) on the offending item, optionally with `overflow: hidden` / `text-overflow: ellipsis` / `word-break: break-word` so the content actually truncates or wraps.\n\nThis is the single most common 'flexbox is broken' bug in production. A staff-level answer notes that nested flex containers compound it — you often need `min-width: 0` at *each* level of nesting for the truncation to propagate down.",
+        "level": "senior"
+      },
+      {
+        "q": "Implement the 'holy grail' layout (header, footer, fixed left+right sidebars, fluid center) with flexbox. What are the trade-offs vs. Grid?",
+        "a": "```css\nbody { min-height:100dvh; margin:0; display:flex; flex-direction:column; }\n.body { display:flex; flex:1; }            /* the three-column row */\n.left, .right { flex:0 0 220px; }          /* fixed, non-flexing */\n.center { flex:1; min-width:0; }            /* fluid; min-width:0 prevents overflow */\n```\nThe outer column flex gives sticky-footer behavior; the inner row flex gives the three columns, with the center using `flex:1` to absorb the remaining width.\n\nTrade-offs: with flex you control source order with `order` and can reorder columns responsively, and items size to content easily. But flex is one-dimensional, so the *vertical* rhythm (header/body/footer) and the *horizontal* split are two separate flex contexts. **Grid does the whole thing in one declaration** with `grid-template-areas`, which is more readable, keeps source order independent of visual order semantically, and avoids the nested-min-width footgun. In 2026 I'd reach for Grid for the page skeleton and reserve flex for the components inside each region. Mention `order` accessibility caveat: it does not change DOM/tab order, so don't reorder content that must read in source order for screen readers/keyboard users.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Responsive navbar with auto-margin spacer",
+        "html": "<header class=\"nav\">\n  <a class=\"brand\" href=\"#\">Acme</a>\n  <nav class=\"links\">\n    <a href=\"#\">Product</a>\n    <a href=\"#\">Pricing</a>\n    <a href=\"#\">Docs</a>\n  </nav>\n  <button class=\"cta\">Sign in</button>\n</header>",
+        "css": ".nav {\n  display: flex;\n  align-items: center;\n  gap: 1.5rem;\n  padding: 0.75rem 1.25rem;\n  background: #0f172a;\n  font-family: system-ui, sans-serif;\n}\n.brand {\n  color: #fff;\n  font-weight: 700;\n  text-decoration: none;\n  font-size: 1.1rem;\n}\n.links {\n  display: flex;\n  gap: 1.25rem;\n  margin-left: auto;   /* push links + button to the right */\n}\n.links a {\n  color: #cbd5e1;\n  text-decoration: none;\n}\n.links a:hover { color: #fff; }\n.cta {\n  background: #6366f1;\n  color: #fff;\n  border: 0;\n  padding: 0.5rem 1rem;\n  border-radius: 8px;\n  cursor: pointer;\n}",
+        "explanation": "Notice `margin-left: auto` on `.links` — it consumes all free space between the brand and the rest, so the links *and* the button cluster on the right without any `justify-content` or empty spacer div. `align-items: center` keeps everything on one baseline regardless of differing heights. `gap` handles spacing without `:not(:last-child)` margin hacks."
+      },
+      {
+        "title": "Media object: avatar fixed, body fluid, never overflows",
+        "html": "<article class=\"media\">\n  <img class=\"avatar\" src=\"https://placehold.co/56\" alt=\"\">\n  <div class=\"content\">\n    <h3>Jane Developer</h3>\n    <p>Supercalifragilisticexpialidocious-antidisestablishmentarianism wrapping demo that must not blow out the box.</p>\n  </div>\n</article>",
+        "css": ".media {\n  display: flex;\n  gap: 0.875rem;\n  align-items: flex-start;\n  max-width: 360px;\n  padding: 1rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 12px;\n  font-family: system-ui, sans-serif;\n}\n.avatar {\n  flex: 0 0 56px;     /* never grows, never shrinks: fixed 56px */\n  width: 56px;\n  height: 56px;\n  border-radius: 50%;\n}\n.content {\n  flex: 1;            /* take the rest of the row */\n  min-width: 0;       /* CRITICAL: lets long text wrap instead of overflowing */\n}\n.content h3 { margin: 0 0 0.25rem; font-size: 1rem; }\n.content p  { margin: 0; color: #475569; word-break: break-word; }",
+        "explanation": "The classic media object. The avatar is `flex: 0 0 56px` so it stays a fixed size; the content is `flex: 1` to fill the rest. The load-bearing line is `min-width: 0` on `.content` — without it the long word would force the row wider than 360px because a flex item's default min-width is `auto`. Try deleting that line in the live editor to watch it break."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Adding an empty `<div class=\"spacer\"></div>` (or a `<div style=\"flex:1\">`) just to push items apart.",
+        "fix": "Delete it and use `margin-left: auto` (or `justify-content: space-between`) on the item you want pushed. Auto margins are the idiomatic spacer and keep your DOM semantic and accessible."
+      },
+      {
+        "mistake": "Flex items overflowing the container when content is long, then reaching for `overflow: hidden` on the parent as a band-aid.",
+        "fix": "Set `min-width: 0` (rows) or `min-height: 0` (columns) on the flexible item. The real cause is the `min-*: auto` default, not the overflow — hiding overflow just masks truncation you didn't intend."
+      },
+      {
+        "mistake": "Using `justify-content: center` to center vertically (or `align-items` to center horizontally) and being confused when nothing happens.",
+        "fix": "Remember the axes: `justify-content` is the MAIN axis, `align-items` is the CROSS axis. In a default `row`, vertical centering is `align-items: center`; in a `column` it flips. Switching `flex-direction` swaps which property does what."
+      },
+      {
+        "mistake": "Expecting `align-items: center` to vertically center children inside a flex parent that has no height.",
+        "fix": "Give the parent a height (e.g. `min-height: 100dvh`, a fixed height, or let it stretch). Cross-axis centering distributes the parent's free *cross-axis* space; with zero height there is nothing to distribute."
+      },
+      {
+        "mistake": "Using `order` to visually reorder columns and assuming keyboard/screen-reader order follows.",
+        "fix": "`order` only changes paint order, not DOM/tab/AT order, which causes a focus-jump accessibility bug. Reorder the actual markup, or only use `order` for purely decorative rearrangements that don't affect reading order."
+      }
+    ],
+    "performance": "Flexbox layout cost is dominated by the number of items and the depth of nesting, not by which pattern you chose. Each flex container runs the size-resolution pass described above; deeply nested flex (flex inside flex inside flex) means the algorithm runs at each level and a content change low in the tree can dirty layout all the way up. Long flex rows with `flex-wrap` and intrinsic sizing are the most expensive because the browser must measure content min/max sizes.\n\nWhat triggers work: anything that changes an item's content or main size forces a **reflow** of that flex context (and possibly ancestors). Changing `justify-content`, `align-items`, `order`, or `flex` values is also layout-affecting. By contrast, animating `transform` and `opacity` stays on the **compositor** and skips layout entirely — so never animate `flex-basis`, `width`, or `gap` in a 60fps loop; animate a `transform: translate`/`scale` instead.\n\nWhen to worry: virtualized lists, drag-reorder UIs, and anything re-flowing hundreds of flex items per frame. Measure with DevTools Performance panel (look for purple 'Layout' bars) and the 'Layout Shift Regions' overlay. For huge equal-width grids, CSS Grid is often cheaper than `flex: 1 1 0` because Grid resolves tracks once instead of per-item grow distribution. For most component-scale layouts (navbars, cards, toolbars) the cost is negligible — optimize only when a profile says so."
+  ,
+    "browserCompat": "All the patterns here rely on flexbox plus `gap`, both of which are **Baseline / widely available** across Chrome, Edge, Firefox, and Safari (desktop and iOS) and have been since 2021. You do not need vendor prefixes or the old `display: -webkit-box` syntax in 2026 unless you must support truly ancient WebKit; if you do, Autoprefixer handles it.\n\nNotable historical quirks worth knowing for interviews: very old iOS Safari (≤11) had bugs with `flex-basis` + `min-height` and with `flex: 1` not respecting content height in columns — irrelevant today but a classic 'why doesn't my sticky footer work on old iPhone' war story. `gap` in flex containers shipped later than `gap` in Grid (Safari got flex `gap` in 14.1, ~2021), so if you target legacy Safari, fall back to margins.\n\nFor viewport-height sticky footers, prefer `100dvh` (dynamic viewport height) over `100vh` on mobile — `100vh` ignores the collapsing browser chrome and causes the footer to sit under the address bar; `dvh`/`svh`/`lvh` are Baseline as of 2023. As always, verify edge cases on caniuse.com rather than trusting memory."
+  ,
+    "bestPractices": [
+      "Use `gap` for spacing between flex items instead of margins or `:not(:last-child)` hacks — it's cleaner and won't add stray edge space.",
+      "Reach for `margin: auto` to push/center items rather than empty spacer divs; it keeps the DOM semantic.",
+      "Add `min-width: 0` (row) / `min-height: 0` (column) on flexible items that hold text or media so they can shrink and truncate instead of overflowing.",
+      "Prefer `flex: 1` / `flex: 0 0 <size>` shorthands over setting grow/shrink/basis separately — the shorthand resets all three and avoids stale values.",
+      "Use flex for one-dimensional, content-sized components (bars, chips, button rows) and CSS Grid for the two-dimensional page skeleton.",
+      "Use `100dvh` not `100vh` for full-height/sticky-footer layouts to avoid mobile address-bar gaps.",
+      "Don't use `order` to fix reading order — it desyncs visual and tab/AT order; reorder the markup instead.",
+      "Set `align-items` explicitly when items have differing heights; relying on the default `stretch` can distort images or fixed-size children."
+    ],
+    "relatedConcepts": ["flex-container", "flex-items", "justify-content", "align-items", "flex-grow-shrink-basis", "grid-template-areas", "centering-techniques", "box-model"],
+    "exercises": [
+      "Build a navbar with logo left, three centered links, and a 'Sign in' button right — using only `margin: auto` (no `justify-content`).",
+      "Create a sticky footer page: header, a `main` with one short paragraph, and a footer that hugs the viewport bottom on short content but flows naturally when `main` is tall. Test both states.",
+      "Make a media object (image + text). Put an absurdly long unbreakable word in the text and fix the overflow with the correct min-* property, then add an ellipsis to a single-line title.",
+      "Build a responsive card row: cards are `flex: 1 1 240px` and wrap to new lines with a consistent `gap`; verify the last row's cards don't stretch to full width unexpectedly.",
+      "Recreate the holy-grail layout with fixed 200px sidebars and a fluid center, then add an `order` rule that moves the left sidebar after the center on narrow screens via a media query — and explain the accessibility caveat.",
+      "Center a modal dialog perfectly in the viewport two ways: once with `justify-content`/`align-items` on the overlay, once with `margin: auto` on the dialog. Note when each is more convenient."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a single-row toolbar: a back arrow flush left, a centered title, and two action icons flush right — all vertically centered, with the title staying truly centered in the bar even though the left and right groups have different widths. The provided CSS centers things the naive way and the title drifts off-center. Fix it.",
+      "starterHtml": "<div class=\"toolbar\">\n  <button class=\"back\">←</button>\n  <h1 class=\"title\">Inbox</h1>\n  <div class=\"actions\">\n    <button>⟳</button>\n    <button>⋮</button>\n  </div>\n</div>",
+      "starterCss": ".toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 0.5rem;\n  height: 56px;\n  padding: 0 0.5rem;\n  background: #1e293b;\n  color: #fff;\n  font-family: system-ui, sans-serif;\n}\n.title { margin: 0; font-size: 1.1rem; }\n/* problem: space-between makes the title sit between the\n   groups, so it is NOT centered in the full bar */",
+      "solution": ".toolbar {\n  display: flex;\n  align-items: center;\n  height: 56px;\n  padding: 0 0.5rem;\n  background: #1e293b;\n  color: #fff;\n  font-family: system-ui, sans-serif;\n}\n/* Make the side groups equal-width and let the title fill\n   the middle, centered by text-align. Equal flex on both\n   sides guarantees the center column is truly centered. */\n.back,\n.actions {\n  flex: 1 1 0;\n  display: flex;\n  align-items: center;\n}\n.back { justify-content: flex-start; }\n.actions { justify-content: flex-end; gap: 0.25rem; }\n.title {\n  margin: 0;\n  font-size: 1.1rem;\n  flex: 1 1 0;\n  text-align: center;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.toolbar button {\n  background: transparent;\n  border: 0;\n  color: #fff;\n  font-size: 1.25rem;\n  cursor: pointer;\n}",
+      "hint": "`space-between` centers the title between unequal neighbors, not in the bar. Give the left group, the title, and the right group each `flex: 1 1 0` so all three tracks are equal width, then `text-align: center` the title."
+    },
+    "cheatSheet": [
+      { "item": "display:flex; align-items:center; justify-content:center;", "note": "Center one child both axes (parent needs height)." },
+      { "item": "margin: auto;", "note": "Center a flex item on both axes — child-side alternative." },
+      { "item": "margin-left: auto;", "note": "Push this item (and following ones) to the far end of a row." },
+      { "item": "justify-content: space-between;", "note": "First item flush start, last flush end (classic bar)." },
+      { "item": "body{min-height:100dvh;display:flex;flex-direction:column} main{flex:1}", "note": "Sticky footer." },
+      { "item": "flex: 1;", "note": "Grow to fill remaining space (fluid center / main region)." },
+      { "item": "flex: 0 0 240px;", "note": "Fixed, non-flexing track (sidebar / avatar)." },
+      { "item": "flex: 1 1 0;", "note": "Equal-width columns regardless of content length." },
+      { "item": "min-width: 0;", "note": "On a flex item so long text/images shrink instead of overflowing." },
+      { "item": "flex: 1 1 240px; + flex-wrap: wrap; + gap;", "note": "Self-wrapping responsive card grid." },
+      { "item": "gap: 1rem;", "note": "Spacing between items only — no edge margins, no last-child hacks." }
+    ],
+    "summary": "- Flex patterns are reusable property combos for one-axis layouts; learn them as named shapes (navbar, media object, sticky footer, holy grail).\n- `justify-content` = main axis, `align-items` = cross axis — switching `flex-direction` swaps which is which.\n- `margin: auto` consumes free space *before* justify runs: it's the cleanest spacer (`margin-left:auto`) and centerer (`margin:auto`).\n- `flex:1` fills, `flex:0 0 <size>` fixes a track, `flex:1 1 0` makes equal columns; sticky footer is just a `flex-direction:column` body with `main{flex:1}`.\n- The #1 bug is overflow from the `min-*:auto` default — fix with `min-width:0`/`min-height:0` on the flexible item.\n- Use flex for content-sized components, Grid for the 2D page skeleton; never use `order` to fix reading order."
+  },
+  "demos": ["flexbox-playground", "live-editor"]
+}

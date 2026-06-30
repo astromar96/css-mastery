@@ -1,0 +1,183 @@
+{
+  "id": "scroll-snap",
+  "category": "advanced",
+  "title": "Scroll Snap",
+  "icon": "🎢",
+  "level": "intermediate",
+  "summary": "Make a scroll container glide to and lock onto natural stopping points — carousels, galleries, paginated views — with pure CSS.",
+  "tags": ["scroll-snap", "carousel", "scrolling", "gallery", "ux", "overflow"],
+  "sections": {
+    "definition": "Scroll Snap is a set of CSS properties that turn a normal scrollable area into one that **stops at specific points** instead of resting wherever the user happens to let go. You declare the snapping behavior on the scroll *container* and the snap *targets* on its children, and the browser handles the smooth catch-and-settle for you.\n\nIn plain terms: you tell a horizontal carousel \"each card is a stop\" and the browser makes a swipe glide and click into place on a card, never leaving you stranded between two of them.\n\nThe system has two halves. On the scroll container you set `scroll-snap-type`, which says *which axis* snaps and *how strictly*. On each child you set `scroll-snap-align`, which says *where on the item the snap line lands* (start, center, or end). Optional properties — `scroll-padding`, `scroll-margin`, `scroll-snap-stop`, and `scroll-behavior` — refine the offsets and the feel.\n\nCrucially, snapping affects only where scrolling **comes to rest**. It does not stop you from scrolling, it does not page the content, and it works with every scroll input — wheel, trackpad, touch, keyboard, and programmatic `scrollTo`. It is layout-agnostic: the same properties drive a flex row, a grid, or plain block children."
+  ,
+    "whyItExists": "Before CSS Scroll Snap, every carousel, image gallery, onboarding pager, and full-page scroller was a **JavaScript project**. Libraries listened to `scroll`, `touchstart`/`touchmove`/`touchend`, and wheel events, computed velocity, guessed the nearest item, then animated `scrollLeft` with a custom easing loop. This was janky on the main thread, fought native momentum scrolling on iOS, broke with keyboard and accessibility tooling, and shipped kilobytes of code for behavior the browser could do natively.\n\nThe earliest attempt was the now-obsolete `scroll-snap-points-x: repeat(...)` / `scroll-snap-destination` syntax (CSS Scroll Snap Module Level 1, ~2016). It snapped at fixed mathematical intervals rather than at element boundaries, so variable-width items, padding, and centered alignment were painful or impossible. Browsers shipped it briefly, then the spec was redesigned.\n\nThe modern, element-based model (`scroll-snap-type` + `scroll-snap-align`, Scroll Snap Module Level 1 redux) replaced it. It snaps to the *boxes themselves*, respects per-item alignment and per-container padding, runs on the compositor with native momentum, and needs zero JavaScript for the common cases. You reach for JS now only for things snapping doesn't cover: autoplay, dot indicators that reflect position, infinite looping, or analytics on the active slide."
+  ,
+    "howItWorks": "Scroll snapping plugs into the browser's normal scrolling pipeline at the moment scrolling **ends** (the user releases a swipe, lifts off the trackpad, momentum decays, or a programmatic scroll finishes). At that point the engine runs the *snap resolution* algorithm and re-targets the resting scroll offset.\n\nThe algorithm, roughly:\n\n1. The container must be a **scroll container** (it has `overflow` other than `visible` on the snapping axis) and have `scroll-snap-type` set to that axis.\n2. The browser collects every descendant that has `scroll-snap-align` other than `none`. These are the **snap targets**. Their snap positions are the box edges/center adjusted by the container's `scroll-padding` and each target's `scroll-margin`.\n3. Each target contributes a *snap position* per axis: `start` aligns the target's start edge to the container's snapport start, `center` aligns centers, `end` aligns end edges.\n4. When scrolling settles, the engine picks the snap position the algorithm deems best (typically nearest in the direction of travel) and animates to it. With `scroll-snap-type: ... mandatory` it must land on a snap position; with `proximity` it only snaps if a target is close, otherwise it rests freely.\n5. `scroll-snap-stop: always` on a target forces the scroll to halt at that target even during a fast fling, so the user cannot skip over it.\n\nKey mechanics to internalize:\n\n- **The snapport** is the container's scrollport shrunk by `scroll-padding`. All alignment is measured against the snapport, which is how you keep a snapped item clear of a sticky header.\n- **`scroll-margin`** lives on the *target* and pushes its snap edge outward — perfect for visual gaps that shouldn't count as part of the item.\n- Snapping is **compositor-driven** where possible, so it stays smooth and survives main-thread jank, unlike hand-rolled JS scrollers.\n- It is **not pagination**: one gesture can cross several items; the browser only decides the final resting place. Combine with `scroll-snap-stop: always` if you need strict one-at-a-time stepping.\n- On **content change / resize**, the resting position is re-evaluated; `mandatory` containers can jump if the current scroll offset no longer matches a snap position, which is a common gotcha."
+  ,
+    "syntax": [
+      {
+        "caption": "Minimum viable horizontal carousel: container + targets",
+        "lang": "css",
+        "code": "/* CONTAINER: must scroll, must declare the snap axis */\n.carousel {\n  display: flex;\n  gap: 1rem;\n  overflow-x: auto;            /* makes it a scroll container */\n  scroll-snap-type: x mandatory;/* snap on the X axis, strictly */\n  scroll-behavior: smooth;      /* programmatic scrolls animate too */\n}\n\n/* TARGETS: where the snap line lands on each child */\n.carousel > .slide {\n  flex: 0 0 100%;               /* each slide is one viewport wide */\n  scroll-snap-align: start;     /* left edge of slide snaps to start */\n}"
+      },
+      {
+        "caption": "All the scroll-snap-* properties and their axes/strictness/offsets",
+        "lang": "css",
+        "code": "/* on the SCROLL CONTAINER */\n.container {\n  scroll-snap-type: none;            /* off */\n  scroll-snap-type: x mandatory;     /* x axis, must snap */\n  scroll-snap-type: y proximity;     /* y axis, snap only if near */\n  scroll-snap-type: both mandatory;  /* 2D grids */\n  scroll-snap-type: inline mandatory;/* logical axis (RTL-aware) */\n\n  scroll-padding: 1rem;              /* inset the snapport (all sides) */\n  scroll-padding-top: 64px;          /* clear a sticky header */\n  scroll-behavior: smooth;           /* animate JS-driven scrolling */\n}\n\n/* on the SNAP TARGETS (children) */\n.item {\n  scroll-snap-align: start;          /* start | center | end | none */\n  scroll-snap-align: center start;   /* block-axis center, inline start */\n  scroll-margin: 1rem;               /* push this item's snap edge out */\n  scroll-margin-left: 24px;          /* per-side offset */\n  scroll-snap-stop: always;          /* cannot be flung past (normal=skippable) */\n}"
+      },
+      {
+        "caption": "Full-page vertical section scroller (TikTok / slide-deck style)",
+        "lang": "css",
+        "code": ".pager {\n  height: 100dvh;\n  overflow-y: auto;\n  scroll-snap-type: y mandatory;\n  scroll-snap-stop: always;       /* one section per gesture, no skipping */\n}\n.pager > section {\n  height: 100dvh;\n  scroll-snap-align: start;\n}\n\n/* respect users who don't want animated scrolling */\n@media (prefers-reduced-motion: no-preference) {\n  .pager { scroll-behavior: smooth; }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "scroll-snap-type",
+        "values": "none | [ x | y | block | inline | both ] [ mandatory | proximity ]?",
+        "description": "On the container. First token = axis (physical or logical), second = strictness. mandatory always lands on a snap point; proximity snaps only when one is near. Without this property, nothing snaps."
+      },
+      {
+        "name": "scroll-snap-align",
+        "values": "[ none | start | center | end ]{1,2}",
+        "description": "On each target. Where the snap line meets the item, per axis (block then inline if two values given). none opts the item out. The most-used value is start."
+      },
+      {
+        "name": "scroll-snap-stop",
+        "values": "normal | always",
+        "description": "On a target. normal (default) lets a fast fling skip the item; always forces the scroll to stop on it, enabling strict one-at-a-time stepping."
+      },
+      {
+        "name": "scroll-padding",
+        "values": "[ auto | <length> | <percentage> ]{1,4} (+ -top/-right/-bottom/-left/-inline/-block)",
+        "description": "On the container. Insets the snapport so snapped items clear fixed/sticky chrome (e.g. a header). Affects snap math and :target / anchor scrolling."
+      },
+      {
+        "name": "scroll-margin",
+        "values": "<length>{1,4} (+ per-side longhands)",
+        "description": "On a target. Outsets the item's snap edges, so gutters/gaps don't get counted as part of the snapped item. Lengths only (no percentages)."
+      },
+      {
+        "name": "scroll-behavior",
+        "values": "auto | smooth",
+        "description": "On the container (or root). Not snap-specific, but controls whether programmatic scrolls (scrollTo, anchor jumps, snap re-targeting via script) animate. Respect prefers-reduced-motion."
+      },
+      {
+        "name": "overflow (prerequisite)",
+        "values": "visible | hidden | clip | scroll | auto",
+        "description": "Not a snap property, but snapping needs a scroll container: overflow must be something other than visible on the snapping axis or nothing scrolls and nothing snaps."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "scroll-snap-align landing positions within the snapport",
+        "ascii": "Container snapport (after scroll-padding) and one item:\n\n  snapport\n  |<--------------- visible scroll area --------------->|\n  |                                                     |\n  | start          center            end               |\n  |  v               v                v                 |\n  |  +---------------------------------+                |\n  |  |             ITEM                |                |\n  |  +---------------------------------+                |\n  |  ^ align:start   ^ align:center    ^ align:end      |\n  |  edge meets      midpoints meet    edge meets       |\n  |  snapport start  snapport center   snapport end     |"
+      },
+      {
+        "caption": "mandatory vs proximity: where a release between two cards rests",
+        "ascii": "Release the swipe roughly here (x):\n\n   [ card A ]     x      [ card B ]\n   |________|            |________|\n\n  mandatory  ->  MUST land on a snap point, jumps to nearest:\n   [ card A ]<-snap      [ card B ]      (settles on A)\n\n  proximity  ->  only snaps if a card is CLOSE, else rests free:\n   [ card A ]     |stay| [ card B ]      (no card near -> no snap)\n\n  scroll-snap-stop: always on card B:\n   a fast fling A -> C is HALTED at B (cannot skip it)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What are the two properties you minimally need to build a snapping carousel, and where does each go?",
+        "a": "You need **`scroll-snap-type`** on the **scroll container** and **`scroll-snap-align`** on each **child** (the snap targets).\n\n- `scroll-snap-type: x mandatory` on the container declares that the X axis snaps and that scrolling must always come to rest on a snap point.\n- `scroll-snap-align: start` on each slide declares where the snap happens — here the slide's start edge lines up with the snapport's start.\n\nA hidden third requirement: the container must actually be scrollable, so it needs `overflow-x: auto` (or `scroll`) on the snapping axis. Without an overflow that creates a scroll container, `scroll-snap-type` does nothing.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the difference between `mandatory` and `proximity`, and when you'd choose each.",
+        "a": "Both are the strictness token of `scroll-snap-type`.\n\n- **`mandatory`**: the scroll position is *always* forced onto a snap point when scrolling settles. The user can never rest between items. Great for true carousels and full-screen pagers where every stop is a discrete unit.\n- **`proximity`**: the browser snaps *only if* a snap target is already close to the natural resting point; otherwise it leaves the scroll wherever it landed. Great for long content where snapping is a gentle assist (e.g. a documentation page with snappy section headings) and forcing a stop would feel hostile.\n\nThe staff-level caution: `mandatory` is dangerous when an item is **taller/wider than the snapport**. Because every rest must be a snap point, the user can become unable to scroll to content in the middle of an oversized item — it keeps yanking back to an edge. For variable or large content, prefer `proximity`, or cap item size to the snapport, or give long items their own `scroll-snap-align: none`.",
+        "level": "mid"
+      },
+      {
+        "q": "A sticky header overlaps the top of each snapped section. How do you fix the snap offset, and why does `scroll-padding` work where `padding` wouldn't?",
+        "a": "Set **`scroll-padding-top`** on the scroll container equal to the header height (e.g. `scroll-padding-top: 64px`). This shrinks the **snapport** — the region snap alignment is measured against — by 64px at the top, so a section with `scroll-snap-align: start` lines up *below* the header instead of hidden behind it.\n\nWhy not regular `padding`? Regular padding changes the **layout box** of the container and would push the content itself, affecting sizing and possibly the scrollable area in unwanted ways. `scroll-padding` is purely a *scrolling concept*: it doesn't move any pixels, it only redefines where the snapport (and where `:target`/anchor scrolling and `scrollIntoView`) consider the 'top' to be. It's the dedicated tool for reserving space for fixed/sticky chrome.\n\nA complementary trick: if the offset belongs to the *item* rather than the container, use `scroll-margin-top` on the target instead. `scroll-padding` is container-wide; `scroll-margin` is per-item.",
+        "level": "senior"
+      },
+      {
+        "q": "How would you implement strict, one-slide-per-swipe behavior, detect the active slide for dot indicators, and keep it accessible — without a heavy library?",
+        "a": "**Strict stepping:** combine `scroll-snap-type: x mandatory` with **`scroll-snap-stop: always`** on each slide. `always` means a fast fling cannot skip past a slide; the scroll halts on the next one, giving true one-at-a-time paging that pure `mandatory` does not guarantee.\n\n**Active-slide detection:** don't poll the `scroll` event and do math — use an **`IntersectionObserver`** with the carousel as `root` and a `threshold` around `0.5`/`0.6`. When a slide crosses the threshold, mark it active and update the dot indicators. This is compositor-friendly and avoids layout thrash.\n\n**Programmatic nav (dots/arrows):** call `slide.scrollIntoView({ block: 'nearest', inline: 'center' })` or set `container.scrollLeft`; with `scroll-behavior: smooth` it animates and still respects snapping.\n\n**Accessibility:**\n- Make the container keyboard-focusable and operable: a `tabindex=\"0\"` scroll region with `role`/`aria-label`, or real focusable controls. Arrow keys already scroll a focused scroll container, and snapping applies to keyboard scrolling too.\n- Provide visible **previous/next buttons** and labelled dots (`aria-label=\"Go to slide 3\"`, `aria-current` on the active one) — swipe-only is not accessible.\n- Honor **`prefers-reduced-motion`**: gate `scroll-behavior: smooth` behind `@media (prefers-reduced-motion: no-preference)` so motion-sensitive users get instant jumps.\n- Ensure each slide's content is reachable and announced; don't `aria-hidden` off-screen slides if they're still in the tab order.\n\nThe senior point is *layering*: CSS provides the smooth native feel (snap, smooth behavior), `IntersectionObserver` provides state, and ARIA + buttons provide the accessible control surface. JS is the thin coordinator, not the scroll engine.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Horizontal image carousel (mandatory snap, centered cards)",
+        "html": "<div class=\"carousel\" tabindex=\"0\" aria-label=\"Featured photos\">\n  <figure class=\"slide\">1</figure>\n  <figure class=\"slide\">2</figure>\n  <figure class=\"slide\">3</figure>\n  <figure class=\"slide\">4</figure>\n  <figure class=\"slide\">5</figure>\n</div>\n<p class=\"hint\">Swipe / scroll / arrow-key the row → it locks onto a card.</p>",
+        "css": ".carousel {\n  display: flex;\n  gap: 1rem;\n  padding: 1rem;\n  overflow-x: auto;\n  scroll-snap-type: x mandatory;\n  scroll-padding: 1rem;\n  scroll-behavior: smooth;\n  border-radius: 12px;\n  background: #0f172a;\n}\n.slide {\n  flex: 0 0 70%;\n  scroll-snap-align: center;\n  aspect-ratio: 16 / 9;\n  margin: 0;\n  display: grid;\n  place-items: center;\n  font: 700 2.5rem system-ui;\n  color: #e2e8f0;\n  background: linear-gradient(135deg, #1e3a8a, #0ea5e9);\n  border-radius: 10px;\n}\n.hint { font: .85rem system-ui; color: #475569; margin-top: .5rem; }",
+        "explanation": "The container is a flex row with `overflow-x: auto` (so it scrolls) plus `scroll-snap-type: x mandatory`. Each `.slide` is `70%` wide and uses `scroll-snap-align: center`, so the active card centers in the snapport rather than hugging an edge — you can see slivers of the neighbours, the classic 'peeking' carousel. `scroll-padding: 1rem` keeps the centering symmetric with the container's padding. Try arrow keys after clicking the row: keyboard scrolling snaps too."
+      },
+      {
+        "title": "Full-screen vertical section pager with strict stepping",
+        "html": "<main class=\"pager\">\n  <section class=\"panel a\">Section A</section>\n  <section class=\"panel b\">Section B</section>\n  <section class=\"panel c\">Section C</section>\n</main>",
+        "css": ".pager {\n  height: 260px;            /* stands in for 100dvh in this preview */\n  overflow-y: auto;\n  scroll-snap-type: y mandatory;\n  border-radius: 12px;\n}\n.panel {\n  height: 260px;            /* each section fills the snapport */\n  scroll-snap-align: start;\n  scroll-snap-stop: always; /* cannot fling past a section */\n  display: grid;\n  place-items: center;\n  font: 700 2rem system-ui;\n  color: white;\n}\n.a { background: #ef4444; }\n.b { background: #10b981; }\n.c { background: #6366f1; }\n@media (prefers-reduced-motion: no-preference) {\n  .pager { scroll-behavior: smooth; }\n}",
+        "explanation": "This is the TikTok / fullpage.js pattern in ~10 lines of CSS. The `.pager` is `y mandatory` and each `.panel` is exactly the snapport height with `scroll-snap-align: start`. The key is `scroll-snap-stop: always`: without it a fast wheel flick could blow past Section B straight to C; with it, every gesture advances exactly one panel. Note in production you'd use `100dvh` (dynamic viewport height) so mobile browser chrome doesn't cause a half-section gap. The `prefers-reduced-motion` guard keeps `smooth` from nauseating motion-sensitive users."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Setting `scroll-snap-align` on the children but forgetting `scroll-snap-type` on the container (or vice versa) — nothing snaps.",
+        "fix": "Both are required and they live in different places: `scroll-snap-type` on the scroll container, `scroll-snap-align` on each child. Also confirm the container is actually scrollable (`overflow-x/y: auto|scroll`) on the snapping axis."
+      },
+      {
+        "mistake": "Using `mandatory` with items taller/wider than the snapport, trapping the user so they can't reach content in the middle of a big item.",
+        "fix": "Use `proximity` for variable/large content, or ensure items never exceed the snapport, or give oversized items `scroll-snap-align: none`. `mandatory` forces every rest onto a snap point, which fights oversized items."
+      },
+      {
+        "mistake": "Reserving space for a sticky header with normal `padding` on the container, which shifts the content and still hides the snapped item's top.",
+        "fix": "Use `scroll-padding-top: <header-height>` (or `scroll-margin-top` on the target). `scroll-padding` shrinks the snapport for scrolling math without moving any pixels — exactly what header offsets need."
+      },
+      {
+        "mistake": "Animating `scroll-snap-type` on/off or toggling it in JS during a scroll, causing the container to jump or fight the user.",
+        "fix": "Set snapping declaratively and leave it alone. If you must disable it temporarily (e.g. during a custom drag), do it before the gesture starts and restore it after the scroll settles, not mid-scroll. Avoid re-snapping on every resize tick — debounce."
+      },
+      {
+        "mistake": "Forcing snap-based 'scroll hijacking' on a whole long page so users can't scroll freely or reduced-motion users get sick.",
+        "fix": "Snap whole-page sparingly; prefer `proximity` for long reads, keep scroll velocity natural, and gate `scroll-behavior: smooth` behind `@media (prefers-reduced-motion: no-preference)`. Never make snapping the only way to reach content."
+      }
+    ],
+    "performance": "Scroll Snap is one of the **cheapest** ways to get smooth, native-feeling scrolling because the snap resolution and the catch-and-settle animation run **off the main thread on the compositor** in modern engines. That means it stays smooth even when JavaScript is busy — the exact opposite of a hand-rolled JS scroller, which listens to `scroll`/`touchmove` on the main thread, recomputes targets, and animates `scrollLeft`, all competing with your app's work and frequently dropping frames.\n\nWhat it costs: declaring the properties is essentially free; they participate in scroll geometry, not in per-frame paint. The browser does extra work re-evaluating snap positions when the **layout of the container or targets changes** (resize, content insertion, font load), so churning the DOM inside a `mandatory` snap container can trigger snap re-targeting jumps. Adding/removing snap targets dynamically is fine but expect a re-snap.\n\nThings that *do* cost frames are usually adjacent, not the snap itself: heavy paint inside slides (large unoptimized images, big `box-shadow`, `filter`, `backdrop-filter`), or a `scroll`-event listener you attached for indicators. Replace scroll polling with **`IntersectionObserver`** for active-slide state. Keep slide contents on their own layers only when needed (`content-visibility: auto` or `contain` can help skip offscreen rendering work in long pagers).\n\nHow to measure: record in DevTools **Performance**, check that scrolling produces compositor frames without long main-thread tasks; watch for forced reflows triggered by reading `scrollLeft` in a loop; use the **Layers** panel to confirm slides aren't each promoted to a costly layer; and verify on a real mid-tier phone, since desktop hides scroll jank."
+  ,
+    "browserCompat": "The modern element-based Scroll Snap model (`scroll-snap-type`, `scroll-snap-align`, `scroll-padding`, `scroll-margin`) is **Baseline: widely available** — shipped across Chrome/Edge, Firefox, and Safari since ~2019, so in 2026 it's safe to use without prefixes on any evergreen target.\n\nNotable specifics:\n- **`scroll-snap-stop`** landed a bit later than the core properties (Chrome/Edge and Firefox early on, **Safari from 15**). It degrades gracefully: where unsupported, you simply lose the 'can't skip' guarantee but still get snapping. Don't rely on it as the *only* mechanism for one-at-a-time stepping if you must support very old Safari.\n- The **obsolete** Level-1 syntax (`scroll-snap-points-x`, `scroll-snap-destination`, `scroll-snap-coordinate`) should not be used; it was removed from browsers. Older tutorials still show it — ignore them.\n- **Mobile Safari quirks:** snapping interacts with iOS momentum/rubber-band scrolling; it generally works well now, but test on device. Use `100dvh`/`100svh` rather than `100vh` for full-screen pagers so the dynamic URL bar doesn't leave a gap or cause a double-snap. Older iOS also needed `-webkit-overflow-scrolling: touch` for momentum on overflow containers; on current iOS that's the default and the prefix is unnecessary.\n- **Logical axes** (`block`/`inline`) and logical `scroll-padding-inline`/`scroll-margin-inline` are well supported and preferred for RTL/vertical-writing correctness.\n\nWhen unsure about an exact edge (e.g. `scroll-snap-stop` on a specific old version), confirm on caniuse rather than assuming."
+  ,
+    "bestPractices": [
+      "Put `scroll-snap-type` on the scroll container and `scroll-snap-align` on the children — and make sure the container actually scrolls (`overflow` set on the snap axis).",
+      "Reach for `mandatory` only when every item fits the snapport; use `proximity` for long or variable-size content so you never trap the user mid-item.",
+      "Use `scroll-padding` (container) and `scroll-margin` (item) for offsets — never abuse layout `padding`/`margin` to fake snap positioning behind sticky headers.",
+      "Add `scroll-snap-stop: always` when you need true one-slide-per-gesture stepping; plain `mandatory` still lets fast flings skip items.",
+      "Prefer logical axes (`inline`/`block`) and logical scroll-padding/margin so carousels behave correctly in RTL and vertical writing modes.",
+      "Detect the active slide with `IntersectionObserver`, not a `scroll` event listener, to keep state updates off the hot path.",
+      "Always provide accessible controls (focusable region, prev/next buttons, labelled dots with `aria-current`) — swipe/scroll alone is not accessible.",
+      "Gate `scroll-behavior: smooth` behind `@media (prefers-reduced-motion: no-preference)`, and use `100dvh` for full-screen vertical pagers."
+    ],
+    "relatedConcepts": ["overflow", "flex-container", "grid-container", "viewport-units", "positioning", "transitions", "animation-performance"],
+    "exercises": [
+      "Build a basic horizontal carousel: a flex row with `overflow-x: auto`, `scroll-snap-type: x mandatory`, and full-width slides using `scroll-snap-align: start`. Confirm it snaps with mouse drag, wheel, and arrow keys.",
+      "Convert the carousel to the 'peeking' style: make slides 80% wide and switch to `scroll-snap-align: center` so neighbours peek in on both sides; add symmetric `scroll-padding`.",
+      "Create a full-screen vertical section pager using `scroll-snap-type: y mandatory` and `100dvh` sections; add `scroll-snap-stop: always` and observe how it prevents skipping a section on a fast wheel flick.",
+      "Add a sticky header to a vertical snap pager, then use `scroll-padding-top` to make each section align below the header instead of behind it; compare with using `scroll-margin-top` on the sections.",
+      "Wire up dot indicators: use `IntersectionObserver` (root = the carousel, threshold ~0.6) to set an `is-active` class on the dot for the visible slide, and make clicking a dot call `scrollIntoView({ inline: 'center', behavior: 'smooth' })`.",
+      "Compare `mandatory` vs `proximity` on a container whose items are *taller* than the snapport; document how `mandatory` can trap scrolling and how `proximity` (or `scroll-snap-align: none` on big items) fixes it."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a product gallery: a horizontal scroller that snaps each card to the START of the viewport, leaves a clean 24px gutter that does NOT count as part of the snapped card, clears a 56px sticky toolbar with no content shift, and steps exactly one card per swipe (no skipping). Cards are 240px wide.",
+      "starterHtml": "<header class=\"bar\">Toolbar</header>\n<div class=\"gallery\">\n  <article class=\"card\">A</article>\n  <article class=\"card\">B</article>\n  <article class=\"card\">C</article>\n  <article class=\"card\">D</article>\n  <article class=\"card\">E</article>\n</div>",
+      "starterCss": ".bar {\n  position: sticky; top: 0; height: 56px;\n  display: grid; place-items: center;\n  background: #111827; color: #f9fafb; font: 600 1rem system-ui;\n}\n.gallery {\n  display: flex;\n  gap: 24px;\n  overflow-x: auto;\n  /* TODO: turn on snapping + clear the toolbar */\n}\n.card {\n  flex: 0 0 240px;\n  height: 160px;\n  display: grid; place-items: center;\n  background: #e0f2fe; border-radius: 10px;\n  font: 700 1.5rem system-ui; color: #0369a1;\n  /* TODO: snap to start, don't count the gap, don't skip */\n}",
+      "solution": ".bar {\n  position: sticky; top: 0; height: 56px;\n  display: grid; place-items: center;\n  background: #111827; color: #f9fafb; font: 600 1rem system-ui;\n}\n.gallery {\n  display: flex;\n  gap: 24px;\n  overflow-x: auto;\n  scroll-snap-type: x mandatory;\n  scroll-padding-left: 24px;      /* snapport inset so card start sits past the gutter */\n  scroll-behavior: smooth;\n}\n.card {\n  flex: 0 0 240px;\n  height: 160px;\n  display: grid; place-items: center;\n  background: #e0f2fe; border-radius: 10px;\n  font: 700 1.5rem system-ui; color: #0369a1;\n  scroll-snap-align: start;\n  scroll-margin-left: 24px;       /* the gutter isn't part of the card's snap edge */\n  scroll-snap-stop: always;       /* exactly one card per swipe */\n}",
+      "hint": "Three separate offset/behavior tools: `scroll-snap-type: x mandatory` turns it on, `scroll-padding-left`/`scroll-margin-left` handle the gutter+toolbar offsets without moving pixels, and `scroll-snap-stop: always` enforces one-card stepping. The 56px toolbar is sticky (not in the scroll axis), so the inset you need on the horizontal scroller is the 24px gutter."
+    },
+    "cheatSheet": [
+      {"item": "scroll-snap-type: x mandatory;", "note": "Container: snap on X, must land on a point. Use y / both / inline / block too."},
+      {"item": "scroll-snap-type: y proximity;", "note": "Snap only when a target is near; safe for long/variable content."},
+      {"item": "scroll-snap-align: start | center | end;", "note": "Child: where the item meets the snapport. start is the workhorse."},
+      {"item": "scroll-snap-stop: always;", "note": "Child: can't be flung past -> true one-at-a-time stepping."},
+      {"item": "scroll-padding-top: 64px;", "note": "Container: inset snapport to clear sticky headers (no pixel shift)."},
+      {"item": "scroll-margin-left: 24px;", "note": "Child: push this item's snap edge out so gutters don't count."},
+      {"item": "overflow-x: auto;", "note": "Prerequisite: snapping needs a real scroll container on the axis."},
+      {"item": "scroll-behavior: smooth;", "note": "Animate programmatic/anchor scrolls; gate behind prefers-reduced-motion."},
+      {"item": "scroll-snap-type: both mandatory;", "note": "2D grids that snap on X and Y simultaneously."},
+      {"item": "IntersectionObserver, not scroll event", "note": "Read the active slide off the main thread for indicators."}
+    ],
+    "summary": "- Scroll Snap = `scroll-snap-type` on the **container** + `scroll-snap-align` on each **child**; the container must actually scroll (set `overflow`).\n- `mandatory` always rests on a snap point; `proximity` only snaps when near — use `proximity` for long/variable content to avoid trapping the user.\n- `scroll-snap-align: start | center | end` sets where the item meets the snapport; `scroll-snap-stop: always` gives true one-slide-per-gesture stepping.\n- Offsets are scroll-only: `scroll-padding` (container) clears sticky headers, `scroll-margin` (target) discounts gutters — never fake them with layout padding/margin.\n- It runs on the compositor (smooth, JS-free for the common cases); use `IntersectionObserver` for active-slide state and add accessible controls + `prefers-reduced-motion` guards.\n- Baseline widely available since ~2019; use `100dvh` for full-screen pagers and ignore the obsolete `scroll-snap-points-*` syntax."
+  },
+  "demos": ["live-editor"]
+}

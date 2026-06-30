@@ -1,0 +1,173 @@
+{
+  "id": "breakpoint-strategy",
+  "category": "responsive",
+  "title": "Breakpoint Strategy",
+  "icon": "🪜",
+  "level": "advanced",
+  "summary": "How to choose, name, and minimize breakpoints — let content (not devices) decide where layouts change.",
+  "tags": ["breakpoints", "responsive", "media-queries", "container-queries", "mobile-first", "design-tokens", "rwd"],
+  "sections": {
+    "definition": "A *breakpoint* is the viewport (or container) size at which your CSS switches from one layout to another. **Breakpoint strategy** is the set of decisions around them: how many you need, where to put them, how to name and store them, and increasingly — whether to use width breakpoints at all versus fluid, intrinsic techniques.\n\nThe naive mental model is \"a breakpoint per device\": 768px for tablet, 1024px for laptop, and so on. The senior mental model is the opposite: you *resize the browser until the design breaks*, and you put a breakpoint there. Breakpoints are an artifact of your content, not a catalog of hardware.\n\nA mature strategy combines three layers: (1) **intrinsic responsiveness** that needs no breakpoints (`flex-wrap`, `auto-fit`/`minmax`, `clamp()`), (2) **container queries** for component-level adaptation, and (3) a *small* set of named global breakpoints for the page-level shell. The goal is the fewest breakpoints that keep the design readable at every width — not the most.",
+    "whyItExists": "Before responsive design (Ethan Marcotte, 2010), the web was a pile of fixed-width layouts plus separate `m.example.com` mobile sites. Maintaining two codebases was expensive and they always drifted apart. Media queries let one HTML document re-flow across screens, and the breakpoint became the unit of that adaptation.\n\nEarly RWD then over-corrected into *device-driven* breakpoints copied from Bootstrap (xs/sm/md/lg/xl). That worked when devices clustered around a few sizes, but the device landscape exploded — foldables, ultrawides, split-screen tablets, font-zoom users — and pixel-perfect device targeting became a losing game.\n\nBreakpoint *strategy* exists to answer the question \"given infinite screen sizes, where do I actually need a rule change, and how do I keep that maintainable?\" The modern answer leans on intrinsic layout and container queries to *remove* breakpoints, then names the few that remain as tokens so they stay consistent across a codebase.",
+    "howItWorks": "Breakpoints are not a CSS feature — they are media/container *condition* matches evaluated by the cascade. Mechanically:\n\n- The browser computes the **viewport** (for `@media`) or the **query container's** size (for `@container`). For width media features it uses the *layout viewport* CSS pixels, which already account for `<meta name=\"viewport\">` and the device pixel ratio.\n- Each `@media`/`@container` block is a conditional group rule. When its condition evaluates true, the rules inside join the cascade at the rule's normal specificity; when false, they're inert. There is **no extra specificity** from being inside a media query — order and specificity still decide winners, so a later same-specificity rule beats an earlier one regardless of which block it's in.\n- On resize, the browser re-evaluates matching conditions, recomputes style, and re-runs layout. This is why overlapping or contradictory ranges cause flicker: two rules both match and the cascade picks by source order.\n- `min-width` is *mobile-first* (styles apply at that width and up); `max-width` is *desktop-first* (down to that width). Mixing both directions for the same property is the classic source of off-by-one gaps. The modern **range syntax** `@media (width >= 48rem)` removes the `min-`/`max-` ambiguity and the 0.02px gap hacks entirely.\n- Container queries (`@container`) work the same way but resolve against an ancestor declared with `container-type: inline-size`, so a component adapts to *its slot*, not the page.",
+    "syntax": [
+      {
+        "caption": "Modern mobile-first breakpoints with range syntax and rem units",
+        "lang": "css",
+        "code": ":root {\n  /* breakpoint tokens, in rem so they scale with user font size */\n  --bp-sm: 30rem;   /* ~480px */\n  --bp-md: 48rem;   /* ~768px */\n  --bp-lg: 64rem;   /* ~1024px */\n  --bp-xl: 80rem;   /* ~1280px */\n}\n\n/* base = smallest screen, no query needed */\n.grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }\n\n/* range syntax: no min-/max- ambiguity, no 0.02px gaps */\n@media (width >= 48rem) {\n  .grid { grid-template-columns: repeat(2, 1fr); }\n}\n@media (width >= 64rem) {\n  .grid { grid-template-columns: repeat(3, 1fr); }\n}\n\n/* a true band: only between md and lg */\n@media (48rem <= width < 64rem) {\n  .promo { display: none; }\n}"
+      },
+      {
+        "caption": "Container query breakpoint — component adapts to its slot, not the page",
+        "lang": "css",
+        "code": "/* the parent becomes a query container */\n.card-list {\n  container-type: inline-size;\n  container-name: cards;\n}\n\n/* base: stacked */\n.card { display: grid; gap: .5rem; }\n\n/* when the CONTAINER is wide enough, go side-by-side */\n@container cards (width >= 24rem) {\n  .card {\n    grid-template-columns: 8rem 1fr;\n    align-items: center;\n  }\n}\n\n/* container query units key off the container's size */\n.card h3 { font-size: clamp(1rem, 4cqi, 1.5rem); }"
+      },
+      {
+        "caption": "Breakpoints in a JS/Sass-free pipeline using custom media (PostCSS) and JS sync",
+        "lang": "css",
+        "code": "/* PostCSS custom-media plugin lets you name queries once */\n@custom-media --md (width >= 48rem);\n@custom-media --lg (width >= 64rem);\n\n.nav { display: none; }\n@media (--md) { .nav { display: flex; } }\n@media (--lg) { .nav { gap: 2rem; } }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "min-width / max-width",
+        "values": "<length> e.g. 48rem",
+        "description": "Legacy media features. min-width = mobile-first (this size and up); max-width = desktop-first (this size and down). Mixing both for one property is the main cause of overlap gaps."
+      },
+      {
+        "name": "width >= / <= / < / > (range syntax)",
+        "values": "(width >= 48rem), (30rem <= width < 64rem)",
+        "description": "Media Queries Level 4 range comparisons. Removes min-/max- naming and the 0.02px gap hack. Baseline since 2023 — preferred for new code."
+      },
+      {
+        "name": "@container",
+        "values": "@container <name>? (<feature>) { ... }",
+        "description": "Queries an ancestor's size instead of the viewport. Requires container-type: inline-size (or size) on that ancestor. The right tool for reusable components."
+      },
+      {
+        "name": "container-type",
+        "values": "normal | inline-size | size",
+        "description": "Opts an element in as a query container. inline-size measures width only (cheap, common); size measures both axes and requires the element to have a definite block size."
+      },
+      {
+        "name": "cqi / cqw / cqh / cqb",
+        "values": "<number>cqi etc.",
+        "description": "Container query length units. 1cqi = 1% of the container's inline size. Enables fluid type/spacing scoped to a component rather than the viewport (vw)."
+      },
+      {
+        "name": "clamp()",
+        "values": "clamp(min, preferred, max)",
+        "description": "Often a breakpoint *replacement*: scale a value fluidly between two anchors so you never need a query for that property at all."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Device-driven vs content-driven breakpoints on the same ruler",
+        "ascii": "Device-driven (brittle: chases hardware)\n 0      480     768     1024    1280    1920  px\n |-------|-------|-------|-------|-------|---->\n  phone   ?      tablet  laptop  desktop ultra\n  (gaps where real content already broke)\n\nContent-driven (resize til it breaks)\n 0           ~620        ~960            px\n |------------|------------|------------------>\n  1 col        2 col        3 col + sidebar\n  ^ break put exactly where the cards crammed"
+      },
+      {
+        "caption": "min-width (mobile-first) vs max-width (desktop-first) coverage",
+        "ascii": "min-width: 48rem   -> applies HERE ============>\n 0          48rem                          inf\n |............|==============================>\n  base styles  enhanced styles\n\nmax-width: 47.99rem -> applies HERE\n 0                 48rem                    inf\n <==================|.......................>\n  small overrides    base styles\n\nRange (cleanest): (48rem <= width < 64rem)\n 0      48rem            64rem             inf\n |......|================|...................>\n         exactly one band, no overlap"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is a breakpoint and how do you decide where to put one?",
+        "a": "A breakpoint is a viewport/container size where your CSS switches layouts via a media or container query. **You decide by content, not device:** widen or narrow the browser until the design becomes uncomfortable — text lines get too long, cards squish, a nav wraps awkwardly — and put the breakpoint exactly there. The old habit of copying device widths (768/1024) is brittle because the device landscape is effectively continuous now. A good answer also mentions starting from intrinsic techniques (`flex-wrap`, `auto-fit`/`minmax`, `clamp()`) so many 'breakpoints' disappear entirely, and only adding explicit queries for genuine layout-shape changes.",
+        "level": "junior"
+      },
+      {
+        "q": "Mobile-first vs desktop-first breakpoints — what's the difference and which do you default to?",
+        "a": "**Mobile-first** uses `min-width` (or `width >=`): the base styles target the smallest screen and you *add* complexity as width grows. **Desktop-first** uses `max-width`: the base targets large screens and you *override downward*. Default to mobile-first because: (1) the base layer ships to low-power devices without overriding anything, (2) min-width queries stack additively which is easier to reason about than a pile of overrides, and (3) progressive enhancement aligns with how the cascade wants to work. Desktop-first is acceptable when retrofitting a legacy desktop-only site where rewriting the base is too risky. Crucially, **don't mix directions for the same property** — that's how you get the 1px overlap/gap bugs. Use range syntax to sidestep the issue.",
+        "level": "mid"
+      },
+      {
+        "q": "Why are container queries a better breakpoint mechanism than media queries for component libraries?",
+        "a": "Media queries ask 'how big is the *viewport*?', but a reusable component doesn't know where it'll be placed — the same card might sit full-width on a landing page and in a narrow sidebar elsewhere. With media queries the card would flip to its wide layout in the sidebar simply because the *page* is wide, which is wrong. **Container queries** (`container-type: inline-size` + `@container`) make the component respond to *its own slot*, so it's correct in every context with no per-page overrides. This decouples components from the page shell, which is exactly what design systems need. Practically: reserve media queries for the top-level page shell (grid of regions, global nav), and use container queries inside each region. Pair with `cqi` units for fluid type that's scoped to the component. As of 2026, container queries are Baseline and safe to use; provide a graceful base layout for the rare engine without support.",
+        "level": "senior"
+      },
+      {
+        "q": "You inherit a codebase with 14 breakpoints scattered across 40 files, many off by a pixel. How do you fix the strategy?",
+        "a": "**Audit, then consolidate.** Step 1: grep every `@media`/`@container` and bucket the widths; you'll usually find they cluster around 4-5 real bands plus noise from copy-paste. Step 2: define a single source of truth — CSS custom properties or PostCSS `@custom-media` tokens (`--bp-md`, etc.) in rem — and replace literals with tokens. CSS custom properties can't be used directly in a media *condition*, so for the conditions themselves use `@custom-media`/Sass maps; use the `--bp-*` custom props anywhere inside rules. Step 3: switch to **range syntax** (`width >= 48rem`) to kill the off-by-one gaps and the 0.02px hacks. Step 4: delete breakpoints whose only job was something `clamp()`, `auto-fit`/`minmax`, or `flex-wrap` can do intrinsically — this is where most of the 14 evaporate. Step 5: push component-level adaptation down to container queries so the global set shrinks to the page shell. Step 6: add a visual-regression or Storybook range so the consolidation can't silently break a layout. The deliverable is *fewer, named, rem-based, range-syntax* breakpoints with a documented rationale for each.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Content-driven 3-tier layout (mobile-first, range syntax)",
+        "html": "<div class=\"layout\">\n  <header class=\"region head\">Header</header>\n  <nav class=\"region nav\">Nav</nav>\n  <main class=\"region main\">Main content</main>\n  <aside class=\"region aside\">Aside</aside>\n  <footer class=\"region foot\">Footer</footer>\n</div>",
+        "css": ".layout {\n  display: grid;\n  gap: .5rem;\n  /* base: everything stacked, one column */\n  grid-template-areas: 'head' 'nav' 'main' 'aside' 'foot';\n}\n.region { padding: 1rem; background: #e0e7ff; border-radius: .5rem; }\n.head { grid-area: head; } .nav { grid-area: nav; }\n.main { grid-area: main; background:#c7d2fe; }\n.aside { grid-area: aside; } .foot { grid-area: foot; }\n\n/* first real break: nav can sit beside content */\n@media (width >= 40rem) {\n  .layout {\n    grid-template-columns: 8rem 1fr;\n    grid-template-areas:\n      'head head'\n      'nav  main'\n      'nav  aside'\n      'foot foot';\n  }\n}\n\n/* second break: room for a 3-column shell */\n@media (width >= 60rem) {\n  .layout {\n    grid-template-columns: 8rem 1fr 12rem;\n    grid-template-areas:\n      'head head head'\n      'nav  main aside'\n      'foot foot foot';\n  }\n}",
+        "explanation": "Only **two** explicit breakpoints carry a five-region page. `grid-template-areas` lets each breakpoint *rename the layout* declaratively — no repositioning per element. The widths (40rem, 60rem) are where this content broke, not device sizes. Resize the preview slowly and watch the areas re-flow."
+      },
+      {
+        "title": "Container-query card: same component, two contexts",
+        "html": "<div class=\"col wide\">\n  <article class=\"card\">\n    <div class=\"thumb\"></div>\n    <div class=\"body\"><h3>Wide slot</h3><p>Side-by-side.</p></div>\n  </article>\n</div>\n<div class=\"col narrow\">\n  <article class=\"card\">\n    <div class=\"thumb\"></div>\n    <div class=\"body\"><h3>Narrow slot</h3><p>Stacked.</p></div>\n  </article>\n</div>",
+        "css": ".col { container-type: inline-size; margin-bottom: 1rem; }\n.wide { width: 100%; }\n.narrow { width: 14rem; }\n\n.card {\n  display: grid; gap: .5rem;\n  border: 1px solid #cbd5e1; border-radius: .5rem;\n  padding: .75rem; background:#fff;\n}\n.thumb { aspect-ratio: 16/9; background:#94a3b8; border-radius:.375rem; }\n.body h3 { margin:0; font-size: clamp(1rem, 5cqi, 1.4rem); }\n.body p { margin:.25rem 0 0; color:#475569; }\n\n/* the SAME rule, keyed to the container's width */\n@container (width >= 22rem) {\n  .card { grid-template-columns: 7rem 1fr; align-items: center; }\n}",
+        "explanation": "Identical markup and CSS for the card; the wide column triggers the side-by-side layout while the narrow column stays stacked — driven purely by each container's `inline-size`, with **zero** viewport media queries. Note `5cqi` makes the heading scale with the container, not the page."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Targeting device widths (iPhone = 375, iPad = 768) and adding a breakpoint per device.",
+        "fix": "Resize until *your* design breaks and put the breakpoint there. Devices are continuous now; content-driven bands survive new hardware without edits."
+      },
+      {
+        "mistake": "Mixing min-width and max-width for the same property, producing a 1px gap or double-applied band.",
+        "fix": "Pick one direction (mobile-first min-width) or use range syntax `(48rem <= width < 64rem)`. Stop writing `max-width: 767.98px` hacks."
+      },
+      {
+        "mistake": "Defining breakpoints in px so they ignore the user's font-size / browser zoom.",
+        "fix": "Use rem for breakpoint values. `@media (width >= 48rem)` scales with the user's root font size, helping zoom and accessibility users get the layout meant for their effective viewport."
+      },
+      {
+        "mistake": "Duplicating breakpoint literals across dozens of files, so they drift out of sync.",
+        "fix": "Define a single source of truth: PostCSS `@custom-media`, Sass map, or a documented token set. Reference the token everywhere; change it once."
+      },
+      {
+        "mistake": "Reaching for a media query when an intrinsic technique would remove the breakpoint entirely.",
+        "fix": "Try `flex-wrap`, `grid` `auto-fit`/`minmax`, and `clamp()` first. Many card grids and fluid type needs zero breakpoints. Add queries only for genuine layout-*shape* changes."
+      }
+    ],
+    "performance": "Breakpoints themselves are cheap to evaluate, but the **work they trigger** is not free. Each matched media/container change recomputes style and re-runs layout for the affected subtree; during an active resize the browser re-evaluates conditions on every frame, so a breakpoint that flips an expensive property (changing `display`, swapping `grid-template`, toggling large background images) can cause visible jank while dragging the window.\n\nContainer queries add a small layout-containment cost: an element with `container-type: inline-size` establishes containment on the inline axis, which is usually a *win* (it isolates layout) but means you shouldn't slap `container-type` on huge ancestors unnecessarily. Avoid `container-type: size` unless you truly need block-axis queries, since it requires a definite height and can cause collapse surprises.\n\nMeasure with DevTools: the Performance panel shows 'Recalculate Style' and 'Layout' events spiking on resize; the Rendering tab's paint-flashing reveals which regions repaint at each breakpoint. Prefer transitions on compositor-friendly properties (`transform`, `opacity`) over animating layout across a breakpoint. The biggest real-world cost is usually loading the *wrong asset* (a desktop hero on mobile), so pair breakpoints with `srcset`/`sizes` and `<picture>` rather than CSS-only image swaps.",
+    "browserCompat": "**Media query range syntax** (`width >= 48rem`) is Baseline (widely available since 2023, all current Chrome/Edge/Firefox/Safari) — safe for production; if you must support very old engines, PostCSS `postcss-media-minmax` downcompiles it to `min-/max-`. **Container queries** (`container-type`, `@container`) and **container query units** (`cqi`/`cqw`) reached Baseline across all major browsers in 2023; treat as standard in 2026, but write a sensible non-queried base layout so unsupported edge engines still get a usable view. `@custom-media` is **not** native — it ships only via PostCSS at build time. \n\nMobile Safari quirks: the dynamic toolbar makes `vh`/viewport height jump as the URL bar shows/hides — use `svh`/`lvh`/`dvh` (Baseline) when a breakpoint depends on height, and be aware width media features use the layout viewport, so a missing `<meta name=\"viewport\" content=\"width=device-width\">` makes everything report ~980px. Always include that meta tag. As ever, verify specifics on caniuse/MDN rather than memorizing version numbers.",
+    "bestPractices": [
+      "Start without breakpoints: reach for flex-wrap, grid auto-fit/minmax, and clamp() first; add a query only when the layout shape must change.",
+      "Make breakpoints content-driven — resize until it breaks — not a catalog of device widths.",
+      "Default to mobile-first min-width / range syntax so styles stack additively and the base ships to weak devices unmodified.",
+      "Express breakpoints in rem, not px, so they respect user font-size and zoom.",
+      "Keep a single source of truth for breakpoint values (custom-media / Sass map / token doc) and reference it everywhere.",
+      "Prefer range syntax (width >= 48rem) over min-/max- to eliminate overlap gaps and 0.02px hacks.",
+      "Push component adaptation to container queries; reserve media queries for the page shell.",
+      "Document why each breakpoint exists; if you can't justify it, delete it. Fewer, intentional breakpoints beat many incidental ones."
+    ],
+    "relatedConcepts": ["media-queries", "mobile-first", "fluid-layouts", "grid-responsive", "grid-autofit-autofill", "units"],
+    "exercises": [
+      "Take a 3-card row that overflows on small screens and make it responsive with ZERO media queries using grid auto-fit + minmax + clamp. Note where it naturally re-flows.",
+      "Convert a desktop-first stylesheet (all max-width queries) to mobile-first min-width/range syntax for one component, and verify there are no 1px gaps by resizing through each boundary.",
+      "Replace hard-coded px breakpoints in a file with rem-based tokens defined once (custom properties for rules, @custom-media or a Sass map for conditions). Confirm browser zoom now changes which layout you get.",
+      "Rebuild a card so it adapts to its container with @container + cqi units instead of @media, then drop the same card into a wide region and a narrow sidebar and confirm both look right untouched.",
+      "Audit a real page: list every breakpoint, bucket the widths, and propose the minimum set. Justify or delete each one.",
+      "Add a height-aware breakpoint using dvh/svh (e.g. compact a header when the visible viewport is short) and test it in mobile Safari's collapsing-toolbar behavior."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a dashboard shell with a sidebar, main area, and a widget strip. Requirements: mobile-first, range syntax, rem-based breakpoint tokens, and only TWO explicit breakpoints. Below the first break the sidebar appears beside the main; above the second break a right-hand widget rail joins. Use grid-template-areas so each breakpoint renames the layout.",
+      "starterHtml": "<div class=\"shell\">\n  <header class=\"r head\">Header</header>\n  <nav class=\"r side\">Sidebar</nav>\n  <main class=\"r main\">Main</main>\n  <aside class=\"r rail\">Widgets</aside>\n</div>",
+      "starterCss": ":root {\n  --bp-md: 44rem;\n  --bp-lg: 64rem;\n}\n.shell {\n  display: grid;\n  gap: .5rem;\n  /* TODO: base single-column areas */\n}\n.r { padding: 1rem; background:#e0e7ff; border-radius:.5rem; }\n.main { background:#c7d2fe; }\n\n/* TODO: two breakpoints with range syntax */",
+      "solution": ":root {\n  --bp-md: 44rem;\n  --bp-lg: 64rem;\n}\n.shell {\n  display: grid;\n  gap: .5rem;\n  grid-template-columns: 1fr;\n  grid-template-areas:\n    'head'\n    'side'\n    'main'\n    'rail';\n}\n.r { padding: 1rem; background:#e0e7ff; border-radius:.5rem; }\n.main { background:#c7d2fe; }\n.head { grid-area: head; }\n.side { grid-area: side; }\n.main { grid-area: main; }\n.rail { grid-area: rail; }\n\n@media (width >= 44rem) {\n  .shell {\n    grid-template-columns: 10rem 1fr;\n    grid-template-areas:\n      'head head'\n      'side main'\n      'side rail';\n  }\n}\n\n@media (width >= 64rem) {\n  .shell {\n    grid-template-columns: 10rem 1fr 14rem;\n    grid-template-areas:\n      'head head head'\n      'side main rail';\n  }\n}",
+      "hint": "Define the single-column area map as the base, then let each @media block re-declare grid-template-columns AND grid-template-areas together — the area names move, the elements don't."
+    },
+    "cheatSheet": [
+      { "item": "@media (width >= 48rem) { ... }", "note": "Modern mobile-first range syntax — no min-/max- ambiguity." },
+      { "item": "@media (48rem <= width < 64rem) { ... }", "note": "A single closed band; no overlap with neighbors." },
+      { "item": "rem breakpoints, never px", "note": "Respects user font-size and zoom." },
+      { "item": "container-type: inline-size; @container (width >= 24rem)", "note": "Component responds to its slot, not the viewport." },
+      { "item": "1cqi = 1% of container inline size", "note": "Fluid type/space scoped to a component (vs vw for viewport)." },
+      { "item": "grid auto-fit + minmax + clamp", "note": "Often replaces a breakpoint entirely — try it first." },
+      { "item": "@custom-media --md (width >= 48rem)", "note": "Single source of truth for query conditions (PostCSS, build-time)." },
+      { "item": "svh / lvh / dvh", "note": "Stable height units for mobile-Safari toolbar; use in height breakpoints." },
+      { "item": "<meta name=viewport content=\"width=device-width\">", "note": "Required or width media features report ~980px on mobile." },
+      { "item": "Resize until it breaks", "note": "The one-line breakpoint-placement rule." }
+    ],
+    "summary": "- **Breakpoints are content-driven, not device-driven** — resize until the design breaks and put the rule there.\n- **Fewer is better:** remove breakpoints with intrinsic techniques (flex-wrap, auto-fit/minmax, clamp) before adding queries.\n- **Default mobile-first** with `min-width`/range syntax; never mix directions for one property — range syntax kills the 1px gaps.\n- **Use rem** so breakpoints honor font-size and zoom, and keep a **single source of truth** for the values.\n- **Container queries for components, media queries for the page shell** — that split keeps reusable components correct everywhere.\n- All of the above (range syntax, container queries, cqi units, dvh) are Baseline in 2026, but always ship a sensible non-queried base layout."
+  },
+  "demos": ["responsive-preview"]
+}

@@ -1,0 +1,174 @@
+{
+  "id": "border-radius",
+  "category": "styling",
+  "title": "Border Radius",
+  "icon": "⬭",
+  "level": "beginner",
+  "summary": "Round box corners with one to eight radii — pills, circles, squircles, and asymmetric blobs — using a precise per-corner ellipse model.",
+  "tags": ["border-radius", "corners", "rounding", "pill", "circle", "styling", "shapes"],
+  "sections": {
+    "definition": "`border-radius` rounds the corners of an element's box. In plain terms: give it a length and the sharp 90-degree corners become arcs. `border-radius: 8px` makes every corner a quarter-circle with an 8px radius.\n\nUnder the hood each corner is not a circle but an *ellipse*. You can give a corner two radii — a horizontal one and a vertical one — and the corner becomes a quarter-ellipse. The familiar single-value form (`8px`) is just shorthand for an ellipse whose two radii are equal (a circle).\n\nThe rounding clips the border, the background, *and* the padding/content box edges along that arc. It does **not**, by default, clip overflowing child content — for that you also need `overflow: hidden` (or `clip`). Percentages are resolved against the box's own dimensions: the horizontal radius against width, the vertical radius against height, which is the trick behind perfect circles and pills.\n\nIt is a shorthand: `border-radius` expands to four longhands (`border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius`, `border-bottom-left-radius`), each of which itself holds two values (horizontal / vertical)."
+    ,
+    "whyItExists": "Before `border-radius` (a CSS3 feature now ancient and universal), rounded corners were genuinely painful. The standard hack was the *sliding-doors / nine-slice* technique: slice a rounded rectangle into corner images, lay them into nested `<div>`s or background-positioned sprites, and stretch the middle. Designers shipped 4–9 tiny PNGs per button and a wall of wrapper markup. Resizing or recoloring meant re-exporting assets.\n\nAlternatives were worse: GIF/PNG corner images that fixed the radius and color, JavaScript libraries like `curvyCorners` that drew dozens of 1px divs, or VML on old IE. All of them broke on zoom, hurt accessibility, and bloated the DOM.\n\n`border-radius` solved this by making rounding a native, resolution-independent, animatable property. One declaration replaces nine images and the wrappers, scales crisply at any zoom or DPI, inherits the element's background and border automatically, and costs essentially nothing to render."
+    ,
+    "howItWorks": "Mechanically, `border-radius` defines, for each of the four corners, an ellipse (or circle) whose two radii determine how the corner curves. The browser then constructs the border edge, padding edge, and content edge as paths that follow those arcs.\n\nKey mechanics:\n\n- **Two radii per corner.** Each longhand stores a horizontal and a vertical radius. `border-top-left-radius: 30px 10px` is a quarter-ellipse 30px wide, 10px tall. The shorthand's `/` separates the horizontal set from the vertical set: `border-radius: 30px / 10px`.\n- **Percentage resolution.** Horizontal radii resolve against the *border-box width*, vertical radii against the *border-box height*. `border-radius: 50%` therefore yields an ellipse touching all four edge midpoints; on a square it's a circle.\n- **Overlap clamping.** If the sum of adjacent corner radii on a side exceeds that side's length, the browser scales *all* radii down by a common factor `f` (the minimum of width/(sum of horizontal pairs) and height/(sum of vertical pairs)) so corners never overlap. This is why `border-radius: 9999px` reliably produces a pill: the value is clamped to half the shorter side.\n- **Border interaction.** When a visible border is present, the *outer* arc uses your radius and the *inner* arc is reduced by the border width — concentric, not parallel-offset — which keeps stroke thickness visually even around the curve.\n- **Rendering pass.** Corner geometry is computed during layout/paint; it shapes the painted background and border but does not affect layout box size. Animating it triggers paint, not reflow.\n- **Clipping content.** The visual box is rounded, but children can still paint outside the arc unless you add `overflow: hidden|clip` (and note `overflow: clip` is the cheaper modern choice when you don't need scrolling)."
+    ,
+    "syntax": [
+      {
+        "caption": "Shorthand: 1, 2, 3, and 4 value forms (all corners -> per corner)",
+        "lang": "css",
+        "code": "/* 1 value: all four corners */\n.box { border-radius: 12px; }\n\n/* 2 values: top-left & bottom-right | top-right & bottom-left */\n.box { border-radius: 12px 4px; }\n\n/* 3 values: top-left | top-right & bottom-left | bottom-right */\n.box { border-radius: 12px 4px 24px; }\n\n/* 4 values: TL | TR | BR | BL  (clockwise from top-left) */\n.box { border-radius: 12px 4px 24px 0; }\n\n/* mixed units are fine */\n.box { border-radius: 1rem 0 50% 8px; }"
+      },
+      {
+        "caption": "Elliptical corners with the slash, and per-corner longhands",
+        "lang": "css",
+        "code": "/* horizontal radii / vertical radii  (each side 1-4 values) */\n.box { border-radius: 30px / 10px; }          /* all corners 30x10 ellipse */\n.box { border-radius: 10% 30% 50% 70% / 5% 15% 25% 35%; }\n\n/* longhands: each takes <h> <v> */\n.card {\n  border-top-left-radius: 8px;\n  border-top-right-radius: 8px;\n  border-bottom-right-radius: 24px 12px; /* elliptical */\n  border-bottom-left-radius: 0;\n}"
+      },
+      {
+        "caption": "The four bread-and-butter shapes",
+        "lang": "css",
+        "code": "/* perfect circle (element must be square) */\n.circle { width: 80px; height: 80px; border-radius: 50%; }\n\n/* pill / capsule (clamps to half the shorter side) */\n.pill { padding: 8px 16px; border-radius: 9999px; }\n\n/* one rounded corner */\n.tab { border-radius: 12px 12px 0 0; }\n\n/* asymmetric 'blob' */\n.blob { border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "border-radius",
+        "values": "1-4 <length-percentage> [ / 1-4 <length-percentage> ]?",
+        "description": "Shorthand for all four corners. Values before / are horizontal radii; after / are vertical radii. Corner order is clockwise from top-left."
+      },
+      {
+        "name": "border-top-left-radius",
+        "values": "<length-percentage>{1,2}",
+        "description": "Single corner. One value = circular; two values = horizontal then vertical radius (elliptical). Same pattern for -top-right-, -bottom-right-, -bottom-left-."
+      },
+      {
+        "name": "<length>",
+        "values": "px, rem, em, ch, vw, etc.; non-negative",
+        "description": "Absolute or relative radius. Negative values are invalid and ignored. Logical/relative units (rem) scale with type and zoom."
+      },
+      {
+        "name": "<percentage>",
+        "values": "0%-... ; non-negative",
+        "description": "Horizontal % resolves against border-box width, vertical % against height. 50% on a square = circle; on a rectangle = ellipse touching edge midpoints."
+      },
+      {
+        "name": "/ (slash)",
+        "values": "separator in shorthand",
+        "description": "Splits horizontal radii (left) from vertical radii (right). Without it, each value is used for both axes (circular corners)."
+      },
+      {
+        "name": "0 / none-equivalent",
+        "values": "0 or 0px",
+        "description": "A square corner. There is no `none` keyword; the initial value is 0. Use 0 to selectively un-round one corner."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Corner order and which value maps where (clockwise from top-left)",
+        "ascii": "border-radius: TL  TR  BR  BL ;\n\n        TL ___________________ TR\n         /                     \\\n        |                       |\n        |        the box        |\n        |                       |\n         \\ ___________________ /\n        BL                     BR\n\n 1 val  -> TL=TR=BR=BL\n 2 vals -> a b      -> TL=BR=a , TR=BL=b\n 3 vals -> a b c    -> TL=a , TR=BL=b , BR=c\n 4 vals -> a b c d  -> TL=a , TR=b , BR=c , BL=d"
+      },
+      {
+        "caption": "One corner is a quarter-ellipse: horizontal radius vs vertical radius",
+        "ascii": "border-top-left-radius: 30px 10px;   (h=30 v=10)\n\n   v=10 |.\n        | '.\n        |    '. _\n        |       '----._______\n        +----------------------\n          h=30\n\n  h == v  -> circular quarter (a true round corner)\n  h  > v  -> wide, shallow sweep\n  h  < v  -> tall, steep sweep"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "How do you make a perfect circle, and why does `border-radius: 50%` sometimes give an oval instead?",
+        "a": "Set `border-radius: 50%` on an element whose width equals its height. Percentages resolve per-axis — horizontal radius against width, vertical against height — so 50% means \"half of each dimension.\" On a square that's a circle; on a non-square box it's an ellipse (oval). If you see an oval, the element isn't actually square: check that width === height, and that `box-sizing`, borders, and padding aren't skewing one dimension. Reliable square + circle pattern: fixed `width`/`height` (or `aspect-ratio: 1` with one dimension set), plus `border-radius: 50%`. A common gotcha is rounding an inline or auto-height element where the height is content-driven.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the `/` syntax in `border-radius` and how the 1–4 value forms expand.",
+        "a": "The shorthand has two groups separated by `/`. Values **before** the slash are the four corners' **horizontal** radii; values **after** are the four corners' **vertical** radii. Each group independently follows the 1–4 value expansion (TL, TR, BR, BL clockwise): 1 value applies to all corners, 2 = TL/BR then TR/BL, 3 = TL, TR&BL, BR, 4 = each corner explicitly.\n\nSo `border-radius: 10px 20px / 30px 40px` means TL = 10/30 (h/v), TR = 20/40, BR = 10/30, BL = 20/40. Without a slash, each value is used for **both** axes, giving circular corners. The slash is exactly what lets you build elliptical corners and organic 'blob' shapes (e.g. `42% 58% 70% 30% / 45% 45% 55% 55%`).",
+        "level": "mid"
+      },
+      {
+        "q": "What happens when adjacent corner radii are larger than the side they share? Walk through the clamping.",
+        "a": "The spec defines an overlap-prevention step. For each side the browser computes the ratio of the side length to the sum of the two corner radii touching it (per axis). It takes the **minimum** ratio `f` across all sides; if `f < 1`, it multiplies **every** radius by `f`. This uniform scale-down keeps the shape proportional and guarantees no two corners overlap.\n\nPractical consequences: (1) `border-radius: 9999px` on a button doesn't blow up — it clamps to half the shorter side, producing a clean pill, which is why `9999px` (or `100vmax`) is the idiomatic 'maximum rounding' value. (2) On a square, `border-radius: 50%` is already the maximum before it would distort, giving a circle. (3) If you set huge radii on only some corners, the *uniform* scaling can shrink corners you didn't expect because clamping is global, not per-corner. Staff-level point: this is why you should reason about radii relative to box dimensions, not in isolation.",
+        "level": "senior"
+      },
+      {
+        "q": "You're building a card with a visible border and an image that fills it edge-to-edge. The image's square corners poke past the rounded card. How do you fix it, and what are the performance and stacking implications?",
+        "a": "The card's `border-radius` rounds the *card's* box, but a child image paints its own square corners on top. Three robust fixes:\n\n1. **Clip the container:** add `overflow: hidden` (or the cheaper `overflow: clip` when you don't need scroll/scroll-anchoring) to the card. Children are then clipped to the rounded border-box. This is the standard answer.\n2. **Round the child too:** give the image matching `border-radius`. Fine for a single child, brittle if corners differ or there are multiple children.\n3. **Use `mask`/`clip-path`** for non-rectangular needs.\n\nImplications: `overflow: hidden` establishes a new block formatting context and clips, which can interfere with sticky positioning, box-shadows on children spilling out, and tooltips/popovers that need to escape the card. It can also force the element onto its own paint layer in some engines. `overflow: clip` avoids creating a scroll container and is generally cheaper, but is slightly newer (still Baseline). For an image specifically, `border-radius` is paint-only — no reflow — and clipping a static subtree is inexpensive; the cost shows up only if the clipped subtree animates or composites. If popovers must escape, prefer rounding the child over clipping the parent, or render the popover in a portal/top layer.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Shape gallery: circle, pill, tab, notched, blob",
+        "html": "<div class=\"gallery\">\n  <div class=\"shape circle\">50%</div>\n  <div class=\"shape pill\">pill</div>\n  <div class=\"shape tab\">tab</div>\n  <div class=\"shape mixed\">mixed</div>\n  <div class=\"shape blob\">blob</div>\n</div>",
+        "css": ".gallery {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 16px;\n  align-items: center;\n  font-family: system-ui, sans-serif;\n  font-size: 13px;\n}\n.shape {\n  display: grid;\n  place-items: center;\n  width: 90px;\n  height: 90px;\n  background: #4f46e5;\n  color: #fff;\n}\n.circle { border-radius: 50%; }\n.pill   { width: 120px; height: 44px; border-radius: 9999px; }\n.tab    { border-radius: 16px 16px 0 0; }\n.mixed  { border-radius: 8px 28px 8px 28px; }\n.blob   { border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; }",
+        "explanation": "Notice each shape comes from one declaration. `.circle` needs a square box for 50% to be a circle. `.pill` uses `9999px`, which clamps to half the 44px height. `.tab` rounds only the top corners (`0 0` keeps the bottom square). `.blob` uses the `/` form so each corner is a distinct ellipse — change the percentages to morph it."
+      },
+      {
+        "title": "Pill button with a visible, concentric border",
+        "html": "<button class=\"btn\">Subscribe</button>\n<button class=\"btn ghost\">Cancel</button>",
+        "css": ".btn {\n  font: 600 15px system-ui, sans-serif;\n  padding: 10px 22px;\n  border-radius: 9999px;          /* full pill */\n  border: 2px solid #4f46e5;\n  background: #4f46e5;\n  color: #fff;\n  cursor: pointer;\n  transition: border-radius .2s ease, transform .1s ease;\n}\n.btn.ghost {\n  background: transparent;\n  color: #4f46e5;\n}\n.btn:hover { transform: translateY(-1px); }\n.btn:active { border-radius: 12px; } /* animatable radius */",
+        "explanation": "The 2px border follows the rounded outer edge with a concentric inner arc, so the stroke stays visually even all the way around the pill. `border-radius` is animatable, so `:active` smoothly morphs the pill into a softer rounded-rect. Because the value is `9999px`, the radius auto-clamps to half the button's height regardless of padding/content width."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `border-radius: 50%` on a non-square element and expecting a circle — you get an oval.",
+        "fix": "Make the box square first: set equal `width`/`height`, or use `aspect-ratio: 1` with one dimension. Percentages resolve per-axis, so 50% only yields a circle when width === height."
+      },
+      {
+        "mistake": "Rounding a parent but the child image/video still shows square corners spilling over the curve.",
+        "fix": "Add `overflow: hidden` (or `overflow: clip` when you don't need a scroll container) to the rounded parent, or give the child a matching `border-radius`."
+      },
+      {
+        "mistake": "Confusing the comma/slash: writing `border-radius: 10px, 20px` or misreading `30px / 10px` as two corners.",
+        "fix": "Corner values are space-separated, never comma-separated. The `/` splits horizontal radii from vertical radii (elliptical corners), it does not separate corners."
+      },
+      {
+        "mistake": "Setting a fixed pixel radius on a pill so it looks wrong when the element resizes or font scales.",
+        "fix": "Use a very large value like `9999px` (or `100vmax`) for true pills — it clamps to half the shorter side at any size. Reserve small fixed `px`/`rem` radii for cards and inputs."
+      }
+    ],
+    "performance": "`border-radius` is cheap. It affects **paint**, not **layout**: changing a radius does not reflow the document because the box dimensions are unchanged — only the painted border/background edge differs. Animating `border-radius` therefore triggers repaint of that element (and is generally smooth for small/isolated elements), but it is **not** GPU-compositor-accelerated the way `transform`/`opacity` are, so animating radius on many elements or on a large area each frame can drop frames. If you need buttery morphs at scale, prefer animating `transform`/`clip-path`, or keep radius animations to small, isolated elements.\n\nThe real cost driver is **clipping**: pairing `border-radius` with `overflow: hidden` to clip rounded content forces the browser to apply a clip path and, in some engines, promote the element to its own paint/composite layer — especially if the subtree scrolls or animates. `overflow: clip` is the lighter option when you only need clipping (no scroll container, no new BFC scroll behavior). Anti-aliasing rounded edges over an animated/blurred backdrop (e.g. `backdrop-filter`) is also more expensive than a plain rect.\n\nHow to measure: open DevTools Performance/Rendering, enable 'Paint flashing' to see repaint regions when radius changes, and check 'Layer borders' to confirm whether clipping promoted an extra layer. If a radius animation is janky, move the motion to `transform` and let the static radius do the rounding."
+    ,
+    "browserCompat": "`border-radius` is **Baseline: Widely available** — supported in every modern browser for well over a decade. You do **not** need vendor prefixes; `-webkit-border-radius` and `-moz-border-radius` (and the old `-moz-border-radius-topleft` longhand spelling) are obsolete and safe to drop unless you must support pre-2012 browsers, which essentially no project does in 2026.\n\nThe elliptical `/` syntax, percentage radii, per-corner longhands, and overlap clamping are all part of that same widely-supported baseline. Animating `border-radius` is also broadly supported.\n\nMobile Safari notes/quirks: (1) The classic 'rounded corner not clipping content during a CSS transform/scroll on iOS' bug is largely historical, but if you ever see a child escape a rounded, transformed/overflow-clipped container on older iOS, a common workaround is adding `transform: translateZ(0)` or `isolation: isolate` to the clipping parent. (2) `overflow: clip` is newer than `overflow: hidden` — it's Baseline now but verify on your minimum-supported iOS if you target very old devices. As always, check caniuse.com for the exact version matrix when you have a hard legacy requirement."
+    ,
+    "bestPractices": [
+      "Use a large value (`9999px` or `100vmax`) for pills/capsules so the corner auto-clamps to half the shorter side at any size — don't hardcode half the height.",
+      "Use `50%` for circles, but guarantee a square box (equal width/height or `aspect-ratio: 1`) first.",
+      "Scale card/input radii with `rem` (or a CSS custom property like `--radius`) so they track the type scale and respect user zoom; reserve raw `px` for hairline details.",
+      "When a rounded container holds full-bleed media or children that overflow the curve, add `overflow: clip` (or `hidden`) — but be aware it can clip box-shadows and trap popovers.",
+      "Don't animate `border-radius` across many/large elements every frame; for performant motion animate `transform`/`opacity` and keep the radius static.",
+      "Prefer the four-value shorthand over four longhands for related corners; reach for longhands only when corners genuinely differ semantically (e.g. theming one corner).",
+      "Drop legacy `-webkit-`/`-moz-` border-radius prefixes — they add noise with no modern benefit.",
+      "Centralize a small radius token set (e.g. sm/md/lg/full) in custom properties instead of sprinkling magic numbers across components."
+    ],
+    "relatedConcepts": ["box-model", "borders", "box-shadow", "overflow", "clip-path", "aspect-ratio", "background"],
+    "exercises": [
+      "Create three boxes: a perfect 100px circle, a pill button, and a 'speech bubble' card with only the bottom-left corner square. Use exactly one `border-radius` declaration each.",
+      "Take a 200x120 rectangle and apply `border-radius: 50%`, then `border-radius: 60px / 30px`. Explain in a comment why the first is an ellipse and predict the second's shape before testing.",
+      "Build a tabbed bar where the active tab has `border-radius: 8px 8px 0 0` and inactive tabs are square; round only the outermost top corners of the whole bar.",
+      "Make a card with a full-bleed image header. First reproduce the bug (image corners poking out), then fix it two different ways (clip the parent vs. round the child) and note a tradeoff of each.",
+      "Animate a square into a circle on hover using only `border-radius` transition, then redo the same visual morph using `clip-path`/`transform` and compare smoothness in DevTools paint flashing.",
+      "Recreate an organic 'blob' avatar frame using the `/` elliptical syntax, then animate between two blob shapes by transitioning the per-corner percentages."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive 'pill toggle' switch face: a capsule track that is a true pill at any height, containing a circular knob pushed to the right. The knob must be a perfect circle and the track a perfect pill no matter what height you give the track. Do it with border-radius only (no extra wrappers, no JS).",
+      "starterHtml": "<div class=\"track\">\n  <div class=\"knob\"></div>\n</div>",
+      "starterCss": ".track {\n  width: 64px;\n  height: 34px;\n  background: #4f46e5;\n  padding: 4px;\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  /* TODO: make this a true pill */\n}\n.knob {\n  width: 26px;\n  height: 26px;\n  background: #fff;\n  /* TODO: make this a perfect circle */\n}",
+      "solution": ".track {\n  width: 64px;\n  height: 34px;\n  background: #4f46e5;\n  padding: 4px;\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  box-sizing: border-box;\n  border-radius: 9999px;   /* clamps to half the height -> true pill */\n}\n.knob {\n  width: 26px;\n  height: 26px;\n  background: #fff;\n  border-radius: 50%;      /* square box -> perfect circle */\n  flex: 0 0 auto;          /* don't let flex squish it into an oval */\n}",
+      "hint": "For the track use a radius far bigger than its height so clamping handles it; for the knob keep it square and add flex: 0 0 auto so the flexbox can't stretch/shrink it into an ellipse."
+    },
+    "cheatSheet": [
+      {"item": "border-radius: 8px;", "note": "All four corners, circular, 8px." },
+      {"item": "border-radius: 8px 0 8px 0;", "note": "TL TR BR BL — clockwise from top-left." },
+      {"item": "border-radius: 50%;", "note": "Circle on a square box; ellipse on a rectangle." },
+      {"item": "border-radius: 9999px;", "note": "Pill/capsule — clamps to half the shorter side." },
+      {"item": "border-radius: 30px / 10px;", "note": "Elliptical corners: h-radius / v-radius." },
+      {"item": "border-radius: 10% 30% 50% 70% / 45% 45% 55% 55%;", "note": "Organic blob via per-corner ellipses." },
+      {"item": "border-top-left-radius: 8px 16px;", "note": "Single corner, elliptical (h then v)." },
+      {"item": "overflow: clip;  /* on rounded parent */", "note": "Clip child media to the rounded box (cheaper than hidden)." },
+      {"item": "transition: border-radius .2s;", "note": "Radius is animatable (paint, not layout)." },
+      {"item": "border-radius: 0;", "note": "Reset/square a corner — there is no `none` keyword." }
+    ],
+    "summary": "- `border-radius` rounds corners; each corner is really a quarter-**ellipse** (two radii), and the single-value form is just an equal-radii circle.\n- Shorthand goes **clockwise from top-left** (TL TR BR BL); the **`/`** separates horizontal radii from vertical radii for elliptical corners.\n- **Percentages resolve per-axis** (h against width, v against height): `50%` is a circle only on a square; `9999px` makes a self-clamping pill.\n- It's **paint-only** (no reflow) and animatable, but pairing it with `overflow: hidden/clip` to contain children is where the real cost and side effects (clipped shadows, trapped popovers) appear.\n- Baseline everywhere — drop the old `-webkit-`/`-moz-` prefixes; tokenize your radii (sm/md/lg/full) instead of scattering magic numbers."
+  },
+  "demos": ["live-editor"]
+}

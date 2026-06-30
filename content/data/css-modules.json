@@ -1,0 +1,249 @@
+{
+  "id": "css-modules",
+  "category": "architecture",
+  "title": "CSS Modules",
+  "icon": "📦",
+  "level": "intermediate",
+  "summary": "Build-time scoped CSS: author plain .module.css, import class names as a JS object, ship hashed globally-unique selectors.",
+  "tags": [
+    "css-modules",
+    "scoping",
+    "css-architecture",
+    "bundler",
+    "composition",
+    "hashing",
+    "build-tooling"
+  ],
+  "sections": {
+    "definition": "**CSS Modules** is a build-time convention (not a browser feature) where every CSS file is locally scoped *by default*. You write a file named `Button.module.css` with ordinary class selectors, `import styles from './Button.module.css'` in your component, and reference `styles.primary` instead of a hard-coded string.\n\nDuring the build, a loader (in webpack, Vite, Parcel, esbuild, etc.) rewrites each class name into a globally-unique mangled name like `Button_primary__3xZk9`, and hands your JS a plain object mapping the *original* name (`primary`) to the *generated* name (`Button_primary__3xZk9`). The rendered HTML carries the mangled class; the JS object is the only thing that knows the mapping.\n\nThe payoff: **collision-free, component-local class names with zero naming discipline**. You can name a class `.title` in fifty files and they will never clash, because the bundler guarantees uniqueness for you. It is the build-tool answer to the same problem BEM solves by hand and CSS-in-JS solves at runtime.\n\nCrucially, the *output is plain CSS* in a static `.css` file. There is no runtime style injection, no JS-evaluated styles, no extra bytes of framework — it is the same performance profile as a hand-written stylesheet, just with guaranteed-unique selectors.",
+    "whyItExists": "**Before CSS Modules**, the global namespace was CSS's original sin. Every class you wrote lived in one flat global scope shared by every file on the page. Two engineers each writing `.card` in different features would silently overwrite each other, with the *cascade and source order* (not intent) deciding the winner. Teams fought this with naming conventions like BEM (`.card__title--featured`), which work but require constant manual discipline and verbose markup, and break the moment someone forgets the convention.\n\nThe deeper pain: you could never **delete** CSS confidently. Because any selector might be used by any file, dead-code elimination was guesswork. Stylesheets only ever grew.\n\n**CSS Modules (2015, born from the webpack/React ecosystem) flipped the default to local.** A class only escapes its file if you explicitly opt into `:global`. Suddenly names are private, collisions are structurally impossible, and the import graph tells the bundler exactly which CSS a component uses — enabling tree-shaking and code-splitting of styles.\n\n**Before:** `.btn` in `header.css` clobbers `.btn` in `footer.css`; you rename to `.header-btn`/`.footer-btn` by hand forever.\n\n**After:** both files write `.btn`; the build emits `header_btn__a1` and `footer_btn__b2`; they coexist, and each component imports only its own.",
+    "howItWorks": "The whole mechanism is a **build-time transform** plus a tiny indirection in your JS. There are four moving parts:\n\n**1. Detection.** The loader treats any file matching a pattern (conventionally `*.module.css`) as a CSS Module. Files without `.module` stay global.\n\n**2. Local-by-default scoping.** Every class and id selector in the file is rewritten to a unique token. The default generator in dev is `[name]__[local]__[hash:base64:5]` (e.g. `Button__primary__3xZk9`); in production it's often just `[hash:base64:8]` to minimize bytes and avoid leaking source names.\n\n**3. The export map.** The loader produces a JS object — the *named exports* / default export — that maps original-name → generated-name: `{ primary: \"Button__primary__3xZk9\" }`. Your `import styles from ...` receives this object. Referencing `styles.typo` (a name that doesn't exist) yields `undefined`, which is the classic silent-bug source.\n\n**4. `composes` resolution.** `composes: base from './base.module.css'` is *not* CSS — it's a CSS Modules directive. The loader resolves it at build time and makes `styles.button` an export of **multiple space-separated class names** (`base_x base_y`). It is composition by concatenation in `className`, not by copying declarations, so no specificity is added.\n\nUnder the hood the loader is built on **PostCSS** with the `postcss-modules-local-by-default`, `postcss-modules-scope`, `postcss-modules-extract-imports`, and `postcss-modules-values` plugins (collectively the `icss` / Interoperable CSS layer). webpack's `css-loader` sets `modules: true`; Vite enables Modules automatically for `.module.css`. The emitted CSS is then extracted to a real stylesheet by `mini-css-extract-plugin` (webpack) or Vite/Rollup's CSS handling. **Nothing about this is visible to the browser** — by the time the page loads, it's just `<div class=\"Button__primary__3xZk9\">` and a normal `.css` file. The DevTools Elements panel shows the hashed class; the Styles pane shows the matching hashed rule. Source maps (when enabled) let DevTools map the hash back to `Button.module.css:12`.",
+    "syntax": [
+      {
+        "caption": "Authoring: Button.module.css (plain CSS, local by default)",
+        "lang": "css",
+        "code": "/* Every class here is scoped to THIS file only */\n.button {\n  padding: 8px 16px;\n  border-radius: 6px;\n  font: inherit;\n}\n\n.primary {\n  composes: button;        /* compose, don't duplicate */\n  background: var(--brand);\n  color: white;\n}\n\n/* Opt OUT of scoping when you truly need a global selector */\n:global(.no-js) .button {\n  transition: none;\n}\n\n/* Shared design token, importable by other modules */\n@value brand: #2563eb;"
+      },
+      {
+        "caption": "Consuming: Button.tsx (import the generated map)",
+        "lang": "js",
+        "code": "import styles from './Button.module.css';\n// styles === { button: 'Button__button__a1B2', primary: 'Button__primary__c3D4', ... }\n\nexport function Button({ variant = 'primary', children }) {\n  return (\n    <button className={styles[variant]}>\n      {children}\n    </button>\n  );\n}\n\n// Multiple classes -> join them\nimport cx from 'clsx';\n<button className={cx(styles.button, isActive && styles.active)} />"
+      },
+      {
+        "caption": "What the bundler emits (HTML + extracted CSS)",
+        "lang": "html",
+        "code": "<!-- Rendered markup -->\n<button class=\"Button__primary__c3D4 Button__button__a1B2\">Save</button>\n\n<!-- bundle.css (real stylesheet, no runtime) -->\n<style>\n  .Button__button__a1B2 { padding: 8px 16px; }\n  .Button__primary__c3D4 { background: #2563eb; color: #fff; }\n</style>"
+      },
+      {
+        "caption": "Vite / webpack config to control generated names",
+        "lang": "js",
+        "code": "// vite.config.js\nexport default {\n  css: {\n    modules: {\n      // readable in dev, opaque in prod\n      generateScopedName:\n        process.env.NODE_ENV === 'production'\n          ? '[hash:base64:8]'\n          : '[name]__[local]__[hash:base64:5]',\n      localsConvention: 'camelCaseOnly', // .my-btn -> styles.myBtn\n    },\n  },\n};"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":local(...)",
+        "values": "selector",
+        "description": "Explicitly scopes a selector. Redundant in `.module.css` (local is default) but useful inside a `:global` block to switch back to local scoping."
+      },
+      {
+        "name": ":global(...)",
+        "values": "selector | block",
+        "description": "Opts a selector OUT of scoping so it stays a literal global name. Use for third-party class hooks, html/body, or `.is-active` state classes toggled from non-module code."
+      },
+      {
+        "name": "composes",
+        "values": "<class> [from <\"path\" | global>]",
+        "description": "Build-time directive that merges another class into this one by concatenating class names in the export. No declarations are copied; no specificity added. Must come before normal declarations."
+      },
+      {
+        "name": "@value",
+        "values": "name: value;",
+        "description": "Defines a CSS Modules build-time constant (a token) that can be imported into other modules: `@value brand from './theme.module.css'`. Resolved by the loader, NOT a CSS custom property. Prefer CSS variables for runtime theming."
+      },
+      {
+        "name": "localsConvention",
+        "values": "camelCase | camelCaseOnly | dashes | dashesOnly | asIs",
+        "description": "Loader option controlling how kebab-case class names appear on the export object. `camelCaseOnly` lets you write `.my-btn` in CSS and read `styles.myBtn` in JS (no awkward bracket access)."
+      },
+      {
+        "name": "generateScopedName / localIdentName",
+        "values": "[name] [local] [hash:base64:N] ...",
+        "description": "Template for the mangled output name. Keep readable in dev for DevTools; collapse to a pure hash in prod to shrink CSS and avoid leaking component names."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The build-time pipeline: author -> transform -> ship",
+        "ascii": " AUTHOR TIME          BUILD TIME            RUNTIME\n ===========          ==========            =======\n\n Button.module.css    css-loader / Vite    bundle.css\n +--------------+     (PostCSS modules)    +-----------------+\n | .primary {   | --> hash + extract  -->  | .Btn_primary__c3|\n |  color:#fff; |       map                |   { color:#fff }|\n | }            |        |                 +-----------------+\n +--------------+        |\n                        v\n Button.tsx        styles = {           index.html\n +--------------+  primary:'Btn..c3'}  +-----------------+\n | import styles| -->              -->  | <button class=  |\n | s.primary    |                       |  \"Btn_primary..\">|\n +--------------+                       +-----------------+"
+      },
+      {
+        "caption": "Global scope vs CSS Modules local scope",
+        "ascii": " PLAIN CSS (one shared bucket)     CSS MODULES (per-file buckets)\n +-----------------------------+   +---------+ +---------+ +-------+\n | .card .title .btn .title    |   | Card:   | | Modal:  | | Btn:  |\n |  ^^^^^^^^^^^^^^^^^^^^^^      |   |  .title | |  .title | | .btn  |\n |   collision: last wins      |   +----+----+ +----+----+ +---+---+\n +-----------------------------+        |  hashed at build  |\n         everyone clashes              v        v          v\n                                  Card_title__a Modal_title__b ...\n                                   (cannot ever collide)"
+      },
+      {
+        "caption": "Chrome DevTools Elements + Styles pane on a CSS Module node",
+        "ascii": " Elements                              Styles  Computed  Layout\n +-----------------------------------+ +---------------------------+\n | v <button                         | | element.style {          }|\n |     class=\"Button_primary__c3D4   | |---------------------------|\n |            Button_button__a1B2\">  | | .Button_primary__c3D4 {   |\n |     Save                          | |   background: #2563eb;    |\n |   </button>                       | |   color: #fff;     Button.|\n +-----------------------------------+ |   module.css:9 (sourcemap)|\n  Hashed class shown on the node      | }                         |\n  Hover -> highlight overlay          | .Button_button__a1B2 {    |\n  Sourcemap maps hash -> orig line    |   padding: 8px 16px;      |\n                                      | }                         |\n                                      +---------------------------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What problem do CSS Modules solve, and how is that different from just using BEM?",
+        "a": "Both solve **global namespace collisions**, but at different layers.\n\nBEM solves it with a *manual naming convention* (`.block__element--modifier`) that humans must apply consistently. Nothing enforces it; a typo or a forgotten convention reintroduces collisions, and markup gets verbose.\n\nCSS Modules solve it with a *build-time guarantee*: every class is locally scoped by default and the bundler rewrites it to a globally-unique hash. You write a short, readable name like `.title`, and the tool ensures no two `.title`s ever clash. The contract is enforced by the compiler, not by discipline.\n\nA senior nuance: BEM also encodes *structure/intent* in the name (you can read the HTML and understand the component tree). CSS Modules hide structure behind hashes, so DevTools readability depends on source maps and a readable dev `localIdentName`. Many teams combine them — BEM-ish *authoring* names inside a Module file — to get readable rules AND collision safety.",
+        "level": "junior"
+      },
+      {
+        "q": "Walk me through exactly what happens at build time when you `import styles from './X.module.css'`.",
+        "a": "1. The bundler matches the `.module.css` pattern and routes the file through the CSS Modules loader (webpack `css-loader` with `modules:true`, or Vite's built-in handling), which is a **PostCSS** pipeline.\n\n2. `postcss-modules-local-by-default` marks every class/id selector as `:local` unless wrapped in `:global`.\n\n3. `postcss-modules-scope` rewrites each local name to a unique token using the `generateScopedName` template (e.g. `[name]__[local]__[hash:base64:5]`).\n\n4. `postcss-modules-extract-imports` + `postcss-modules-values` resolve `composes` and `@value`, producing the final export map.\n\n5. The transformed CSS is handed to an extractor (`mini-css-extract-plugin` / Rollup) that writes it into a real `.css` artifact, deduped across the bundle.\n\n6. The JS module's default export becomes the **locals object** `{ originalName: 'hashedName' }`. Your import binds to that object.\n\nKey insight: by the time code runs in the browser there is **no CSS Modules runtime** — just a static stylesheet and a frozen object of strings. The indirection is entirely compiled away.",
+        "level": "mid"
+      },
+      {
+        "q": "How does `composes` differ from the SCSS `@extend` and from simply listing two classes? What are the specificity implications?",
+        "a": "All three reuse styles, but the mechanism and specificity differ sharply.\n\n**`composes: base from './x.module.css'`** changes the *export*, not the CSS. `styles.button` becomes the string `\"x_base__a y_button__b\"`. At runtime the element literally gets both classes. **No new specificity is created** — each contributing class keeps its own (0,1,0). Conflicts resolve by normal cascade/source order between those two single-class rules. It also lets you compose across files and from `global`.\n\n**SCSS `@extend`** copies the *selector* into the extended rule's selector list at compile time: `.a, .b { ... }`. This can balloon output, create surprising selector groupings, and is notorious for moving rules around in source order in ways that change the cascade. It works only within the Sass compilation unit.\n\n**Listing two classes manually** (`className=\"button primary\"`) is what `composes` automates — same runtime result, but you lose the build-time guarantee that the composed name exists and you must hand-maintain the order.\n\nSenior takeaway: prefer `composes` over `@extend` precisely because it adds zero specificity and keeps each rule single-class, which is far more predictable. For runtime-variable values, use CSS custom properties instead of composition.",
+        "level": "senior"
+      },
+      {
+        "q": "A teammate says 'CSS Modules are dead, just use Tailwind / CSS-in-JS.' Make the architectural case for when CSS Modules are still the right call in 2026.",
+        "a": "It's a tradeoff matrix, not a winner.\n\n**CSS Modules win when:** you want *zero runtime cost* and *plain extractable CSS* (best for SSR/streaming and Core Web Vitals — no style recalculation from JS, no hydration of styles, no FOUC mitigation hacks); you want to keep writing *real CSS* (cascade, media queries, `@supports`, container queries, pseudo-elements) without a JS abstraction; you want collision safety without a utility vocabulary your team must learn; and your build already does code-splitting so each route ships only its modules.\n\n**Tailwind wins** when you want to eliminate naming entirely and co-locate styling in markup, accepting class-soup and a design-token vocabulary.\n\n**CSS-in-JS (runtime, e.g. styled-components)** wins when styles must depend on *arbitrary runtime JS values* per render — but pays a runtime cost and complicates SSR. Modern *zero-runtime* CSS-in-JS (vanilla-extract, Linaria, Panda) actually converges toward CSS Modules' model: typed, compiled-away, static output.\n\nThe honest 2026 framing: CSS Modules remain the lowest-overhead, most standards-aligned scoping option. They pair beautifully with CSS custom properties for theming and cascade layers for ordering. The main gaps — no type-safety on `styles.x` and no runtime values — are addressed by typed-CSS-Modules generators and by pushing dynamic values into CSS variables. For a team that values shipping minimal, cache-friendly CSS, Modules are very much alive.",
+        "level": "senior"
+      },
+      {
+        "q": "You reference `styles.primaryButton` but nothing styles your element. How do you debug a missing/undefined CSS Module class in DevTools?",
+        "a": "The symptom is usually `className=\"undefined\"` or an unstyled node, because `styles.primaryButton` returned `undefined` (the export map has no such key).\n\n**Workflow:**\n1. **Elements panel** — select the node. If `class=\"undefined\"`, the lookup failed. If `class=\"App_btn__x\"` but you expected `primaryButton`, the key name is wrong (often a camelCase vs kebab-case mismatch — `.primary-button` exports as `primaryButton` only if `localsConvention` is set, otherwise it's `styles['primary-button']`).\n2. **Console** — `console.log(styles)` to dump the actual export keys. This instantly reveals typos and casing.\n3. **Styles pane** — if the class *is* applied but no rule shows, check that the rule isn't being beaten by source order or that the module's CSS was actually extracted (look in Sources / Network for the emitted `.css`).\n4. **Source maps** — with a readable `localIdentName` and css source maps on, the Styles pane shows `Button.module.css:12`; clicking jumps to your authored line, confirming the rule shipped.\n5. **Build check** — a stale dev cache can serve an old export map; restart the dev server.\n\nThe root cause is almost always a name mismatch, which is exactly why teams adopt **typed CSS Modules** (`.d.ts` generation) so `styles.primaryButton` becomes a compile error if it doesn't exist.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "A scoped Card with composition and a state class",
+        "html": "<article class=\"Card_card__a1 Card_base__z0\">\n  <h2 class=\"Card_title__b2\">Quarterly Report</h2>\n  <p class=\"Card_body__c3\">Revenue is up 12%.</p>\n  <button class=\"Card_action__d4 Card_action--primary__e5\">Open</button>\n</article>",
+        "css": ".base   { box-sizing: border-box; }\n.card   { composes: base; padding: 16px; border-radius: 10px;\n          box-shadow: 0 1px 4px rgb(0 0 0 / .12); background: #fff; }\n.title  { margin: 0 0 8px; font-size: 1.25rem; }\n.body   { margin: 0 0 12px; color: #475569; }\n.action { padding: 6px 14px; border-radius: 6px; border: 0; }\n.action--primary { composes: action; background: #2563eb; color: #fff; }",
+        "explanation": "The authored file uses short, readable names (`.card`, `.title`). After the build each becomes a hashed class shown in the HTML fragment. `composes: base` means `.card`'s export is `\"Card_base__z0 Card_card__a1\"` — both classes land on the node, with **no added specificity**. Notice every class in the markup is a single `Component_name__hash` token, so a `.title` in any other module can never collide with this one."
+      },
+      {
+        "title": "Sharing tokens with @value vs CSS variables (and why variables win for theming)",
+        "html": "<div class=\"Theme_panel__p1\">\n  <span class=\"Theme_badge__b1\">@value (build-time)</span>\n  <span class=\"Theme_live__l1\">--var (runtime)</span>\n</div>",
+        "css": "@value brand: #2563eb;          /* inlined at build time */\n\n.panel { padding: 16px; --accent: #16a34a; }\n.badge { color: brand; }          /* becomes color:#2563eb in output */\n.live  { color: var(--accent); }  /* stays dynamic; theme can override */",
+        "explanation": "`@value brand` is resolved by the loader and **hard-coded** into the emitted CSS — great for a constant shared across modules, useless for runtime theming because the value is baked in. `--accent` is a real custom property: it cascades, can be overridden per-subtree or via `prefers-color-scheme`, and is editable live in the DevTools Styles pane. The senior rule: use `@value` for build-time constants you want to import across module files; use **CSS variables** for anything that changes at runtime (dark mode, user themes, density)."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Writing a global-style selector inside a module and being surprised it 'disappears' — e.g. `body { ... }` or `.is-open { ... }` gets hashed into `App_is-open__x` so your JS toggling `classList.add('is-open')` never matches.",
+        "fix": "Wrap intentionally-global selectors in `:global(...)`: `:global(.is-open) .menu { ... }`. Element selectors like `body`/`html` are not hashed, but plain class/id selectors ARE — anything toggled by non-module code (or by class string literals) must be `:global`."
+      },
+      {
+        "mistake": "Referencing a class that doesn't exist on the export object (typo or casing), so `styles.primaryBtn` is `undefined` and you ship `class=\"undefined\"`. Fails silently with no error.",
+        "fix": "Generate typed declarations (`*.module.css.d.ts` via `typed-css-modules` or your bundler's option) so `styles.primaryBtn` is a TypeScript error. As a quick check, `console.log(styles)` to see real keys, and set `localsConvention: 'camelCaseOnly'` to make casing predictable."
+      },
+      {
+        "mistake": "Using `composes: base from './shared.module.css'` and assuming declarations are merged like a mixin — then fighting specificity when both `.base` and the composing class set the same property.",
+        "fix": "Remember `composes` concatenates CLASS NAMES, it does not copy declarations. The element ends up with two single-class rules; conflicts resolve by normal cascade/source order, NOT by the composing rule 'winning'. If you need an override to win, raise its specificity deliberately or order the stylesheet so the override comes later."
+      },
+      {
+        "mistake": "Trying to do runtime-dynamic styling by selecting `styles[`color-${value}`]` for arbitrary values, then discovering you must pre-declare every possible class in CSS.",
+        "fix": "CSS Modules are static — you can only reference classes that exist at build time. For truly dynamic values, drive a CSS custom property: keep one `.swatch { background: var(--c); }` class and set `style={{ '--c': value }}` (the one legitimate inline-style use), or enumerate a fixed set of variant classes."
+      },
+      {
+        "mistake": "Hashing class names in production but forgetting source maps, so a styling bug in prod shows only `a3Bz9` in DevTools with no way to trace it back to a file.",
+        "fix": "Ship CSS source maps (or a `[name]__[local]__[hash]` pattern in staging). With css source maps on, the DevTools Styles pane shows `Button.module.css:12` next to each hashed rule, and clicking opens the authored source."
+      }
+    ],
+    "performance": "CSS Modules have **essentially zero runtime overhead** — this is their headline performance advantage over runtime CSS-in-JS. All scoping happens at build time; the browser receives an ordinary static `.css` file and ordinary `class` attributes. There is no style-injection on mount, no serialization of style objects per render, no extra JS framework, and no hydration of styles. For SSR and streaming HTML this is ideal: styles are in a cacheable stylesheet the browser can fetch in parallel and apply before/while JS loads, minimizing FOUC and avoiding the layout-thrash that runtime style injection can cause.\n\n**Bundle/caching wins:** because each component imports its own module, bundlers can **code-split CSS per route/chunk** — a page ships only the modules it uses, and the extracted CSS hashes by content for long-term caching. Dead CSS is easier to eliminate: an unimported module simply isn't bundled.\n\n**Selector cost is unchanged:** the output is single-class selectors (`.Hash {}`), which is the cheapest selector class for the browser's style engine to match — no descendant chains, no specificity arms race. This keeps **style recalculation** (the first stage after CSSOM construction) fast.\n\n**Watch-outs:** (1) Hashed names slightly *reduce gzip ratio* vs repetitive readable names, but a pure short hash in prod offsets this. (2) `composes` adds extra class tokens to the HTML, marginally inflating markup size. (3) Over-splitting can create many tiny CSS requests on HTTP/1.1; on HTTP/2+/3 this is a non-issue. Net: for Core Web Vitals (LCP/CLS/INP), CSS Modules are among the safest scoping strategies because nothing about styling depends on the main-thread JS.",
+    "browserCompat": "There is **nothing to be compatible with in the browser** — CSS Modules are a build-time/tooling concept, so the only thing shipped is plain CSS and plain `class` attributes that work in every browser, including very old ones. Browser support is therefore identical to whatever CSS features you actually author inside the module.\n\nWhat matters is **tooling support**, which is mature and ubiquitous in 2026: webpack (`css-loader` `modules` option), Vite/Rollup (built-in for `*.module.css`), Parcel, esbuild (via plugin), and Next.js (first-class, restricts global CSS imports to enforce the model). TypeScript support via generated `.d.ts` is widely adopted.\n\nNote the separate, newer **CSS `@scope` rule** (a real browser feature, Baseline-ish/widely available in modern Chromium and Safari, Firefox lagging) — it is *not* the same thing as CSS Modules. `@scope` does runtime scoping in the browser by DOM subtree; CSS Modules do compile-time scoping by file. They are complementary: you might use Modules for component isolation and `@scope` for donut-style 'between these elements' scoping. Don't conflate them in an interview.",
+    "bestPractices": [
+      "Name files `Component.module.css` and co-locate them next to the component. The `.module` suffix is the convention that flips the loader into local-scope mode; without it the file stays global.",
+      "Keep authored class names short and semantic (`.title`, `.isActive`) — collision safety is the bundler's job, so you don't need BEM-length names. Let `generateScopedName` add the uniqueness.",
+      "Use `composes` for reuse instead of duplicating declarations or reaching for SCSS `@extend`; it adds zero specificity and works across files and from `global`.",
+      "Push all *runtime-dynamic* values into CSS custom properties (`var(--x)` set via `style={{'--x':v}}`), and reserve `@value` for build-time constants shared across module files. Don't try to generate class names from arbitrary runtime data.",
+      "Enable typed CSS Modules (`.module.css.d.ts` generation) so `styles.typo` is a compile error, not a silent `undefined` in production.",
+      "Configure environment-aware `localIdentName`: readable `[name]__[local]__[hash:base64:5]` in dev for DevTools, opaque `[hash:base64:8]` in prod for smaller, name-leak-free CSS. Always ship CSS source maps so hashes map back to source.",
+      "Use `:global(...)` deliberately and sparingly — only for third-party hooks, top-level `html/body`, or state classes toggled by code that can't import the module. Treat every `:global` as a documented escape hatch.",
+      "Combine with cascade layers and CSS variables for a complete architecture: Modules give you scoped *selectors*, layers give you predictable *ordering*, variables give you *theming* — they are orthogonal and compose well."
+    ],
+    "relatedConcepts": [
+      "bem",
+      "css-variables",
+      "cascade-layers",
+      "specificity",
+      "cascade",
+      "tailwind",
+      "utility-first",
+      "theming",
+      "design-tokens",
+      "devtools",
+      "performance-optimization"
+    ],
+    "exercises": [
+      "Create `Alert.module.css` with `.alert`, `.success`, and `.error`, where `.success` and `.error` each `composes: alert`. Wire up an `<Alert variant>` component that picks the class via `styles[variant]`, and verify in DevTools that the node carries two hashed classes.",
+      "Reproduce the 'undefined class' bug on purpose: reference `styles.titel` (typo) and observe `class=\"undefined\"` in the Elements panel. Then add typed `.d.ts` generation and confirm the typo becomes a TypeScript error.",
+      "Take a selector that must stay global — a `.is-open` state class toggled by vanilla JS `classList` — and make it work inside a module using `:global(.is-open)`. Confirm in DevTools that the class is NOT hashed.",
+      "Configure your bundler so dev builds use `[name]__[local]__[hash:base64:5]` and prod uses `[hash:base64:8]`. Build both, open DevTools on each, and compare the class names shown on the same element.",
+      "Convert a small BEM stylesheet (`.card`, `.card__title`, `.card--featured`) into a CSS Module with `.card`, `.title`, and `composes`-based `.featured`. Compare the resulting markup verbosity and the DevTools Styles pane.",
+      "Replace a build-time `@value brand: #2563eb` with a CSS custom property `--brand`, then toggle a dark theme via `prefers-color-scheme` and edit `--brand` live in the DevTools Styles pane to prove the runtime difference."
+    ],
+    "miniChallenge": {
+      "prompt": "You have a `Tabs` component. The active tab is marked by a `.is-active` class that is toggled at runtime by a small vanilla script using `el.classList.toggle('is-active')` (it cannot import the module). Inside `Tabs.module.css`, write rules so that (a) `.tab` is scoped/local, and (b) the active styling actually applies when the global `.is-active` class is present on a `.tab`. Also give the active tab a brand-colored underline using a CSS variable so the theme can change it at runtime.",
+      "starterHtml": "<div class=\"tabs\">\n  <button class=\"TAB\">Overview</button>\n  <button class=\"TAB is-active\">Billing</button>\n  <button class=\"TAB\">Team</button>\n</div>",
+      "starterCss": "/* Tabs.module.css */\n.tab {\n  padding: 8px 12px;\n  border: 0;\n  background: none;\n}\n\n/* TODO: style the active tab, but .is-active is GLOBAL */\n",
+      "solution": "/* Tabs.module.css */\n.tab {\n  padding: 8px 12px;\n  border: 0;\n  background: none;\n  border-bottom: 2px solid transparent;\n  --tab-accent: #2563eb; /* runtime-themeable */\n}\n\n/* .tab is hashed (local); .is-active stays global so vanilla\n   classList.toggle('is-active') matches the rendered name. */\n.tab:global(.is-active) {\n  color: var(--tab-accent);\n  border-bottom-color: var(--tab-accent);\n}\n\n/* Equivalent, combinator form if the class is on the same node:\n.tab.is-active is WRONG -> .is-active would be hashed.\nUse :global to escape the scope. */",
+      "hint": "Plain class selectors inside a module are hashed, so `.is-active` would become something like `Tabs_is-active__x` and never match the runtime-toggled literal `is-active`. Escape just that part with `:global(...)` while keeping `.tab` local — `.tab:global(.is-active)`. Drive the color with `var(--tab-accent)` so a theme can override it."
+    },
+    "cheatSheet": [
+      {
+        "item": "File naming",
+        "note": "`Name.module.css` -> local scope. No `.module` -> global file."
+      },
+      {
+        "item": "Import shape",
+        "note": "`import s from './X.module.css'` -> `{ orig: 'X_orig__hash' }`."
+      },
+      {
+        "item": "Apply class",
+        "note": "`className={s.primary}`; join with clsx: `cx(s.a, on && s.b)`."
+      },
+      {
+        "item": ":local(...)",
+        "note": "Force scoping (default in modules). Useful inside :global blocks."
+      },
+      {
+        "item": ":global(...)",
+        "note": "Opt OUT: keep selector literal. For state classes / 3rd-party hooks."
+      },
+      {
+        "item": "composes",
+        "note": "`composes: base from './x.module.css'` — merges class NAMES, +0 specificity."
+      },
+      {
+        "item": "@value",
+        "note": "Build-time constant, importable. Inlined into output. Not a CSS var."
+      },
+      {
+        "item": "Dynamic values",
+        "note": "Use `style={{'--c': v}}` + `var(--c)`; can't build classes from runtime data."
+      },
+      {
+        "item": "Dev identName",
+        "note": "`[name]__[local]__[hash:base64:5]` for readable DevTools."
+      },
+      {
+        "item": "Prod identName",
+        "note": "`[hash:base64:8]` — small, no leaked names. Ship source maps."
+      },
+      {
+        "item": "Type safety",
+        "note": "Generate `*.module.css.d.ts` so `s.typo` is a compile error."
+      },
+      {
+        "item": "Runtime cost",
+        "note": "Zero — output is plain static CSS, no style injection."
+      },
+      {
+        "item": "Not the same as",
+        "note": "CSS `@scope` (browser, runtime) ≠ CSS Modules (tooling, build-time)."
+      }
+    ],
+    "summary": "- **CSS Modules** = build-time, local-by-default scoping: author `.module.css`, import a `{ name: 'hashedName' }` map, ship plain unique-classed CSS with **zero runtime cost**.\n- They solve global-namespace collisions structurally (compiler-enforced), unlike BEM (manual convention) — let short names stay short and let the hash guarantee uniqueness.\n- **`composes`** reuses by concatenating class names (+0 specificity, cross-file capable); **`@value`** is a build-time constant; for runtime theming use **CSS custom properties**, not either of those.\n- Use **`:global(...)`** as a deliberate escape hatch for state classes and third-party hooks; everything else stays scoped.\n- In DevTools you'll see hashed classes on the node and matching hashed rules in the Styles pane — keep readable dev names + source maps so hashes trace back to source.\n- In 2026 they remain the lowest-overhead, most standards-aligned scoping option; pair with **CSS variables** (theming) and **cascade layers** (ordering) for a full architecture. Don't confuse them with the browser's `@scope` rule."
+  },
+  "demos": []
+}

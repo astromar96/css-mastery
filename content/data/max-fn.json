@@ -1,0 +1,169 @@
+{
+  "id": "max-fn",
+  "category": "advanced",
+  "title": "max()",
+  "icon": "📈",
+  "level": "intermediate",
+  "summary": "CSS max() picks the largest of several values at compute time, enforcing a floor for fluid, responsive sizing.",
+  "tags": ["max", "comparison-functions", "responsive", "fluid", "clamp", "math-functions"],
+  "sections": {
+    "definition": "`max()` is a CSS math function that takes one or more comma-separated expressions and resolves to the **largest** of them. You can read `max(a, b)` as \"never go below the bigger of these\" — it sets a *lower bound* (a floor) on whatever value wins.\n\nThat phrasing trips people up at first: a function called `max` is most often used to guarantee a *minimum* size. Because it returns the largest input, the result can never be smaller than any single argument — so the biggest argument acts as a hard floor for the others.\n\nThe arguments can mix units and types freely: `max(50%, 200px)`, `max(2rem, 4vw)`, `max(10px, 1em + 2vh)`. Math is allowed inside without a `calc()` wrapper. The function is valid anywhere a `<length>`, `<frequency>`, `<angle>`, `<time>`, `<percentage>`, `<number>`, or `<integer>` is accepted.\n\nIt is part of the CSS comparison-function family alongside `min()` and `clamp()`, and is itself a special case: `clamp(MIN, VAL, MAX)` is exactly `max(MIN, min(VAL, MAX))`."
+  ,
+    "whyItExists": "Before comparison functions, fluid sizing that respected a floor required media queries or JavaScript. If you wanted a font that scaled with the viewport but never dropped below a readable size, you wrote a base rule plus one or more breakpoints to clamp it — verbose, brittle, and full of magic numbers that only changed at discrete jumps.\n\n`max()` collapses that into a single declarative value. `width: max(50%, 320px)` says \"50% of the container, but never narrower than 320px\" — continuous, no breakpoints, evaluated by the browser as the layout changes. It also enables things media queries cannot express at all, like comparing a percentage against an absolute length in the same axis, or guaranteeing a minimum tap target while still allowing growth.\n\nThe whole family (`min`, `max`, `clamp`) shipped together to give CSS first-class, composable bounds math. `max()` specifically is the tool you reach for when the floor matters more than the ceiling: minimum readable text, minimum touch target, minimum gutter."
+  ,
+    "howItWorks": "At a high level, `max()` is resolved by the browser's value-computation step, not at parse time, because its arguments can depend on layout context (percentages, viewport units, `em`, container units).\n\n- **Parsing & validation:** All arguments must resolve to the *same type* (all lengths, all angles, etc.). Mixing incompatible types (e.g. a length and an angle) makes the whole declaration invalid and it is dropped.\n- **Math inside:** `+`, `-`, `*`, `/` are permitted directly inside `max()` just like in `calc()`. `*` and `/` need at least one side to be a plain number. Nesting is allowed: `max(1rem, min(5vw, 40px))`.\n- **Computation:** Each argument is computed to a concrete value in the current context (resolving `vw`, `%`, `em`, custom properties, etc.), then the largest computed result is selected. Percentages are resolved against the same reference the property would normally use.\n- **When it resolves:** Like `calc()`, the comparison is done at **used-value** time when arguments are layout-dependent, so it re-evaluates on viewport resize, container resize, or font-size changes — no JS, no media query.\n- **Range clamping still applies:** If a property has its own allowed range (e.g. `width` can't be negative), that clamping happens *after* `max()` picks a winner.\n- **Serialization:** The computed style may keep the function form (e.g. `max(50%, 200px)`) when it can't be reduced to a single value at compute time; this is why `getComputedStyle` sometimes returns the literal `max(...)` string."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic forms: enforce a floor on a fluid value",
+        "lang": "css",
+        "code": ".box {\n  /* never narrower than 320px, otherwise 50% of container */\n  width: max(50%, 320px);\n\n  /* font never smaller than 1rem, grows with viewport */\n  font-size: max(1rem, 2.5vw);\n\n  /* single argument is legal (returns that value) */\n  margin: max(1rem);\n}"
+      },
+      {
+        "caption": "Math, nesting, and custom properties inside max()",
+        "lang": "css",
+        "code": ":root {\n  --gap: 16px;\n}\n\n.grid {\n  /* inline math, no calc() wrapper needed */\n  gap: max(var(--gap), 2vw + 4px);\n\n  /* nest min()/max() to build a clamp by hand */\n  width: max(280px, min(90%, 1200px));\n\n  /* multiplication needs a unitless side */\n  padding: max(8px, 0.5rem * 1.5);\n}"
+      },
+      {
+        "caption": "Accessible minimum target with max() in HTML context",
+        "lang": "html",
+        "code": "<button class=\"tap\">Buy now</button>\n<style>\n  .tap {\n    /* at least a 44px touch target, can grow with content */\n    min-height: max(44px, 2.75em);\n    min-width: max(44px, 100%);\n    padding-inline: max(12px, 1vw);\n  }\n</style>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "max(A, B, …)",
+        "values": "one or more comma-separated calc-sums of the same resolved type",
+        "description": "Returns the largest argument; acts as a lower bound / floor. At least one argument required."
+      },
+      {
+        "name": "Accepted value types",
+        "values": "<length>, <percentage>, <number>, <integer>, <angle>, <time>, <frequency>, <length-percentage>",
+        "description": "All arguments must resolve to the same type; mixing length with percentage is fine (they're length-percentage), mixing length with angle is invalid."
+      },
+      {
+        "name": "Operators inside",
+        "values": "+  -  *  /",
+        "description": "Full calc()-style math allowed without a calc() wrapper. * and / require a unitless operand on one side. Whitespace required around + and -."
+      },
+      {
+        "name": "Nesting",
+        "values": "max(min(...), clamp(...), calc(...), max(...))",
+        "description": "Comparison and math functions nest arbitrarily. max(MIN, min(VAL, MAX)) reproduces clamp(MIN, VAL, MAX)."
+      },
+      {
+        "name": "var() arguments",
+        "values": "max(var(--a), var(--b))",
+        "description": "Custom properties are substituted first, then evaluated; the result is used-value-time so it tracks live changes."
+      },
+      {
+        "name": "Resolution time",
+        "values": "used-value time (layout-dependent args)",
+        "description": "Re-evaluates on resize / font-size / container changes when arguments are dynamic; no media query needed."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "max(50%, 320px) as the viewport/container width changes",
+        "ascii": "container width ->  200px      640px       1200px\n50% of container -> 100px      320px        600px\n320px floor      -> 320px      320px        320px\n                    -----      -----        -----\nmax() picks      -> 320px*     320px=       600px*\n                    (floor)    (tie)        (50% wins)\n\n* = winner.  Result never dips below the 320px floor."
+      },
+      {
+        "caption": "Where max() sits in the comparison-function family",
+        "ascii": "min(a,b)   -> smallest  (sets a CEILING)\nmax(a,b)   -> largest   (sets a FLOOR)\nclamp(l,v,u) == max(l, min(v, u))\n\n        value axis ->\n   l----------v----------u\n   |<- floor          ceiling ->|\n   max() guards here   min() guards here"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `max()` return, and why is it often used to set a minimum size?",
+        "a": "`max()` returns the **largest** of its comma-separated arguments. It feels paradoxical, but because the result can never be smaller than any single argument, the biggest argument acts as a **floor**. So `width: max(50%, 320px)` guarantees the element is *at least* 320px wide — the 320px is a minimum, even though we used `max`. Mnemonic: `max` enforces a minimum, `min` enforces a maximum.",
+        "level": "junior"
+      },
+      {
+        "q": "How would you make a heading that scales with the viewport but never gets smaller than 1.5rem — with and without `max()`?",
+        "a": "With `max()`: `font-size: max(1.5rem, 4vw);` — one line, continuous scaling, no breakpoints. The browser picks `4vw` until the viewport shrinks enough that `4vw < 1.5rem`, then it holds at `1.5rem`.\n\nWithout it (the old way): set `font-size: 4vw;` then add a media query: `@media (max-width: 600px) { h1 { font-size: 1.5rem; } }`. That only fixes a single discrete breakpoint and reintroduces a magic number; below the breakpoint the size is frozen rather than continuing to honor whichever is larger. The `max()` version is strictly better here. In practice you'd often reach for `clamp(1.5rem, 4vw, 3rem)` to also cap the top end.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the type rules and resolution timing of `max()`. When does it serialize back as a literal `max(...)` in `getComputedStyle`?",
+        "a": "All arguments must resolve to a **single common type** — all lengths, all angles, etc. Length and percentage are compatible (the combined type is `length-percentage`); length and angle are not, and mixing them invalidates the whole declaration so it's dropped.\n\nMath (`+ - * /`) is allowed inline; `*`/`/` need a unitless operand. Arguments are computed in the current context (resolving `vw`, `%`, `em`, `var()`), then the largest computed value wins.\n\nBecause arguments are frequently **layout-dependent**, the comparison happens at **used-value** time and re-runs on resize / font-size / container changes. When the function *cannot* be reduced to one fixed value at compute time (e.g. `max(50%, 200px)` where the percent depends on layout), the computed value is kept as the literal `max(50%, 200px)` string — that's why `getComputedStyle` returns the function rather than a px number. If every argument is an absolute length, the engine may collapse it to a single value.",
+        "level": "senior"
+      },
+      {
+        "q": "You need a responsive page gutter that is at least 16px but grows to 5vw on large screens, and the content column should be at most 1200px but at least 320px. Build it with comparison functions and justify your choices.",
+        "a": "```css\n.page {\n  padding-inline: max(16px, 5vw);          /* gutter floor of 16px */\n}\n.content {\n  width: clamp(320px, 90%, 1200px);        /* = max(320px, min(90%, 1200px)) */\n  margin-inline: auto;\n}\n```\n\nJustification: the gutter is a pure floor problem — there's no upper bound we care about, so `max()` is exactly right and clearer than a clamp with a huge ceiling. The content column needs *both* a floor (320px, so it stays usable on tiny screens / inside narrow containers) and a ceiling (1200px for readable line length), with a fluid middle (90%), which is the textbook `clamp()` case. I'd note that `clamp(320px, 90%, 1200px)` is literally `max(320px, min(90%, 1200px))` — using `clamp` documents intent better than hand-nesting. I'd also prefer logical properties (`padding-inline`, `margin-inline`) for RTL safety, and `vw` is fine here but on pages with a scrollbar consider `vi`/`dvw` or `100cqw` with container queries to avoid the scrollbar-width gotcha.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Fluid card width with a hard floor",
+        "html": "<div class=\"wrap\">\n  <article class=\"card\">\n    <h3>max(50%, 280px)</h3>\n    <p>Resize the frame: this card is 50% of its container until that drops below 280px, then it holds at 280px.</p>\n  </article>\n</div>",
+        "css": ".wrap {\n  padding: 16px;\n  background: #0f172a;\n}\n.card {\n  width: max(50%, 280px);\n  margin-inline: auto;\n  padding: 20px;\n  border-radius: 12px;\n  background: #38bdf8;\n  color: #0f172a;\n  font-family: system-ui, sans-serif;\n}\n.card h3 {\n  margin: 0 0 8px;\n  font-family: ui-monospace, monospace;\n}",
+        "explanation": "Notice there are **no media queries**. The width is continuous: as long as `50%` of the wrapper is wider than `280px`, the percentage wins and the card scales fluidly; once the container narrows enough, `280px` becomes the larger value and the card stops shrinking. That `280px` is the *minimum* even though it lives inside `max()`."
+      },
+      {
+        "title": "Accessible button: minimum 44px tap target that can still grow",
+        "html": "<div class=\"row\">\n  <button class=\"tap\">OK</button>\n  <button class=\"tap\">Confirm purchase</button>\n</div>",
+        "css": ".row {\n  display: flex;\n  gap: max(8px, 1.5vw);\n  padding: 16px;\n  font-family: system-ui, sans-serif;\n}\n.tap {\n  min-height: max(44px, 2.75em);\n  min-width: max(44px, 100%);\n  padding-inline: max(12px, 1vw);\n  border: none;\n  border-radius: 8px;\n  background: #6366f1;\n  color: white;\n  font-size: 1rem;\n  cursor: pointer;\n}",
+        "explanation": "WCAG-friendly: `min-height: max(44px, 2.75em)` guarantees at least a 44px target but lets a larger font push it bigger. `min-width: max(44px, 100%)` keeps tiny buttons (\"OK\") from collapsing below 44px while wide buttons fill available space. The `gap` floor (`max(8px, 1.5vw)`) keeps targets from touching on small screens. Every `max()` here is protecting a *minimum* — the recurring real-world use of the function."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Thinking `max()` sets a maximum. Writing `width: max(600px)` expecting a cap, then being surprised the element exceeds 600px.",
+        "fix": "`max()` returns the largest value, so it's a *floor*, not a cap. Use `min()` for a ceiling (`width: min(600px, 100%)`) or `clamp()` when you need both bounds."
+      },
+      {
+        "mistake": "Mixing incompatible argument types, e.g. `max(10px, 45deg)` or forgetting that the result must be one type, which silently drops the whole declaration.",
+        "fix": "Keep all arguments the same resolved type. Length+percentage is fine; length+angle/time is not. Validate in DevTools — an invalid value falls back to the property's previous/initial value."
+      },
+      {
+        "mistake": "Omitting whitespace around `+`/`-` inside the function: `max(50%, 100px-2vw)` is invalid and the declaration is ignored.",
+        "fix": "Always pad additive operators: `max(50%, 100px - 2vw)`. (`*` and `/` don't require surrounding spaces, but additive ones do, and one operand of `*`/`/` must be unitless.)"
+      }
+    ],
+    "performance": "`max()` is essentially free at the cost model level. It's a tiny arithmetic comparison the engine performs during style/used-value computation — there is no separate paint or composite cost attached to the function itself.\n\nWhat actually costs you is the *property* it feeds and how often its arguments change. If a `max()` uses viewport or container units, the value is re-resolved on resize/container resize, which triggers a normal **reflow** for layout-affecting properties (`width`, `height`, `padding`, `font-size`, `gap`). That's the same reflow you'd get from any responsive value — `max()` doesn't add overhead, it just enables more values to be dynamic. Feeding `max()` into a non-layout property like `opacity` or `transform` stays on the compositor and is cheap.\n\nWhen to worry: virtually never for static layouts. Be mindful only if you put a `vw`/container-unit `max()` on a layout property inside something that resizes continuously (drag-to-resize panes, animated widths). Prefer animating `transform`/`opacity` rather than animating a `max()`-driven `width`. Measure with the Performance panel's \"Recalculate Style\" and \"Layout\" markers; if you see layout thrash it's the property, not `max()`."
+  ,
+    "browserCompat": "`max()` (with `min()` and `clamp()`) is **Baseline: widely available** — supported in all modern engines since ~2020 (Chrome/Edge 79+, Firefox 75+, Safari 13.1+). For 2026 production work you can use it unprefixed without a fallback in virtually all cases.\n\nNotable points: very old browsers (legacy Edge, IE) have no support — provide a static fallback declaration *before* the `max()` one if you must support them (`width: 320px; width: max(50%, 320px);`). Early Safari 13 had some bugs nesting comparison functions and using them inside `calc()`/transforms, but those are long resolved; still, test deeply nested `max(min(calc(...)))` chains if you target older mobile Safari. Custom properties inside `max()` are equally well supported. As always, verify edge cases on caniuse.com rather than trusting memory for ancient targets."
+  ,
+    "bestPractices": [
+      "Use `max()` when you only care about a floor (minimum readable text, 44px tap targets, minimum gutter); reach for `clamp()` the moment you also need a ceiling.",
+      "Read the code aloud as intent: `max(MIN, fluid)` = \"at least MIN.\" If you find yourself mentally inverting it, add a comment.",
+      "Always put spaces around `+` and `-` inside the function; keep one operand of `*`/`/` unitless.",
+      "Prefer logical-property pairings (`padding-inline`, `margin-block`) so `max()`-based spacing is RTL/vertical-writing safe.",
+      "Provide a plain static fallback declaration first only if you actually support pre-2020 browsers; otherwise don't clutter the CSS.",
+      "Drive `max()` from custom properties (`max(var(--space-min), 2vw)`) so design tokens stay centralized and themeable.",
+      "Avoid bare `vw` for widths when a scrollbar is present; consider container units (`cqw`) or `dvw`/`svw` to dodge scrollbar/viewport quirks.",
+      "Don't animate layout properties driven by `max()` with `vw` units in tight loops — animate `transform`/`opacity` instead."
+    ],
+    "relatedConcepts": ["min-fn", "clamp-fn", "calc-fn", "custom-properties", "container-queries", "viewport-units"],
+    "exercises": [
+      "Make a paragraph whose font-size is at least 1rem but grows to 2.5vw on large screens, using a single declaration. Resize the window to confirm it never drops below 1rem.",
+      "Build a sidebar that is 30% of the container width but never narrower than 220px, with no media queries. Verify the floor by shrinking the container.",
+      "Create a button that always meets a 44px minimum touch target yet grows taller when its font-size increases (try `2.75em` as the fluid part).",
+      "Rewrite `clamp(16px, 4vw, 40px)` using only `min()` and `max()` and confirm identical behavior across three viewport widths.",
+      "Use a custom property `--gutter-min` and `max(var(--gutter-min), 5vw)` for page padding; then theme it by overriding the variable on a `.compact` class.",
+      "Given `max(10px, 45deg)`, explain in a comment why it's invalid, then fix the intent (a minimum rotation) using a valid all-angle `max()`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive 'hero' title and CTA. The title font-size must be at least 1.75rem and scale with the viewport (use ~6vw). The CTA button must be a minimum 48px tall touch target but grow with its font, and have horizontal padding that is at least 16px but expands to 2vw on wide screens. No media queries allowed.",
+      "starterHtml": "<section class=\"hero\">\n  <h1 class=\"hero__title\">Ship faster with CSS math</h1>\n  <button class=\"hero__cta\">Get started</button>\n</section>",
+      "starterCss": ".hero {\n  padding: 32px;\n  text-align: center;\n  font-family: system-ui, sans-serif;\n  background: #111827;\n  color: white;\n}\n.hero__title {\n  /* TODO: at least 1.75rem, scale with viewport */\n  font-size: 1.75rem;\n}\n.hero__cta {\n  /* TODO: min 48px tall, fluid horizontal padding (>=16px) */\n  border: none;\n  border-radius: 8px;\n  background: #22d3ee;\n  color: #111827;\n  font-size: 1rem;\n  cursor: pointer;\n}",
+      "solution": ".hero {\n  padding: 32px;\n  text-align: center;\n  font-family: system-ui, sans-serif;\n  background: #111827;\n  color: white;\n}\n.hero__title {\n  font-size: max(1.75rem, 6vw);\n  margin-block: 0 24px;\n}\n.hero__cta {\n  min-height: max(48px, 3em);\n  padding-inline: max(16px, 2vw);\n  padding-block: 0;\n  border: none;\n  border-radius: 8px;\n  background: #22d3ee;\n  color: #111827;\n  font-size: 1rem;\n  cursor: pointer;\n}",
+      "hint": "Every requirement is a 'never below X' floor — that's `max(floor, fluid)`. Pair `min-height` and `padding-inline` each with their own `max()`."
+    },
+    "cheatSheet": [
+      {"item": "max(a, b) -> largest", "note": "Acts as a FLOOR / minimum. Mnemonic: max = minimum."},
+      {"item": "width: max(50%, 320px)", "note": "Fluid width, never below 320px. No media query."},
+      {"item": "font-size: max(1rem, 2.5vw)", "note": "Readable floor + viewport scaling."},
+      {"item": "min-height: max(44px, 2.75em)", "note": "Accessible tap target that can grow."},
+      {"item": "clamp(l, v, u) == max(l, min(v, u))", "note": "max() builds the lower bound of a clamp."},
+      {"item": "max(8px, 0.5rem * 1.5)", "note": "Inline math OK; * needs a unitless side."},
+      {"item": "max(50%, 100px - 2vw)", "note": "Spaces REQUIRED around + and -."},
+      {"item": "max(var(--min), 5vw)", "note": "Tokenize floors via custom properties."},
+      {"item": "width: 320px; width: max(...)", "note": "Static fallback first for pre-2020 browsers only."}
+    ],
+    "summary": "- `max()` returns its **largest** argument, so it sets a **floor** (a minimum) — `max(1rem, 2.5vw)` never drops below 1rem.\n- It replaces breakpoint-based minimums with one continuous, declarative value; no media queries or JS.\n- All arguments must resolve to the **same type**; inline `calc`-style math is allowed (spaces around `+`/`-`, unitless operand for `*`/`/`).\n- It resolves at **used-value time**, re-evaluating on resize/container/font changes; it's essentially free — cost lives in the property it feeds.\n- Use `max()` for floors, `min()` for ceilings, `clamp()` for both; `clamp(l,v,u) === max(l, min(v, u))`.\n- Baseline widely available since ~2020 — safe to ship unprefixed in 2026."
+  },
+  "demos": ["clamp-calc"]
+}

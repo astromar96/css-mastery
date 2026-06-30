@@ -1,0 +1,188 @@
+{
+  "id": "box-shadow",
+  "category": "styling",
+  "title": "Box Shadow",
+  "icon": "🌑",
+  "level": "intermediate",
+  "summary": "Paint one or more shadows around (or inside) an element's border box to add depth, focus rings, borders, and glow effects.",
+  "tags": ["box-shadow", "shadow", "elevation", "depth", "inset", "styling"],
+  "sections": {
+    "definition": "`box-shadow` paints a shadow that follows the shape of an element's border box. In plain terms: it draws a colored, optionally blurred copy of the box behind (or inside) the real box, offset by an amount you choose. It's the main way to give flat HTML a sense of depth.\n\nThe full value is a list of comma-separated shadows, each made of up to four lengths plus a color and an optional `inset` keyword: `offset-x offset-y blur-radius spread-radius color`. Multiple shadows stack, with the *first* shadow painted *on top* of the later ones.\n\nUnlike a real photon-based shadow, `box-shadow` is purely a painting effect: it never affects layout, never participates in the box model, and never changes where other elements sit. It also respects `border-radius`, so a rounded card gets a rounded shadow for free.\n\nIt is distinct from `filter: drop-shadow()` (which traces the rendered alpha/pixels, including `border-radius` *and* transparent PNG cutouts) and from `text-shadow` (which only shadows glyphs)."
+,
+    "whyItExists": "Before `box-shadow` (CSS3, ~2010), giving an element depth meant slicing a shadow into a background image, using nested wrapper divs with offset backgrounds, or stacking `<img>` corner sprites. These were brittle: they didn't follow dynamic size changes, broke with `border-radius`, and bloated the DOM and network with images.\n\n`box-shadow` solved this by making shadows a first-class, resolution-independent, vector-described paint operation. It scales to any box size, follows rounded corners automatically, animates cheaply, and needs zero extra markup or assets.\n\nIt has since become the backbone of \"elevation\" systems (Material Design, Apple HIG-style depth), focus indicators, faux borders that don't affect layout, dividers, and glow/neon effects — all without touching the box model."
+,
+    "howItWorks": "During the paint phase, the browser computes each shadow as a separate layer drawn relative to the element's **border box** (not the content or margin box). The algorithm for one shadow:\n\n1. Take the border-box rectangle (respecting `border-radius`).\n2. **Spread**: grow (positive) or shrink (negative) that shape uniformly on all sides by `spread-radius`.\n3. **Offset**: translate the shape by `offset-x` (right is positive) and `offset-y` (down is positive).\n4. **Fill** the shape with `color`.\n5. **Blur**: apply a Gaussian-style blur whose standard deviation is derived from `blur-radius` (roughly `blur/2`), feathering the edges. Blur radius must be `>= 0`.\n6. **Clip**: for an *outer* shadow, the part overlapping the element's own border box is clipped away (you don't see shadow through an opaque box). For an `inset` shadow, the inverse happens — the shadow is clipped to the *inside* of the padding box and drawn over the background.\n\nPainting order matters: within a single `box-shadow` list, earlier shadows render above later ones. Across elements, box shadows paint at the element's normal paint stage — outer shadows sit *below* the element's background and border but *above* whatever is behind the element. Because it's pure paint, changing a shadow triggers only a **repaint** (and on the compositor a layer re-raster), never a reflow."
+,
+    "syntax": [
+      {
+        "caption": "Full longhand of a single shadow and the value order",
+        "lang": "css",
+        "code": "/* offset-x | offset-y | blur-radius | spread-radius | color */\n.card {\n  box-shadow: 0 4px 12px 0 rgb(0 0 0 / 0.15);\n}\n\n/* inset keyword can go first or last */\n.well {\n  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.2);\n}\n\n/* minimal: only the two offsets are required */\n.basic {\n  box-shadow: 2px 2px black;\n}"
+      },
+      {
+        "caption": "Stacking multiple shadows (layered elevation) — comma separated",
+        "lang": "css",
+        "code": ".elevated {\n  box-shadow:\n    0 1px 2px rgb(0 0 0 / 0.10),   /* tight contact shadow */\n    0 4px 8px rgb(0 0 0 / 0.08),   /* mid */\n    0 12px 24px rgb(0 0 0 / 0.06); /* soft ambient */\n}\n\n/* First in the list paints on top of later ones */"
+      },
+      {
+        "caption": "Use a CSS custom property for a token-driven elevation system",
+        "lang": "css",
+        "code": ":root {\n  --shadow-1: 0 1px 3px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.24);\n  --shadow-2: 0 3px 6px rgb(0 0 0 / 0.16), 0 3px 6px rgb(0 0 0 / 0.23);\n  --shadow-3: 0 10px 20px rgb(0 0 0 / 0.19), 0 6px 6px rgb(0 0 0 / 0.23);\n}\n.btn { box-shadow: var(--shadow-1); transition: box-shadow .2s; }\n.btn:hover { box-shadow: var(--shadow-2); }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "offset-x",
+        "values": "<length> (required)",
+        "description": "Horizontal offset. Positive moves the shadow right, negative left. Cannot be a percentage."
+      },
+      {
+        "name": "offset-y",
+        "values": "<length> (required)",
+        "description": "Vertical offset. Positive moves the shadow down, negative up. Cannot be a percentage."
+      },
+      {
+        "name": "blur-radius",
+        "values": "<length> >= 0 (optional, default 0)",
+        "description": "Feathering of the edge. 0 = hard edge; larger = softer/lighter. Negative values are invalid."
+      },
+      {
+        "name": "spread-radius",
+        "values": "<length>, can be negative (optional, default 0)",
+        "description": "Grows (+) or shrinks (-) the shadow shape before blur. Negative spread is great for shadows that don't bleed sideways."
+      },
+      {
+        "name": "color",
+        "values": "<color> (optional)",
+        "description": "Shadow color. If omitted, uses currentColor. Use alpha (e.g. rgb(0 0 0 / .2)) for realistic shadows."
+      },
+      {
+        "name": "inset",
+        "values": "keyword (optional)",
+        "description": "Draws the shadow inside the box instead of outside, creating a recessed/well look. Position-flexible (start or end)."
+      },
+      {
+        "name": "box-shadow (list)",
+        "values": "none | <shadow>#",
+        "description": "The property itself: either none or a comma-separated list of shadows that stack, first on top."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Anatomy of one shadow: offsets, blur feather, and spread",
+        "ascii": "                offset-x = 8  ->\n              +-------------------+\n              |     element       |  | offset-y\n              |   (border box)    |  v  = 8\n              +-------------------+\n                  \\::::::::::::::::::\\   <- spread grows the\n                   \\::::: shadow :::::\\     rect outward\n                    \\:::::::::::::::::::\\\n                     blur feathers edges (lighter -> 0)\n\n  box-shadow: 8px 8px 10px 4px rgb(0 0 0 / .3);\n               |   |   |    |\n               x   y   blur spread"
+      },
+      {
+        "caption": "Outer vs inset: where the shadow is clipped",
+        "ascii": "  OUTER (default)              INSET\n  shadow OUTSIDE box           shadow INSIDE box\n\n  ::::::::::::::::             +---------------+\n  ::+---------+:::             | ##         ## |\n  ::|         |:::             | #  content  # |\n  ::|  box    |:::             | #           # |\n  ::+---------+:::             | ##         ## |\n  ::::::::::::::::             +---------------+\n  box clips its own           shadow drawn over bg,\n  interior away               clipped to padding box"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What are the parts of a box-shadow value, and which are required?",
+        "a": "A single shadow is `offset-x offset-y blur-radius spread-radius color`, plus an optional `inset` keyword.\n\n- **Required**: `offset-x` and `offset-y` (two lengths).\n- **Optional**: `blur-radius` (defaults to 0, must be `>= 0`), `spread-radius` (defaults to 0, may be negative), `color` (defaults to `currentColor`), and `inset`.\n\nLengths are positional, so if you provide three numbers they are read as offset-x, offset-y, blur — you can't skip blur to set spread. Multiple shadows are comma-separated and stack with the first painted on top.",
+        "level": "junior"
+      },
+      {
+        "q": "How does box-shadow differ from filter: drop-shadow(), and when would you choose each?",
+        "a": "Both create shadows but trace different shapes:\n\n- **`box-shadow`** follows the element's **border box** (and `border-radius`). It is rectangular-ish even if the element's *content* is irregular. It supports `spread`, `inset`, and multiple comma-separated layers. It's cheaper and the most predictable.\n- **`filter: drop-shadow()`** traces the element's actual rendered **alpha channel** — it follows transparent PNG/SVG cutouts, text glyphs, and clipped shapes. No `spread`, no `inset`, single shadow per function (but you can chain `drop-shadow()` calls). It establishes a new stacking/containing context and is generally more expensive.\n\n**Choose `box-shadow`** for cards, buttons, focus rings, layout-shaped UI. **Choose `drop-shadow()`** when you need the shadow to hug a non-rectangular shape: a transparent logo, an SVG icon, a `clip-path` cutout, or speech-bubble triangle.",
+        "level": "mid"
+      },
+      {
+        "q": "Why might box-shadow cause jank in animations, and how do you make a hover-elevation transition performant?",
+        "a": "Animating `box-shadow` directly forces the browser to **re-rasterize** the shadow every frame because blur is a per-pixel paint operation — it can't be done purely on the compositor, so it runs on the main/raster thread and can drop frames, especially with large blur/spread on big elements.\n\n**The pseudo-element opacity trick**: render the *target* (hovered) shadow on an absolutely-positioned `::after` with `opacity: 0`, then animate only `opacity` (a compositor-friendly property) to fade it in. The shadow itself is rasterized once; only its opacity changes per frame.\n\n```css\n.card { position: relative; box-shadow: 0 1px 2px rgb(0 0 0 / .2); }\n.card::after {\n  content: ''; position: absolute; inset: 0; border-radius: inherit;\n  box-shadow: 0 12px 24px rgb(0 0 0 / .25);\n  opacity: 0; transition: opacity .2s; z-index: -1;\n}\n.card:hover::after { opacity: 1; }\n```\n\nMeasure with DevTools Performance / Rendering > Paint flashing. If you must animate `box-shadow` itself, keep blur/spread modest and the element small.",
+        "level": "senior"
+      },
+      {
+        "q": "How would you build a 1px hairline border that doesn't affect layout, and why use box-shadow over border or outline for it?",
+        "a": "Use a zero-offset, zero-blur shadow with positive spread:\n\n```css\n.hairline { box-shadow: 0 0 0 1px rgb(0 0 0 / .1); }\n```\n\n**Why over `border`**: a real `border` adds to the element's size (in `content-box`) or eats into content (in `border-box`), and toggling it on hover/focus shifts layout. A spread-only `box-shadow` is pure paint — adding/removing it never reflows, so focus/hover states stay jitter-free.\n\n**Why over `outline`**: `outline` historically didn't follow `border-radius` consistently (now much better) and only allowed one outline; `box-shadow` follows `border-radius` everywhere and can layer (e.g. a white inner ring + colored outer ring for a focus indicator). The classic accessible focus ring is two stacked spread shadows:\n\n```css\n:focus-visible {\n  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563eb;\n}\n```\n\nCaveat: spread shadows are clipped by `overflow: hidden` ancestors and won't show outside a clipping container, where `outline` would.",
+        "level": "senior"
+      },
+      {
+        "q": "What happens to box-shadow when the element has overflow: hidden, and how do nested/parent clipping and border-radius interact?",
+        "a": "An **outer** `box-shadow` is painted outside the border box, so if an **ancestor** has `overflow: hidden` (or `clip`, or a `border-radius` that clips), the part of the shadow that extends beyond that ancestor's box is **clipped away**. The element's *own* `overflow: hidden` does not clip its *own* outer shadow (the shadow is outside the box that overflow governs), but it does clip child content and inset shadows of descendants.\n\nKey interactions:\n- An `inset` shadow is drawn inside the padding box and is therefore always visible regardless of the element's overflow.\n- `border-radius` clips both content and inset shadows to the rounded shape, and shapes the outer shadow's silhouette.\n- A common bug: a scroll container with `overflow: auto/hidden` swallows the drop shadows of its children. Fixes: move the shadow to the container, add padding so the shadow has room before the clip, or use a non-clipping wrapper.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Layered Material-style elevation card with hover lift",
+        "html": "<div class=\"card\">\n  <h3>Elevated Card</h3>\n  <p>Hover me to rise. Notice the soft, multi-layer shadow.</p>\n</div>",
+        "css": ".card {\n  max-width: 260px;\n  margin: 40px auto;\n  padding: 20px;\n  border-radius: 12px;\n  background: #fff;\n  font-family: system-ui, sans-serif;\n  box-shadow:\n    0 1px 2px rgb(0 0 0 / 0.10),\n    0 4px 8px rgb(0 0 0 / 0.08),\n    0 12px 24px rgb(0 0 0 / 0.06);\n  transition: box-shadow .25s ease, transform .25s ease;\n}\n.card:hover {\n  transform: translateY(-4px);\n  box-shadow:\n    0 2px 4px rgb(0 0 0 / 0.12),\n    0 8px 16px rgb(0 0 0 / 0.10),\n    0 24px 48px rgb(0 0 0 / 0.10);\n}\n.card h3 { margin: 0 0 8px; }\n.card p { margin: 0; color: #555; }",
+        "explanation": "Real shadows aren't one big blur — they're several layers: a tight, darker **contact** shadow plus softer, lighter **ambient** layers. Stacking three shadows with increasing blur and decreasing alpha reads as far more realistic than a single `0 10px 30px`. On hover we both lift with `translateY` and deepen the shadow to reinforce that the card moved closer to the viewer."
+      },
+      {
+        "title": "Inset shadows, neon glow, and a layout-safe focus ring",
+        "html": "<div class=\"row\">\n  <div class=\"well\">inset well</div>\n  <div class=\"neon\">neon glow</div>\n  <input class=\"field\" placeholder=\"focus me\" />\n</div>",
+        "css": ".row {\n  display: flex; gap: 24px; flex-wrap: wrap;\n  padding: 40px; background: #111; justify-content: center;\n  font-family: system-ui, sans-serif;\n}\n.well {\n  width: 120px; height: 80px; display: grid; place-items: center;\n  border-radius: 10px; background: #e5e7eb; color: #374151;\n  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.35),\n              inset 0 -1px 0 rgb(255 255 255 / 0.6);\n}\n.neon {\n  width: 120px; height: 80px; display: grid; place-items: center;\n  border-radius: 10px; background: #0f172a; color: #67e8f9;\n  box-shadow: 0 0 6px #22d3ee, 0 0 18px #22d3ee, 0 0 36px #0891b2;\n}\n.field {\n  padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px;\n  outline: none;\n}\n.field:focus-visible {\n  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.45);\n}",
+        "explanation": "Three patterns in one: (1) **inset** shadows carve a recessed 'well' — pairing a dark top-inset with a light bottom-inset fakes a bevel. (2) Stacking several blurred, zero-offset shadows of the same hue creates a **neon glow**. (3) A spread-based focus ring (`0 0 0 3px`) gives a visible, layout-stable focus indicator that never shifts the input — and using `:focus-visible` shows it only for keyboard users."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using a single huge solid-black shadow like `box-shadow: 0 10px 30px black;`, which looks muddy and fake.",
+        "fix": "Use low-alpha color and layer 2-3 shadows: `0 1px 2px rgb(0 0 0 / .1), 0 8px 16px rgb(0 0 0 / .08)`. Real shadows are soft, translucent, and multi-layered."
+      },
+      {
+        "mistake": "Expecting box-shadow to reserve space or push siblings — then fighting overlap.",
+        "fix": "Remember box-shadow is pure paint and takes zero layout space. Add `margin`/`padding` (or a wrapper) if you need room, and avoid clipping ancestors that would cut it off."
+      },
+      {
+        "mistake": "Animating box-shadow directly on many/large elements and getting frame drops.",
+        "fix": "Animate `opacity` of a pseudo-element carrying the target shadow, or cross-fade between two layered shadows. Keep blur/spread modest. Verify with DevTools paint flashing."
+      },
+      {
+        "mistake": "Putting a drop shadow on a child inside an `overflow: hidden` scroll/clip container and seeing it disappear.",
+        "fix": "Move the shadow to the clipping container, add padding so the shadow clears the clip edge, or remove the clip. Inset shadows or `filter: drop-shadow` on the parent can also help."
+      },
+      {
+        "mistake": "Writing a negative blur radius (e.g. `0 4px -2px ...`) expecting a 'tighter' shadow, which makes the whole declaration invalid.",
+        "fix": "Blur must be `>= 0`. To pull a shadow in on the sides use a **negative spread** instead: `0 8px 16px -6px rgb(0 0 0 / .3)`."
+      }
+    ],
+    "performance": "`box-shadow` only triggers **paint/raster**, never **reflow** — its geometry is independent of layout. That makes it cheap to add but not free: blur is a per-pixel convolution, so a large element with a big `blur-radius` or `spread-radius`, or a long list of stacked shadows, costs real raster time.\n\nCost roughly scales with **affected pixel area × number of shadow layers**. Inset shadows and huge spreads enlarge that area. Animating `box-shadow` re-rasters every frame on the main/raster thread (it is not a compositor-only property), so it's the classic cause of janky hover lifts.\n\nGuidance: prefer animating `opacity`/`transform` of a pseudo-element that holds the shadow; keep blur radii proportional to element size; collapse redundant layers. **Measure** with Chrome DevTools: Performance panel for frame cost, Rendering tab > 'Paint flashing' to see repaint regions, and the Layers panel to confirm what's promoted. On low-end mobile, very large blurred shadows on full-width sticky headers are a common hot spot."
+,
+    "browserCompat": "`box-shadow` is **Baseline: widely available** and has been supported in every modern browser for over a decade — no prefix needed in 2026. The old `-webkit-`/`-moz-` prefixes and IE's proprietary `filter` are obsolete; drop them.\n\nThe space-separated, slash-alpha color syntax used here (`rgb(0 0 0 / 0.2)`) is also widely supported; if you must support truly ancient engines fall back to `rgba()`. Multiple comma-separated shadows, `inset`, and negative `spread` are universally supported.\n\nQuirks: very large/soft shadows can render slightly differently across rasterizers, and older mobile Safari versions historically had heavier raster cost for big blurred shadows during scroll/animation — keep them modest on iOS. For non-rectangular shapes prefer `filter: drop-shadow()` (also Baseline). Always sanity-check edge cases on caniuse if targeting legacy."
+,
+    "bestPractices": [
+      "Layer 2-3 translucent shadows (tight contact + soft ambient) instead of one big solid shadow for realistic depth.",
+      "Use low-alpha colors (e.g. rgb(0 0 0 / .08-.2)) rather than solid black so shadows blend with any background.",
+      "Tokenize elevation as CSS custom properties (--shadow-1..n) so depth is consistent and themeable.",
+      "Animate opacity/transform (often via a pseudo-element holding the shadow), not box-shadow itself, for smooth hover lifts.",
+      "Use spread-only shadows (0 0 0 Npx) for layout-stable hairline borders and focus rings; stack two for an accessible ring.",
+      "Pair box-shadow with border-radius — the shadow follows the corners automatically; no extra work needed.",
+      "Watch for overflow: hidden / clipping ancestors that swallow outer shadows; add padding or move the shadow up.",
+      "Reach for filter: drop-shadow() when the shadow must hug a transparent or clip-path'd shape instead of the box."
+    ],
+    "relatedConcepts": ["text-shadow", "border-radius", "filter-effects", "box-model", "transitions", "stacking-context", "custom-properties", "outline"],
+    "exercises": [
+      "Recreate a Material-style elevation scale (levels 1-5) as CSS custom properties, each using two or three stacked shadows, and apply them to five cards.",
+      "Build an inset 'pressed button' effect: a normal raised shadow that switches to an inset shadow on :active to look pushed in.",
+      "Make a layout-stable two-color focus ring (white inner + brand outer) using stacked spread shadows on :focus-visible, and confirm the element does not shift.",
+      "Create a 'neon sign' heading using only stacked zero-offset blurred shadows of the same hue at increasing blur radii.",
+      "Take a scroll container whose children's shadows are being clipped by overflow: hidden, and fix it three different ways (padding, move shadow, remove clip).",
+      "Convert a hover effect that animates box-shadow directly into the performant pseudo-element opacity-fade technique and compare paint flashing in DevTools."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a single button that (a) sits at a soft resting elevation, (b) lifts with a deeper layered shadow on hover, and (c) presses *in* with an inset shadow on active — all transitions smooth. Bonus: add a layout-stable focus ring on keyboard focus.",
+      "starterHtml": "<button class=\"lift-btn\">Press me</button>",
+      "starterCss": ".lift-btn {\n  padding: 12px 24px;\n  border: none;\n  border-radius: 10px;\n  background: #2563eb;\n  color: #fff;\n  font: 600 16px system-ui, sans-serif;\n  cursor: pointer;\n  /* TODO: resting shadow + transition */\n}\n/* TODO: :hover lift, :active press, :focus-visible ring */",
+      "solution": ".lift-btn {\n  padding: 12px 24px;\n  border: none;\n  border-radius: 10px;\n  background: #2563eb;\n  color: #fff;\n  font: 600 16px system-ui, sans-serif;\n  cursor: pointer;\n  box-shadow:\n    0 1px 2px rgb(0 0 0 / 0.12),\n    0 4px 10px rgb(0 0 0 / 0.14);\n  transition: box-shadow .2s ease, transform .1s ease;\n}\n.lift-btn:hover {\n  transform: translateY(-2px);\n  box-shadow:\n    0 2px 4px rgb(0 0 0 / 0.16),\n    0 10px 24px rgb(0 0 0 / 0.18);\n}\n.lift-btn:active {\n  transform: translateY(0);\n  box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.35);\n}\n.lift-btn:focus-visible {\n  outline: none;\n  box-shadow:\n    0 0 0 2px #fff,\n    0 0 0 4px #2563eb,\n    0 4px 10px rgb(0 0 0 / 0.14);\n}",
+      "hint": "Each state just swaps the box-shadow value; use translateY for the lift, an inset shadow for the pressed look, and remember the focus ring is two stacked spread-only shadows (0 0 0 Npx)."
+    },
+    "cheatSheet": [
+      {"item": "box-shadow: x y blur spread color;", "note": "Full order; only x and y are required."},
+      {"item": "box-shadow: 0 4px 12px rgb(0 0 0 / .15);", "note": "Standard soft card shadow."},
+      {"item": "box-shadow: a, b, c;", "note": "Stack multiple shadows; first paints on top."},
+      {"item": "box-shadow: inset 0 2px 4px rgb(0 0 0 / .2);", "note": "Recessed / well / pressed look."},
+      {"item": "box-shadow: 0 0 0 1px rgb(0 0 0 / .1);", "note": "Hairline border that never affects layout."},
+      {"item": "box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563eb;", "note": "Accessible two-color focus ring."},
+      {"item": "box-shadow: 0 8px 16px -6px rgb(0 0 0 / .3);", "note": "Negative spread = no sideways bleed (blur stays >= 0)."},
+      {"item": "color omitted -> currentColor", "note": "Shadow inherits text color if you skip the color."},
+      {"item": "filter: drop-shadow(0 4px 6px rgb(0 0 0 /.3));", "note": "Use instead when the shadow must follow a non-rectangular shape."},
+      {"item": "Animate opacity of ::after holding the shadow", "note": "Smooth hover elevation without box-shadow jank."}
+    ],
+    "summary": "- `box-shadow: x y blur spread color` (+ optional `inset`); only the two offsets are required, blur must be `>= 0`, spread may be negative.\n- It's pure paint: follows the **border box** and `border-radius`, never affects layout, triggers repaint not reflow.\n- **Stack** multiple translucent shadows (contact + ambient) for realistic depth; tokenize them as custom properties.\n- Use **spread-only** shadows for layout-stable hairline borders and stacked focus rings; use **inset** for wells/pressed states.\n- Animate `opacity`/`transform` (pseudo-element trick) instead of `box-shadow` for smooth, jank-free elevation.\n- Reach for `filter: drop-shadow()` when the shadow must hug a transparent/`clip-path` shape; mind `overflow: hidden` ancestors that clip outer shadows."
+  },
+  "demos": ["shadow-builder"]
+}

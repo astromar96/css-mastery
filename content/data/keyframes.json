@@ -1,0 +1,182 @@
+{
+  "id": "keyframes",
+  "category": "animation",
+  "title": "Keyframes",
+  "icon": "🎞️",
+  "level": "intermediate",
+  "summary": "Define named timelines of property values with @keyframes, then drive them with the animation shorthand.",
+  "tags": ["keyframes", "animation", "@keyframes", "timeline", "easing", "css-animations"],
+  "sections": {
+    "definition": "A `@keyframes` rule is a named timeline. You describe what a set of CSS properties should look like at specific points between the start (`0%`) and the end (`100%`) of an animation, and the browser fills in (interpolates) all the in-between frames for you.\n\nThink of it like the keyframes a traditional animator draws: you draw the important poses, and the computer does the \"tweening\" between them. In CSS you only write the poses (`from`/`to` or percentages); the timing, count, and direction are controlled separately by the `animation-*` properties on the element.\n\nA `@keyframes` block on its own does nothing. It is a reusable definition stored by name. It only runs when an element references it via `animation-name` (or the `animation` shorthand) and is given a non-zero `animation-duration`.\n\nKeyframes are distinct from CSS *transitions*: a transition animates a single property change between two states triggered by something (hover, class toggle). Keyframes are a self-contained, multi-step, repeatable script that can run on load with no trigger at all."
+  ,
+    "whyItExists": "Before CSS animations, motion on the web meant JavaScript: `setInterval`/`setTimeout` loops, or later `requestAnimationFrame`, manually mutating `style.left` or `style.opacity` every frame. This was verbose, ran on the main thread, jank-prone, and coupled visual polish to your JS bundle.\n\nCSS transitions (2009-ish) solved the simple A→B case but couldn't express multi-stage motion (bounce, pulse, multi-color flashes), couldn't loop, and needed a state change to fire. `@keyframes` (shipped behind `-webkit-` in 2007, standardized in CSS Animations Level 1) filled that gap: declarative, multi-step, loopable animations that the browser can optimize and, for `transform`/`opacity`, run off the main thread on the compositor.\n\nThe payoff is separation of concerns and performance. Designers/engineers describe motion declaratively; the browser owns scheduling, frame pacing, and (where possible) GPU compositing. You get smooth animation that keeps running even when the main thread is briefly busy."
+  ,
+    "howItWorks": "When an element has an active animation, the browser builds an effect from the named `@keyframes` rule and plays it across `animation-duration`. Internally the process is roughly:\n\n1. **Resolve the keyframe list.** The browser reads the `@keyframes <name>` matching `animation-name`, normalizes `from`→`0%` and `to`→`100%`, and sorts offsets ascending. If multiple blocks share an offset, later ones win per-property (cascade within the rule).\n2. **Compute keyframe values.** Each property value is resolved against the element's computed style at animation time. Properties not listed at `0%`/`100%` are implicitly filled from the element's underlying value (\"implicit keyframes\").\n3. **Find the active interval.** For the current time, the browser locates the two surrounding offsets and computes a local progress `p` between them.\n4. **Apply easing.** The `animation-timing-function` (or a per-keyframe `animation-timing-function` declared *inside* a keyframe) maps `p` through the easing curve. Crucially, a timing function inside a keyframe applies to the segment *starting* at that keyframe.\n5. **Interpolate.** Each animatable property is interpolated between the two surrounding values using `p`. Non-animatable properties (e.g. `display`) historically snap; modern CSS can animate `display` via discrete steps.\n6. **Composite.** `transform`/`opacity`/`filter` changes can be promoted to a compositor layer and animated without re-running layout or paint.\n\nAnimations live above the normal cascade: while running, animated values sit in a higher layer than normal author declarations (but below `!important` author rules unless the animation itself is `!important`). `animation-fill-mode` decides whether `0%`/`100%` values apply before/after the active window."
+  ,
+    "syntax": [
+      {
+        "caption": "Defining a @keyframes rule (from/to and percentage forms)",
+        "lang": "css",
+        "code": "/* Two-state form */\n@keyframes fade-in {\n  from { opacity: 0; }\n  to   { opacity: 1; }\n}\n\n/* Multi-step form with percentages */\n@keyframes bounce {\n  0%, 100% { transform: translateY(0); }\n  50%      { transform: translateY(-30px); }\n}\n\n/* Comma-separated selectors share a block */\n@keyframes pulse {\n  0%, 50%, 100% { transform: scale(1); }\n  25%, 75%      { transform: scale(1.15); }\n}"
+      },
+      {
+        "caption": "Driving keyframes with the animation shorthand (and longhands)",
+        "lang": "css",
+        "code": "/* shorthand order: name duration timing delay count direction fill play-state */\n.box {\n  animation: bounce 1s ease-in-out 0s infinite alternate both;\n}\n\n/* Equivalent longhand form */\n.box {\n  animation-name: bounce;\n  animation-duration: 1s;\n  animation-timing-function: ease-in-out;\n  animation-delay: 0s;\n  animation-iteration-count: infinite;\n  animation-direction: alternate;\n  animation-fill-mode: both;\n  animation-play-state: running;\n}"
+      },
+      {
+        "caption": "Per-keyframe easing and running multiple animations at once",
+        "lang": "css",
+        "code": "@keyframes drop {\n  0%   { transform: translateY(-200px); animation-timing-function: ease-in; }\n  60%  { transform: translateY(0);      animation-timing-function: ease-out; }\n  80%  { transform: translateY(-20px); }\n  100% { transform: translateY(0); }\n}\n\n/* Two named animations, each with its own timeline */\n.icon {\n  animation:\n    drop 0.8s ease-out 1,\n    spin 4s linear infinite;\n}\n@keyframes spin { to { transform: rotate(360deg); } }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "@keyframes <name>",
+        "values": "<custom-ident> { <keyframe-selector> { decls } ... }",
+        "description": "Declares a named timeline. The name is case-sensitive, must be a valid ident, and cannot be CSS-wide keywords like none/initial/inherit."
+      },
+      {
+        "name": "keyframe selector",
+        "values": "from | to | <percentage> (one or more, comma-separated)",
+        "description": "Marks a point on the timeline. from===0%, to===100%. Out-of-range or invalid offsets are ignored. Offsets <0% or >100% are dropped."
+      },
+      {
+        "name": "animation-name",
+        "values": "none | <keyframes-name>#",
+        "description": "Links an element to one or more @keyframes by name. Unknown names are valid but do nothing. Drives whether any other animation-* property has effect."
+      },
+      {
+        "name": "animation-fill-mode",
+        "values": "none | forwards | backwards | both",
+        "description": "Whether 0%/100% values apply outside the active period. forwards holds the end state; backwards applies the start during delay; both does both."
+      },
+      {
+        "name": "animation-direction",
+        "values": "normal | reverse | alternate | alternate-reverse",
+        "description": "Plays the timeline forward, backward, or ping-pongs each iteration. Affects which keyframe easing applies first."
+      },
+      {
+        "name": "animation-timing-function (in keyframe)",
+        "values": "ease | linear | cubic-bezier() | steps() | ...",
+        "description": "When placed inside a keyframe block, sets the easing for the segment STARTING at that keyframe, overriding the element-level timing function for that segment."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Timeline interpolation: you author poses, browser tweens between",
+        "ascii": "0%            25%           50%           75%          100%\n |-------------|-------------|-------------|-------------|\n[A]           .           [B]            .           [A]\n authored      tweened      authored      tweened    authored\n\n scale: 1.0 -> 1.07 -> 1.15 ->  1.07  ->   1.0\n        ^pose          ^pose             ^pose\n  (browser fills every frame in between)"
+      },
+      {
+        "caption": "How easing inside a keyframe applies to the FOLLOWING segment",
+        "ascii": "@keyframes drop\n  0% { y:-200; timing: ease-in  } --.\n                                    | segment uses ease-in\n 60% { y:0;    timing: ease-out } <-'\n                                    | segment uses ease-out\n100% { y:0 }                     <-'\n\n rule: a keyframe's timing-function governs the gap\n       AFTER it, not before it."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between a CSS transition and a @keyframes animation?",
+        "a": "A **transition** interpolates a property between two values when that value changes (hover, focus, class toggle, etc.). It needs a trigger, is inherently two-state (start → end), and cannot loop.\n\nA **@keyframes animation** is a self-contained, named timeline with as many intermediate stops as you want. It can start automatically on render (no trigger), run multiple iterations, alternate direction, and hold start/end states via `animation-fill-mode`.\n\nRule of thumb: reach for a transition for simple hover/state feedback; reach for keyframes for multi-stage, looping, or autoplaying motion (spinners, pulses, attention seekers). Both animate the same set of animatable properties and both can be GPU-composited when limited to `transform`/`opacity`.",
+        "level": "junior"
+      },
+      {
+        "q": "Where does a timing function placed *inside* a keyframe apply, and why does it matter?",
+        "a": "A `animation-timing-function` declared inside a keyframe block applies to the **segment that starts at that keyframe**, i.e. the interval from this keyframe to the next one. It does NOT apply to the segment leading into the keyframe.\n\nThis matters because the element-level `animation-timing-function` is applied per-segment too, not once over the whole animation. So an `ease` on the element means each segment eases in and out, which can look wrong for multi-stop animations (you get a little stutter at every keyframe). For natural multi-stage motion you often set `linear` at the element level and then specify per-keyframe easing on the keyframes that begin a meaningful segment.\n\nThe last keyframe (`100%`) has no following segment, so a timing function there is ignored (unless direction is reversed, where roles flip).",
+        "level": "mid"
+      },
+      {
+        "q": "Explain animation-fill-mode and what 'both' actually does to the cascade.",
+        "a": "By default an animation only affects the element during its active duration (`delay`..`delay+duration`). Before and after, the element shows its normal computed style. `animation-fill-mode` extends the keyframe values outside that window:\n\n- `backwards`: during the `animation-delay`, apply the value of the *first relevant keyframe* (0% for normal direction, 100% for reverse). Prevents a flash of the un-animated state before a delayed animation starts.\n- `forwards`: after the animation ends, retain the value of the *last relevant keyframe* (respecting iteration count and direction). The element stays at the end pose.\n- `both`: do both.\n\nMechanically, filled values participate in the cascade in the CSS animations origin (above normal author declarations). A common gotcha: `forwards` holds the *computed* end value, which can conflict with later state changes or look stuck. For persistent end states that you also mutate with JS, consider committing the value (`animation.commitStyles()`) and removing the animation instead.",
+        "level": "mid"
+      },
+      {
+        "q": "You have a keyframe animation on `top`/`left` that janks on mobile. Diagnose and fix it without changing the visual result.",
+        "a": "Animating `top`/`left` (or `width`/`height`/`margin`) forces **layout** every frame, then paint, then composite — the expensive full pipeline on the main thread. On a busy or low-powered device the main thread can't hit 60fps, so frames drop.\n\nFix: animate **`transform: translate()`** instead of `top`/`left`. `transform` (and `opacity`, and many `filter`s) can be handled entirely on the **compositor thread** on a separate GPU layer, skipping layout and paint. The element should be promoted to its own layer (the browser usually does this automatically for an active transform/opacity animation; `will-change: transform` can hint it ahead of time, but use sparingly — each layer costs memory).\n\nProcess to verify: open DevTools Performance, record, and look for purple 'Layout'/green 'Paint' bars firing every frame (bad) vs. the animation running on the Compositor track with no layout (good). Also check the 'Layers' panel to confirm the element is its own composited layer. Bonus: respect `prefers-reduced-motion` and avoid promoting too many layers (layer explosion / memory pressure, especially on iOS Safari).",
+        "level": "senior"
+      },
+      {
+        "q": "How would you build a reusable, themeable spinner with keyframes that respects accessibility and avoids common pitfalls?",
+        "a": "Several staff-level considerations come together:\n\n1. **Animate transform only** (`rotate`) for compositing: `@keyframes spin { to { transform: rotate(1turn); } }` with `animation: spin 0.8s linear infinite`.\n2. **Linear timing** — a spinner with `ease` visibly speeds up/slows down each loop, which looks broken. Use `linear`.\n3. **No layout thrash** — size the spinner with fixed dimensions; don't animate `border-width`.\n4. **Reduced motion**: wrap or override with `@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }` and provide a non-spinning loading affordance (e.g. a pulsing opacity at very low intensity or a static label).\n5. **Themeable via custom properties**: drive color/size/speed through `--spinner-size`, `--spinner-speed`, and use them in both the element and (where needed) the keyframes via `var()`. Note `@keyframes` can read custom properties from the animated element, so `--angle` patterns with `@property` enable interpolating things like gradients/angles.\n6. **Don't leak layers**: avoid `will-change` permanently on many spinners; the active animation already composites.\n7. **Pause when offscreen / not needed** to save battery — toggle `animation-play-state` or remove the element.\n\nThis shows you think about performance, a11y, theming, and lifecycle, not just the visual.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Pulsing notification dot",
+        "html": "<div class=\"bell\">\n  <span class=\"dot\"></span>\n  🔔\n</div>",
+        "css": ".bell {\n  position: relative;\n  font-size: 48px;\n  width: max-content;\n  margin: 40px auto;\n}\n.dot {\n  position: absolute;\n  top: 4px;\n  right: 2px;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: #e0245e;\n}\n.dot::after {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  border-radius: 50%;\n  background: #e0245e;\n  animation: ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;\n}\n@keyframes ping {\n  0%   { transform: scale(1);   opacity: 0.7; }\n  100% { transform: scale(2.6); opacity: 0;   }\n}\n@media (prefers-reduced-motion: reduce) {\n  .dot::after { animation: none; }\n}",
+        "explanation": "Notice we animate only `transform` and `opacity` (compositor-friendly). The real dot stays put; a pseudo-element rings outward and fades. The easing front-loads the expansion so it 'pops' then trails off. `prefers-reduced-motion` disables it entirely for users who opt out."
+      },
+      {
+        "title": "Multi-stage bounce with per-keyframe easing",
+        "html": "<div class=\"stage\">\n  <div class=\"ball\"></div>\n  <div class=\"floor\"></div>\n</div>",
+        "css": ".stage {\n  height: 220px;\n  display: flex;\n  flex-direction: column;\n  justify-content: flex-end;\n  align-items: center;\n  padding-bottom: 10px;\n}\n.ball {\n  width: 56px;\n  height: 56px;\n  border-radius: 50%;\n  background: radial-gradient(circle at 30% 30%, #ffd56b, #f7971e);\n  animation: bounce 1.2s infinite;\n  /* element-level linear; real easing lives in the keyframes */\n  animation-timing-function: linear;\n}\n.floor {\n  width: 120px;\n  height: 6px;\n  border-radius: 3px;\n  background: #cbd5e1;\n}\n@keyframes bounce {\n  0%   { transform: translateY(-150px); animation-timing-function: cubic-bezier(0.6,0,1,0.4); }\n  45%  { transform: translateY(0) scaleY(1); animation-timing-function: cubic-bezier(0,0.6,0.4,1); }\n  55%  { transform: translateY(0) scaleY(0.78) scaleX(1.15); }\n  100% { transform: translateY(-150px); }\n}",
+        "explanation": "The fall uses an accelerating curve (gravity), the rise uses a decelerating curve, and the 45%→55% segment squashes the ball on impact via `scaleY`/`scaleX`. Per-keyframe `animation-timing-function` controls each segment independently — the element-level `linear` just means 'don't add easing of your own'."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Defining @keyframes but the element never animates because animation-duration is missing or 0s.",
+        "fix": "A keyframes rule is inert on its own. Always pair animation-name with a non-zero animation-duration (the shorthand `animation: spin 1s ...` includes it). With duration 0s nothing plays."
+      },
+      {
+        "mistake": "Animating top/left/width/height/margin in keyframes and getting jank.",
+        "fix": "Prefer transform (translate/scale/rotate) and opacity, which can run on the compositor without layout/paint. Only animate layout properties when you truly must, and test on a mid-range mobile device."
+      },
+      {
+        "mistake": "Expecting a timing function in a keyframe to ease INTO that keyframe.",
+        "fix": "A keyframe's animation-timing-function applies to the segment that STARTS at it (the gap after it). Put the easing on the keyframe that begins the segment you want to shape; a function on 100% is ignored."
+      },
+      {
+        "mistake": "Using animation: fade 1s forwards but the element snaps back / flashes the old state.",
+        "fix": "Check fill-mode: use `both` (or `backwards`) to also cover the delay, and remember forwards holds the LAST relevant keyframe respecting direction/iteration. If you mutate it later in JS, commitStyles() then cancel the animation."
+      },
+      {
+        "mistake": "Putting !important inside a keyframe declaration and being surprised it is ignored.",
+        "fix": "Per spec, !important is invalid inside @keyframes and the whole declaration is dropped. Remove it; resolve cascade conflicts by adjusting specificity of the animation's element rules instead."
+      }
+    ],
+    "performance": "Cost depends almost entirely on *which* properties you animate, not on keyframes themselves.\n\n- **Cheap (compositor only):** `transform`, `opacity`, and most `filter`s. These can be promoted to a GPU layer and animated off the main thread — they keep running smoothly even when JS is busy. This is the gold standard for 60/120fps motion.\n- **Medium (paint each frame):** `color`, `background-color`, `box-shadow`, `border-radius`, gradients. No layout, but the layer is repainted every frame.\n- **Expensive (layout + paint each frame):** `top`/`left`/`right`/`bottom`, `width`/`height`, `margin`/`padding`, `font-size`. These re-run the full pipeline and are the usual cause of jank on low-end devices.\n\nMeasure with DevTools Performance: record while the animation runs and look for repeated Layout (purple) / Paint (green) work, or confirm it's on the Compositor track. The Rendering tab's 'Paint flashing' highlights repaint regions; the Layers panel shows composited layers.\n\nUse `will-change: transform` to hint promotion *just before* an animation, but remove it after — permanent or numerous `will-change` declarations cause layer explosion and memory pressure (notably on iOS Safari). The active animation usually self-promotes, so you often don't need `will-change` at all. Finally, pause animations that aren't visible (`animation-play-state: paused` or IntersectionObserver) to save battery."
+  ,
+    "browserCompat": "CSS `@keyframes` and the `animation` shorthand are **Baseline: widely available** and have been supported unprefixed across Chrome, Edge, Firefox, and Safari for many years. You no longer need `-webkit-` prefixes for general use (they were required circa 2010–2016).\n\nNotable modern points:\n- **`@property` + interpolating custom properties** (e.g. animating a `--angle` used in a conic-gradient) is widely supported as of 2024–2025; verify on caniuse if you target older Safari.\n- **Animating `display`** (and other discrete properties) via keyframes is supported in modern Chromium and Safari/Firefox; older browsers snap at the segment boundary. Pair with `transition-behavior: allow-discrete` for transitions.\n- **iOS Safari quirks:** historically prone to layer/memory issues with many `will-change` layers; also occasional repaint glitches with `transform` + `border-radius` + overflow. Test on real devices.\n- Always honor `@media (prefers-reduced-motion: reduce)`; it's broadly supported and an accessibility expectation.\n\nWhen unsure about a specific feature's support, check caniuse.com rather than assuming — the core `@keyframes` mechanism itself is safe everywhere."
+  ,
+    "bestPractices": [
+      "Animate transform and opacity for smooth, compositor-driven motion; avoid animating layout properties (top/left/width/height) unless unavoidable.",
+      "Use linear at the element level for multi-stop animations and put real easing on individual keyframes that start a segment.",
+      "Always provide a @media (prefers-reduced-motion: reduce) override that disables or tones down non-essential motion.",
+      "Name keyframes semantically (fade-in, slide-up, pulse) and keep them small and reusable; parameterize with custom properties where possible.",
+      "Set animation-fill-mode intentionally (both/forwards) to avoid pre-start flashes and post-end snaps.",
+      "Don't leave will-change on permanently; add it just before animating and remove it after, or rely on the auto-promotion of active transform/opacity animations.",
+      "Pause or remove offscreen/idle animations (animation-play-state or IntersectionObserver) to save battery and CPU.",
+      "Keep iteration-count: infinite animations subtle; constant large motion is distracting and can cause vestibular discomfort."
+    ],
+    "relatedConcepts": ["transitions", "animation-shorthand", "timing-functions", "transform", "will-change", "prefers-reduced-motion"],
+    "exercises": [
+      "Write a @keyframes rule named `fade-up` that moves an element from opacity 0 / translateY(20px) to opacity 1 / translateY(0), and apply it with a 0.6s ease-out animation that holds its end state.",
+      "Convert a JS setInterval-based blinking cursor into a pure CSS keyframes animation using steps(2, jump-none) or a 0%/50%/100% opacity timeline.",
+      "Build a 4-stop loading bar that grows width 0→100% then resets, then refactor it to animate transform: scaleX instead and compare smoothness in DevTools Performance.",
+      "Create a bounce animation and experiment with putting animation-timing-function inside specific keyframes; observe how the motion changes when you move the easing to a different keyframe.",
+      "Add a prefers-reduced-motion media query to one of your animations that replaces motion with a simple opacity fade, and verify it by toggling reduced motion in DevTools (Rendering > Emulate CSS prefers-reduced-motion)."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'card flip on load' that flips a card 180deg around the Y axis once, eases naturally, and stays flipped (does not snap back). Then make it accessible: if the user prefers reduced motion, the card should appear already flipped with no animation.",
+      "starterHtml": "<div class=\"scene\">\n  <div class=\"card\">\n    <div class=\"face front\">FRONT</div>\n    <div class=\"face back\">BACK</div>\n  </div>\n</div>",
+      "starterCss": ".scene { perspective: 800px; width: 200px; height: 120px; margin: 40px auto; }\n.card {\n  position: relative;\n  width: 100%;\n  height: 100%;\n  transform-style: preserve-3d;\n  /* TODO: add the animation */\n}\n.face {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  backface-visibility: hidden;\n  border-radius: 12px;\n  font: bold 20px sans-serif;\n  color: white;\n}\n.front { background: #4f46e5; }\n.back  { background: #059669; transform: rotateY(180deg); }",
+      "solution": ".scene { perspective: 800px; width: 200px; height: 120px; margin: 40px auto; }\n.card {\n  position: relative;\n  width: 100%;\n  height: 100%;\n  transform-style: preserve-3d;\n  animation: flip 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;\n}\n.face {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  backface-visibility: hidden;\n  border-radius: 12px;\n  font: bold 20px sans-serif;\n  color: white;\n}\n.front { background: #4f46e5; }\n.back  { background: #059669; transform: rotateY(180deg); }\n@keyframes flip {\n  from { transform: rotateY(0deg); }\n  to   { transform: rotateY(180deg); }\n}\n@media (prefers-reduced-motion: reduce) {\n  .card {\n    animation: none;\n    transform: rotateY(180deg);\n  }\n}",
+      "hint": "animation-fill-mode: forwards keeps the end pose. For reduced motion, drop the animation and apply the final transform directly so the card is born flipped."
+    },
+    "cheatSheet": [
+      {"item": "@keyframes name { from {} to {} }", "note": "Two-state timeline; from=0%, to=100%."},
+      {"item": "@keyframes name { 0%,100% {} 50% {} }", "note": "Multi-stop; comma-separate selectors that share a block."},
+      {"item": "animation: name 1s ease 0s infinite alternate both;", "note": "Shorthand: name duration timing delay count direction fill."},
+      {"item": "animation-fill-mode: forwards;", "note": "Hold the last keyframe after it ends (no snap back)."},
+      {"item": "animation-fill-mode: both;", "note": "Apply start during delay AND hold end after."},
+      {"item": "animation-direction: alternate;", "note": "Ping-pong each iteration (great with infinite)."},
+      {"item": "0% { ...; animation-timing-function: ease-in; }", "note": "Per-keyframe easing shapes the segment AFTER this keyframe."},
+      {"item": "animation-play-state: paused;", "note": "Freeze/resume without removing the animation."},
+      {"item": "transform / opacity only", "note": "Compositor-friendly = smooth; avoid top/left/width/height."},
+      {"item": "@media (prefers-reduced-motion: reduce) { animation: none }", "note": "Accessibility default for non-essential motion."}
+    ],
+    "summary": "- `@keyframes` defines a named, reusable timeline; it does nothing until an element references it with `animation-name` and a non-zero `animation-duration`.\n- You author poses at `from`/`to` or `%` offsets; the browser interpolates every in-between frame.\n- A timing function inside a keyframe shapes the segment that *starts* at that keyframe, not the one leading into it.\n- Animate `transform` and `opacity` for compositor-driven, jank-free motion; avoid layout properties like top/left/width/height.\n- Use `animation-fill-mode` to control pre-start/post-end states, and always provide a `prefers-reduced-motion` fallback."
+  },
+  "demos": ["animation-keyframes"]
+}

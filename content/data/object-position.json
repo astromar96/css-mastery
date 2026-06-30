@@ -1,0 +1,169 @@
+{
+  "id": "object-position",
+  "category": "advanced",
+  "title": "object-position",
+  "icon": "📍",
+  "level": "intermediate",
+  "summary": "Controls which part of a replaced element's content (image/video) is positioned inside its box — the focal-point partner of object-fit.",
+  "tags": ["object-position", "object-fit", "replaced-elements", "images", "focal-point", "cropping", "aspect-ratio"],
+  "sections": {
+    "definition": "**`object-position`** sets *where* the content of a **replaced element** — an `<img>`, `<video>`, `<canvas>`, `<object>`, or embedded SVG — sits inside the element's own box. Think of the element as a fixed window and the image as a picture behind it; `object-position` slides that picture around so you choose which part shows through the window.\n\nIt only does something visible when the content's painted size differs from the box size — which is exactly what **`object-fit`** controls. With `object-fit: cover` (content larger than the box, cropped) `object-position` decides which edge or focal point survives the crop. With `object-fit: contain` (content smaller than the box, letterboxed) it decides where the letterboxed content rests inside the empty space. With the default `object-fit: fill`, the content is stretched to exactly fill the box, so `object-position` has nothing to move and appears to do nothing.\n\nThe syntax mirrors `background-position`: one or two values that are lengths, percentages, or keywords (`top`, `right`, `bottom`, `left`, `center`), with the same percentage math. The default is `50% 50%` (centered).\n\nIn short: `object-fit` decides *how* the content is scaled to fit; `object-position` decides *which part* you keep. They are a pair and you almost always reason about them together."
+,
+    "whyItExists": "Before `object-fit`/`object-position` (CSS Images Level 3), there was no native way to crop or reposition an `<img>` to fill an arbitrary box while preserving aspect ratio. If you set fixed `width` and `height` on an image whose ratio differed, the browser simply **stretched** it — squashed faces, distorted logos. To fake a crop you had to either wrap the image in an `overflow:hidden` box and use `position`/`margin`/`transform` to nudge it, or — most commonly — abandon the `<img>` entirely and use a `<div>` with `background-image` + `background-size: cover` + `background-position`.\n\nThe background-image hack worked but came with real costs: backgrounds aren't real content, so they were invisible to the preload scanner (slower LCP), couldn't carry `alt` text (inaccessible), and were awkward to make responsive with `srcset`. `object-fit` + `object-position` brought the same cropping power — `cover`/`contain` parallel `background-size`, and `object-position` parallels `background-position` — to *real* `<img>` and `<video>` elements, so you get accessibility, lazy loading, responsive `srcset`, and the preload scanner for free.\n\n`object-position` specifically exists to answer the question the moment you crop: *which part do I keep?* A 16:9 photo cropped into a 1:1 avatar must throw away the sides or the top/bottom — and the interesting subject is rarely dead center. `object-position` is how you steer the visible region toward the face, the horizon, or the product."
+,
+    "howItWorks": "Conceptually the browser draws a replaced element in two layers: the **element box** (sized by the usual layout rules — `width`, `height`, flex/grid sizing) and the **content** (the decoded image/video frame with its own intrinsic size and ratio).\n\nThe resolution order each layout pass:\n\n1. **Lay out the box.** The element's box dimensions are computed like any other element — `object-*` properties never affect layout size; they only paint *inside* the already-decided box.\n2. **Scale the content with `object-fit`.** This produces a *concrete object size* — the painted width/height of the content. `fill` = the box size exactly; `contain` = scaled to fit entirely (may be smaller in one axis); `cover` = scaled to cover entirely (may overflow in one axis); `none` = intrinsic size; `scale-down` = the smaller of `none` and `contain`.\n3. **Place the content with `object-position`.** Now there may be free space (contain/none smaller than box) or overflow (cover/none larger than box). `object-position` positions the concrete object box within the element's content box using the **same algorithm as `background-position`**.\n4. **Clip to the content box.** Anything outside the box is clipped (the element paints within its box; overflow from `cover`/`none` is not shown).\n\nThe percentage math is the key detail people miss and it is identical to `background-position`: a percentage aligns the **same percentage point** of the content with that percentage point of the box. `object-position: 0% 0%` aligns the content's top-left with the box's top-left; `100% 100%` aligns bottom-rights; `50% 50%` aligns centers. So with an over-wide `cover` image, `object-position: 0%` shows the **left** edge, `100%` shows the **right** edge, and the offset moved is `(content_width - box_width) * percentage`. Length values offset the content's top-left corner from the box's top-left by that distance. `object-position` is also animatable/transitionable and is a discrete focal-point control you can tween."
+,
+    "syntax": [
+      {
+        "caption": "object-position value forms (mirrors background-position)",
+        "lang": "css",
+        "code": "/* Keyword(s) */\nobject-position: center;        /* = center center = 50% 50% */\nobject-position: top;           /* = center top  = 50% 0%  */\nobject-position: left bottom;   /* = 0% 100% */\n\n/* Percentages: x then y (matched-point alignment) */\nobject-position: 50% 50%;       /* default: centered */\nobject-position: 0% 0%;         /* top-left of content shown */\nobject-position: 100% 100%;     /* bottom-right of content shown */\n\n/* Lengths: offset content's top-left from box's top-left */\nobject-position: 20px 10px;\nobject-position: 2rem center;\n\n/* Edge-offset (4-value) syntax, like background-position */\nobject-position: right 16px bottom 16px;  /* 16px in from R/B */\n\n/* Single value -> the other axis defaults to center (50%) */\nobject-position: 25%;           /* = 25% 50% */"
+      },
+      {
+        "caption": "The canonical cover crop with a steered focal point",
+        "lang": "css",
+        "code": "/* Fill any box, keep aspect ratio, crop overflow,\n   and keep the TOP of the image (great for portraits/heads). */\n.avatar {\n  width: 96px;\n  height: 96px;\n  object-fit: cover;        /* required for object-position to matter */\n  object-position: 50% 20%; /* nudge crop toward the face near top */\n  border-radius: 50%;\n  display: block;\n}\n\n/* Letterboxed logo parked in the bottom-right of its box */\n.logo {\n  width: 200px;\n  height: 80px;\n  object-fit: contain;\n  object-position: right bottom;\n}"
+      },
+      {
+        "caption": "Per-image focal points via a CSS custom property",
+        "lang": "html",
+        "code": "<img class=\"thumb\" src=\"surfer.jpg\" alt=\"Surfer\"\n     style=\"--focus: 30% 80%\">\n<img class=\"thumb\" src=\"skyline.jpg\" alt=\"Skyline\"\n     style=\"--focus: 50% 15%\">\n\n<style>\n.thumb {\n  width: 100%;\n  aspect-ratio: 1 / 1;\n  object-fit: cover;\n  /* CMS/author sets the focal point per image; fallback center */\n  object-position: var(--focus, 50% 50%);\n}\n</style>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "object-position",
+        "values": "<position> ; default 50% 50% (i.e. center)",
+        "description": "Positions the replaced element's content inside its box. <position> is the same grammar as background-position: 1-4 values from lengths, percentages, and the keywords top/right/bottom/left/center."
+      },
+      {
+        "name": "center | top | right | bottom | left",
+        "values": "keyword(s), 1 or 2",
+        "description": "Keyword positions. One keyword sets that edge/center and the other axis defaults to center. Two keywords may be in any order only when one is from each axis group (e.g. 'top right' == 'right top')."
+      },
+      {
+        "name": "<percentage> <percentage>",
+        "values": "x% y% (single value -> y defaults to 50%)",
+        "description": "Matched-point alignment: aligns the content's x%,y% point with the box's x%,y% point. 0% 0% = top-left shown, 100% 100% = bottom-right shown. The offset is (content - box) * percentage."
+      },
+      {
+        "name": "<length> <length>",
+        "values": "e.g. 20px 10px; negatives allowed",
+        "description": "Offsets the content's top-left corner from the box's top-left by these distances. Length and percentage can be mixed (20px 30%). Edge-offset 4-value form (e.g. 'right 16px bottom 16px') is also valid."
+      },
+      {
+        "name": "object-fit (companion)",
+        "values": "fill | contain | cover | none | scale-down",
+        "description": "Decides how content is scaled to the box and therefore whether free space/overflow exists. object-position is a no-op with the default 'fill'; it only has visible effect once content size != box size."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "cover crop: how object-position steers which part survives",
+        "ascii": "Wide image (content) drawn into a square box (cover).\nThe content is wider than the box -> sides get cropped.\n\n  object-position: 0% (left)      object-position: 100% (right)\n  +--------+...............       ...............+--------+\n  | KEPT   | cropped away         cropped away   | KEPT   |\n  | (left) |                                      |(right) |\n  +--------+...............       ...............+--------+\n\n  object-position: 50% (center, the DEFAULT)\n  .....+--------+.....\n   cut | KEPT   | cut\n       |(middle)|\n  .....+--------+.....\n\nOffset moved = (content_width - box_width) * percentage"
+      },
+      {
+        "caption": "contain: object-position parks the letterboxed content",
+        "ascii": "Tall image into a wide box (contain) -> empty bars left+right.\n\n object-position: left center    object-position: right center\n +----+----------------+        +----------------+----+\n |####|     empty      |        |     empty      |####|\n |####|                |        |                |####|\n +----+----------------+        +----------------+----+\n\n#### = the fully-visible image   (nothing is cropped here)\n         object-position decides WHERE the bars go."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does object-position do, and why does setting it sometimes appear to have no effect?",
+        "a": "`object-position` controls *where the content of a replaced element* (image, video, etc.) is placed **inside its own box** — effectively which part of the content is visible, like the focal point of a crop. Its syntax is the same as `background-position`.\n\nIt 'does nothing' when there is no difference between the content's painted size and the box size, because then there's nothing to move. That happens in two common cases: (1) **`object-fit: fill`** (the default) stretches the content to exactly fill the box, so there is zero free space and zero overflow — `object-position` has nowhere to slide. (2) The element has no explicit size mismatch — e.g. the image's intrinsic size already equals the box. \n\nThe fix is almost always: set `object-fit: cover` (or `contain`/`none`) so the content size diverges from the box, and *then* `object-position` becomes meaningful. Junior devs frequently set `object-position` alone, see no change, and conclude it's broken — the missing ingredient is `object-fit`.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the percentage math of object-position. With object-fit: cover on a 1000x500 image in a 200x200 box, what does object-position: 100% 50% show?",
+        "a": "`object-position` percentages use **matched-point alignment**, identical to `background-position`: the value `X% Y%` aligns the point at `X%,Y%` *of the content* with the point at `X%,Y%` *of the box*. It is **not** a simple top-left offset by a percentage of the box.\n\nWork the example. The 1000x500 image with `object-fit: cover` into a 200x200 box scales until it covers both axes: scaling so height = 200 means the image becomes 400x200 (it scales by 200/500 = 0.4, so 1000*0.4 = 400 wide). Now the concrete object is 400x200 inside a 200x200 box — it overflows horizontally by 400 - 200 = 200px; vertically it fits exactly.\n\n- Horizontal `100%`: align the content's right edge (100% point) with the box's right edge. The content slides left by `(400 - 200) * 100% = 200px`, so the box shows the **right-hand 200px** of the image.\n- Vertical `50%`: there's no vertical overflow (both are 200), so it has no visible effect; the full height shows.\n\nResult: you see the **rightmost slice** of the photo, full height. Generalize: offset along an axis = `(contentSize - boxSize) * percentage`, which is negative (content overflows, slides up/left) for `cover` and positive (free space) for `contain`.",
+        "level": "mid"
+      },
+      {
+        "q": "You're building an avatar component. Faces sit near the top of source photos and get cut off when cropped to a square. How do you fix it robustly, and what are the trade-offs of each approach?",
+        "a": "The immediate fix is `object-fit: cover; object-position: 50% 20%;` — bias the crop upward so the head survives. That's a sensible *global default* because faces statistically sit in the upper third.\n\nBut a single hard-coded value is wrong for many photos (group shots, landscape headshots, low faces). The robust spectrum:\n\n1. **Static heuristic** (`object-position: top` or `50% 25%`): zero infra, fixes the common case, fails for outliers. Fine for low-stakes UIs.\n2. **Per-image focal point** — store an `(x%, y%)` focal point with each image (most CMSs and DAMs support this) and emit it as an inline style or custom property: `object-position: var(--focus, 50% 25%)`. This is the production-grade answer: editors pick the focal point once, every crop respects it, and you fall back to a sane default. Trade-off: needs a data field + authoring UI.\n3. **Automated detection** — run face/saliency detection at upload time (server-side ML or a service) and persist the resulting focal point, feeding the same custom-property mechanism. Best UX at scale, highest complexity/cost, and needs a manual override for the cases the model gets wrong.\n\nStaff-level notes: keep the box ratio reserved with `aspect-ratio` so cropping never causes layout shift; `object-position` is GPU-cheap (compositor-level paint, no reflow) so per-image values have no perf cost; and remember `object-position` only repositions, it can't 'zoom' — for that you'd combine `object-fit: cover` with a `transform: scale()` on the image (clipped by `overflow:hidden` on a wrapper).",
+        "level": "senior"
+      },
+      {
+        "q": "Compare object-fit/object-position on an <img> versus the background-image + background-size + background-position approach. When would you still choose background-image in 2026?",
+        "a": "They produce the same visual crop, but the *element semantics* differ, and that decides almost everything.\n\n**Prefer `<img>` + `object-fit`/`object-position` by default**, because the image is real content:\n- **Accessibility:** an `<img>` carries `alt`; a CSS background has no accessible name and is ignored by assistive tech (correct only for purely decorative imagery).\n- **Performance / LCP:** real `<img>`/`<picture>` are found by the **preload scanner** during HTML parse and fetched early; `background-image` is discovered only after CSSOM is built, hurting LCP for above-the-fold imagery. You also get `loading=\"lazy\"`, `decoding=\"async\"`, and `fetchpriority`.\n- **Responsive images:** `srcset`/`sizes`/`<picture>` work natively on `<img>`; with backgrounds you'd resort to `image-set()` and media queries, which is clunkier.\n- **Right-click/save, drag, print, SEO:** all behave like a real image.\n\n**Still reach for `background-image` when** the image is genuinely **decorative** (texture, gradient overlay, pattern), when you need features unique to backgrounds — **multiple stacked layers**, `background-repeat`/tiling, `background-blend-mode`, `background-attachment`, or painting *behind text/content within the same box* — or when it must sit behind other DOM as a pure visual layer. For a single meaningful photo that fills a box, `<img object-fit:cover>` is the modern correct choice.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Focal-point gallery: same box, different object-position",
+        "html": "<figure class=\"shot\">\n  <img src=\"https://picsum.photos/id/1011/1200/500\" alt=\"Coast, left crop\"\n       class=\"img pos-left\">\n  <figcaption>object-position: left</figcaption>\n</figure>\n<figure class=\"shot\">\n  <img src=\"https://picsum.photos/id/1011/1200/500\" alt=\"Coast, centered\"\n       class=\"img pos-center\">\n  <figcaption>object-position: center (default)</figcaption>\n</figure>\n<figure class=\"shot\">\n  <img src=\"https://picsum.photos/id/1011/1200/500\" alt=\"Coast, right crop\"\n       class=\"img pos-right\">\n  <figcaption>object-position: right</figcaption>\n</figure>",
+        "css": "body {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 1rem;\n  padding: 1rem;\n  font: 0.85rem system-ui, sans-serif;\n}\n.shot { margin: 0; }\n.img {\n  width: 100%;\n  aspect-ratio: 1 / 1;   /* square box from a wide source */\n  object-fit: cover;     /* crop the wide image to the square */\n  display: block;\n  border-radius: 10px;\n  background: #eee;\n}\n.pos-left   { object-position: left center; }\n.pos-center { object-position: center; }\n.pos-right  { object-position: right center; }\n.shot figcaption { margin-top: 0.4rem; color: #555; }",
+        "explanation": "All three `<img>` elements load the **same** 1200x500 source into the **same** square box, and `object-fit: cover` crops the sides. The only difference is `object-position`, which steers which slice survives: the left, centered, or right portion of the coastline. Notice `object-position` is inert without `object-fit: cover` — remove that line and all three become identically stretched. The `aspect-ratio: 1/1` reserves the box before the bytes arrive, so the crop never causes layout shift."
+      },
+      {
+        "title": "Hover focal-point pan (object-position is animatable)",
+        "html": "<div class=\"frame\">\n  <img src=\"https://picsum.photos/id/1043/1400/500\"\n       alt=\"Wide landscape that pans on hover\" class=\"pan\">\n</div>\n<p class=\"caption\">Hover the image to pan from left to right.</p>",
+        "css": ".frame {\n  max-width: 420px;\n  border-radius: 12px;\n  overflow: hidden;\n}\n.pan {\n  width: 100%;\n  aspect-ratio: 16 / 9;\n  object-fit: cover;           /* image is wider than the box */\n  object-position: 0% center;  /* start showing the left edge */\n  display: block;\n  transition: object-position 1.2s ease;\n}\n.pan:hover,\n.pan:focus-visible {\n  object-position: 100% center; /* pan to the right edge */\n}\n.caption { font: 0.85rem system-ui, sans-serif; color: #555; }",
+        "explanation": "`object-position` is an **animatable property**, so transitioning it from `0%` to `100%` slides the visible crop window across the over-wide image — a cheap, JavaScript-free Ken-Burns-style pan. Because only the paint offset changes (no geometry, no reflow), this animates on the compositor and stays smooth. Compare with `background-position`, which animates the same way for background images; here we keep a real, accessible `<img>` with `alt`. The `overflow:hidden` wrapper isn't strictly needed for `object-fit` clipping (the element clips its own content), but it keeps the rounded corners clean."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Setting object-position but forgetting object-fit, then concluding object-position 'does nothing'.",
+        "fix": "object-position only moves content when the painted content size differs from the box. Set object-fit: cover (or contain/none) first; the default object-fit: fill stretches content to fill the box, leaving nothing to reposition."
+      },
+      {
+        "mistake": "Reading percentages as a top-left offset by a percentage of the box (thinking 100% pushes content off-screen).",
+        "fix": "It's matched-point alignment, same as background-position: X% Y% aligns the content's X%,Y% point with the box's X%,Y% point. 100% 100% shows the bottom-right corner; the actual pixel offset is (contentSize - boxSize) * percentage."
+      },
+      {
+        "mistake": "Trying to 'zoom' or scale the focal subject with object-position alone.",
+        "fix": "object-position only translates the crop window; it cannot scale. To zoom, keep object-fit: cover and add transform: scale(1.2) to the image inside an overflow:hidden wrapper, or crop tighter at the source. object-position then steers the zoomed view."
+      },
+      {
+        "mistake": "Using object-fit/object-position on a non-replaced element like a <div> and expecting it to crop a child.",
+        "fix": "These properties only affect REPLACED elements (img, video, canvas, object, embed, embedded svg). For a div, crop a child image with the wrapper's overflow:hidden plus sizing/transform, or use a background-image with background-size/position."
+      }
+    ],
+    "performance": "`object-position` is cheap and, used normally, not a performance concern.\n\n**What it costs.** Changing `object-position` (or `object-fit`) does **not** change the element's box, so it triggers **no layout/reflow** — only a **repaint** of the element's content within its existing box. The image is already decoded; repositioning it is a translate of painted pixels, which browsers can do on the **compositor** for transitions/animations, so it's GPU-friendly and won't jank if you animate it (unlike, say, animating `width` or `top`).\n\n**Decode cost is separate and unchanged.** `object-fit: cover` does not let you ship a smaller file — the browser still decodes the full intrinsic image, then paints a cropped view. So cropping a 4000px photo into a 100px avatar still pays the full decode (CPU + memory). The fix is responsive images: serve an appropriately sized source via `srcset`/`sizes` so you decode fewer pixels; `object-position` just chooses which of those pixels show.\n\n**When to worry.** Animating `object-position` on dozens of large images simultaneously can pressure the compositor and memory; prefer it on a handful of elements and keep source images right-sized. Otherwise the property has negligible cost.\n\n**How to measure.** In DevTools, enable Paint flashing to confirm only the image repaints (no surrounding layout). Use the Performance panel to verify an `object-position` transition stays on the compositor (no 'Layout' or 'Recalculate Style' storms per frame). Check the Network panel to confirm you're not over-fetching a giant source that gets cropped away."
+,
+    "browserCompat": "`object-fit` and `object-position` are **Baseline / widely available** and safe to use without fallbacks in 2026.\n\n- **Desktop & mobile:** supported in all current Chrome, Edge, Firefox, and Safari, and have been for years (Chrome/Firefox since ~2015, Safari since ~2016). The only notable historical gap was **legacy Edge (EdgeHTML) and IE11**, which never supported `object-fit`/`object-position` — irrelevant for modern targets.\n- **Element coverage:** works on `<img>`, `<video>`, `<canvas>`, `<object>`/`<embed>`, and `<svg>` used as a replaced element. Support for `<video>` (especially `object-position`) landed a little later than for `<img>` in some engines but is solid in all current browsers.\n- **Syntax:** the full `background-position` grammar — keywords, percentages, lengths, and the **4-value edge-offset form** (`right 10px bottom 10px`) — is supported in current engines.\n- **Animation:** `object-position` is interpolable and animates/transitions in all modern browsers.\n\n**Fallback strategy** for the rare ancient browser: since it's just a no-op there, the image still appears (stretched by the default `fill` behavior, since `object-fit` is also ignored). If you must support such engines, fall back to the `background-image` + `background-size: cover` + `background-position` technique behind feature detection (`@supports (object-fit: cover)`). For anything you're unsure about, check caniuse / Baseline."
+,
+    "bestPractices": [
+      "Always pair object-position with object-fit (usually cover) — it is a no-op with the default object-fit: fill.",
+      "Reserve the box with aspect-ratio (or width/height) so cropping with cover never causes layout shift.",
+      "Bias avatar/portrait crops upward (e.g. object-position: 50% 20% or top) so heads aren't cut off by default.",
+      "For content-driven crops, store a per-image focal point and feed it via a custom property: object-position: var(--focus, 50% 50%).",
+      "Don't ship oversized sources just to crop them away — use srcset/sizes so you decode appropriately-sized pixels; object-position only picks which pixels show.",
+      "Prefer <img> + object-fit/object-position over background-image for meaningful photos (accessibility, LCP, responsive images); reserve backgrounds for decorative/tiled/multi-layer cases.",
+      "Remember percentages are matched-point alignment, not a box-offset — reach for keywords (top/left/right/bottom) when you just want an edge.",
+      "Animate object-position (not width/top) for pan effects — it stays on the compositor and avoids reflow."
+    ],
+    "relatedConcepts": ["responsive-images", "backgrounds", "box-model", "overflow", "transform-2d", "border-radius"],
+    "exercises": [
+      "Take a wide 16:9 photo, put it in a square box with object-fit: cover, and try object-position values left, center, right, top, and bottom — note which slice each keeps.",
+      "Switch the same image to object-fit: contain and observe how object-position now parks the letterboxed image (top-left, center, bottom-right) instead of choosing a crop.",
+      "Reproduce 'object-position: 100% 50% on a 1000x500 image in a 200x200 cover box' and verify by eye that you see the rightmost slice; compute the pixel offset with the (content - box) * percentage formula.",
+      "Build an avatar component that defaults to object-position: 50% 20% but accepts a per-image override via a --focus custom property, and prove the override wins.",
+      "Animate object-position from 0% to 100% on hover to create a horizontal pan; confirm in DevTools that it triggers paint but not layout.",
+      "Recreate the same crop two ways — once with <img> + object-fit/object-position and once with a div + background-image/background-size/background-position — and list the practical differences (alt text, preload, srcset)."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive 'team card' whose avatar is a perfect 120px circle cut from a wide landscape headshot. The crop must keep the subject's face (which sits in the upper-left of the source), must not distort, and must not cause layout shift. Make the focal point overridable per person via a CSS custom property, defaulting toward the upper area.",
+      "starterHtml": "<figure class=\"member\">\n  <img class=\"member__avatar\"\n       src=\"https://picsum.photos/id/1005/600/300\"\n       alt=\"Jordan Lee\"\n       style=\"--focus: 30% 25%\">\n  <figcaption class=\"member__name\">Jordan Lee</figcaption>\n</figure>",
+      "starterCss": ".member { text-align: center; font: 600 0.95rem system-ui, sans-serif; }\n.member__avatar {\n  width: 120px;\n  /* TODO: make it a non-distorted, no-shift circular crop\n     that keeps the upper-left face, with a per-image focal point */\n}\n.member__name { margin-top: 0.5rem; }",
+      "solution": ".member { text-align: center; font: 600 0.95rem system-ui, sans-serif; }\n.member__avatar {\n  width: 120px;\n  height: 120px;\n  aspect-ratio: 1 / 1;          /* reserve the box -> zero CLS */\n  object-fit: cover;           /* crop the wide source, no distortion */\n  object-position: var(--focus, 50% 25%); /* per-image, default upper */\n  border-radius: 50%;          /* circle */\n  display: block;\n  margin: 0 auto;\n  background: #eee;            /* placeholder before load */\n}\n.member__name { margin-top: 0.5rem; }",
+      "hint": "object-fit: cover is what makes object-position do anything; lock the box with width+height (or aspect-ratio) so the circle never shifts, and read the focal point from var(--focus, ...) so each person can be steered while everyone falls back to an upper-biased default."
+    },
+    "cheatSheet": [
+      {"item": "object-fit: cover; object-position: 50% 50%;", "note": "The default crop: fill the box, keep ratio, crop overflow, centered."},
+      {"item": "object-position needs object-fit", "note": "No-op with the default object-fit: fill; set cover/contain/none first."},
+      {"item": "object-position: top;  /* = 50% 0% */", "note": "Keep the top of a portrait; great for avatars/heads."},
+      {"item": "object-position: 100% 50%", "note": "Show the RIGHT slice of a cover crop (matched-point alignment)."},
+      {"item": "offset = (contentSize - boxSize) * percentage", "note": "The percentage math; negative for cover (overflow), positive for contain."},
+      {"item": "object-position: right 16px bottom 16px;", "note": "4-value edge-offset form, just like background-position."},
+      {"item": "object-position: var(--focus, 50% 25%);", "note": "Per-image focal point from a custom property with a sane default."},
+      {"item": "transition: object-position 1s ease;", "note": "Animatable + compositor-friendly -> cheap pan effects, no reflow."},
+      {"item": "Only on replaced elements", "note": "img, video, canvas, object, embed, svg — NOT a plain div."},
+      {"item": "@supports (object-fit: cover) { ... }", "note": "Feature-detect before falling back to background-image on legacy."}
+    ],
+    "summary": "- **`object-position` chooses which part of a replaced element's content shows inside its box** — the focal-point partner of `object-fit`.\n- It is a **no-op without `object-fit`** (the default `fill` stretches content to the box, leaving nothing to move); pair it with `cover`/`contain`/`none`.\n- Syntax and **percentage math mirror `background-position`**: `X% Y%` aligns the content's point with the box's point; offset = `(content - box) * percentage`.\n- Use it to **steer crops** (avatars: bias `top`/`50% 20%`), ideally with a **per-image focal point** via a custom property and `aspect-ratio` to prevent layout shift.\n- **Cheap and compositor-friendly**: changing it repaints but never reflows, and it's animatable for pan effects. Prefer real `<img>` over background-image for accessibility, LCP, and responsive `srcset`."
+  },
+  "demos": ["aspect-object"]
+}

@@ -1,0 +1,195 @@
+{
+  "id": "borders",
+  "category": "styling",
+  "title": "Borders",
+  "icon": "🟦",
+  "level": "beginner",
+  "summary": "Borders draw a styled line around an element's padding box — width, style, and color, with per-side control, rounding, and image fills.",
+  "tags": ["border", "border-radius", "border-image", "outline", "box-model", "styling"],
+  "sections": {
+    "definition": "A **border** is the line drawn around an element, sitting between its padding and its margin in the box model. You control it with three ingredients: a **width** (how thick), a **style** (solid, dashed, dotted, etc.), and a **color**. The `border` shorthand sets all three at once: `border: 2px solid #333`.\n\nThe single most important rule is that a border only renders if it has a **style**. `border-width` and `border-color` do nothing on their own — `border-style` defaults to `none`, so `border: 2px red` is invisible until you write `border: 2px solid red`.\n\nBorders are *per-side*: each of the four edges has its own width, style, and color, and CSS gives you longhands (`border-top`, `border-right`, …) plus per-property longhands (`border-top-width`, `border-bottom-color`, …) for fine control. On top of the basic line you get `border-radius` for rounded corners and `border-image` to paint a picture or gradient into the border area.\n\nUnder the default `box-sizing: content-box`, border width *adds to* the element's rendered size; under `border-box` it's absorbed into the declared `width`/`height`. Don't confuse borders with `outline`, which looks similar but lives *outside* the box model and takes up no layout space."
+  ,
+    "whyItExists": "Borders exist to give an element a visible, sizable frame that participates in layout. Before CSS, the only way to box content was the HTML `border` attribute on `<table>`/`<img>` (and the dreaded `<table border=\"1\">` layouts), which was inflexible, untheme-able, and tied to specific elements. CSS borders generalized framing to *any* element, with independent control of each side and full color/style/width freedom.\n\n`border-radius` (CSS3, ~2010) replaced a whole era of hacks: rounded corners used to require sliced background images, nested wrapper `<div>`s, or JavaScript libraries. One property collapsed all of that into `border-radius: 8px`. Similarly `border-image` lets you stretch or tile a single image across the border so resizable boxes can have decorative frames without nine background-positioned slices (the classic \"9-slice\" technique baked into CSS).\n\nThe distinction between `border` and `outline` exists for a real reason: borders affect layout (they take space and can shift content), while outlines paint *over* the layout without reserving space. That makes `outline` the correct tool for focus indicators, where you must not cause the page to reflow when an element gains focus."
+  ,
+    "howItWorks": "When the browser lays out and paints a box, the border is handled like this:\n\n1. **Sizing.** The used `border-width` for each side is added to the box geometry. Under `content-box`, the four border widths increase the element's total rendered width/height; under `border-box` they are subtracted from the declared content area. Keyword widths resolve roughly as `thin ≈ 1px`, `medium ≈ 3px` (the initial value), `thick ≈ 5px`.\n2. **Style gate.** Each side paints only if its `border-style` is not `none` (and not `hidden`). A side with `border-style: none` has a *used width of 0* regardless of what `border-width` says — this is why setting only width/color shows nothing.\n3. **Painting region.** The border paints in the ring between the **padding box** and the **margin box**. The element's `background` by default fills out to the *outer edge of the border* (`background-clip: border-box`), so a translucent background shows through the gaps of `dashed`/`dotted` borders unless you set `background-clip: padding-box`.\n4. **Corners & joins.** Where two sides of different colors meet, the corner is split along the diagonal (the \"mitre\"), which is what makes `groove`/`ridge`/`inset`/`outset` produce their 3D bevel by deriving lighter/darker shades from `border-color`. `border-radius` rounds the corner by clipping both the border and the background along a (possibly elliptical) arc.\n5. **`border-radius` resolution.** Each corner takes a horizontal and vertical radius. If the sum of adjacent corner radii on a side exceeds that side's length, the browser proportionally **scales all radii down** so they fit — this is why `border-radius: 9999px` reliably produces a pill/circle: it's clamped to half the shorter dimension.\n6. **`border-image`.** When a valid `border-image-source` is present, it *replaces* the normal border style in the border area, slicing the source into 9 regions (4 corners, 4 edges, 1 center) per `border-image-slice` and stretching/repeating/rounding them per `border-image-repeat`. The underlying `border-style` must still be set (non-`none`) for the image to show, and it acts as the fallback if the image fails to load."
+  ,
+    "syntax": [
+      {
+        "caption": "The border shorthand and its longhands (style is mandatory to render)",
+        "lang": "css",
+        "code": "/* Shorthand: width style color (order is flexible, style is required) */\n.box {\n  border: 2px solid #2563eb;\n}\n\n/* Per-side shorthands */\n.box {\n  border-top: 4px dashed crimson;\n  border-inline-end: 1px solid #ccc; /* logical: right in LTR, left in RTL */\n}\n\n/* The three component shorthands accept 1-4 values (TRBL) */\n.box {\n  border-width: 1px 2px 3px 4px;     /* top right bottom left */\n  border-style: solid dotted;        /* top/bottom solid, left/right dotted */\n  border-color: red green blue;      /* top=red, L/R=green, bottom=blue */\n}\n\n/* Single property longhand for surgical overrides */\n.box {\n  border-bottom-color: transparent;\n}"
+      },
+      {
+        "caption": "border-radius: shorthand, per-corner, and elliptical syntax",
+        "lang": "css",
+        "code": "/* One value rounds all four corners */\n.card { border-radius: 12px; }\n\n/* TL TR BR BL (clockwise from top-left) */\n.tab { border-radius: 12px 12px 0 0; }   /* rounded top, square bottom */\n\n/* Pill / circle: huge radius gets clamped to half the short side */\n.pill { border-radius: 9999px; }\n.avatar { width: 64px; height: 64px; border-radius: 50%; }\n\n/* Elliptical corners: horizontal radii / vertical radii */\n.blob { border-radius: 30px 60px / 60px 30px; }\n\n/* Single-corner longhand (each takes h-radius optionally v-radius) */\n.notch { border-top-left-radius: 20px 40px; }"
+      },
+      {
+        "caption": "border-image: a gradient or 9-slice fill in the border area",
+        "lang": "css",
+        "code": "/* Gradient border via border-image (note: clips off radius!) */\n.gradient-frame {\n  border: 6px solid transparent;            /* width + non-none style required */\n  border-image: linear-gradient(45deg, #06b6d4, #8b5cf6) 1;\n}\n\n/* Classic 9-slice stretchable frame from a bitmap */\n.fancy {\n  border: 30px solid transparent;\n  border-image-source: url('frame.png');\n  border-image-slice: 30 fill;  /* cut 30px from each edge; keep center */\n  border-image-width: 30px;\n  border-image-outset: 0;\n  border-image-repeat: round;   /* tile edges so they fit cleanly */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "border",
+        "values": "<line-width> || <line-style> || <color>",
+        "description": "Shorthand for width/style/color on all four sides. Resets border-image to none. Style must be present or nothing renders."
+      },
+      {
+        "name": "border-style",
+        "values": "none | hidden | solid | dashed | dotted | double | groove | ridge | inset | outset (per side)",
+        "description": "Decides whether and how each side paints. Default `none` means width/color have no effect. `hidden` is like none but wins in table border conflicts."
+      },
+      {
+        "name": "border-width",
+        "values": "<length> | thin | medium | thick (1-4 values, TRBL)",
+        "description": "Thickness per side. Keywords ≈ thin 1px / medium 3px (initial) / thick 5px. Used width is 0 wherever style is none/hidden."
+      },
+      {
+        "name": "border-color",
+        "values": "<color> | transparent | currentColor (1-4 values)",
+        "description": "Per-side color; defaults to `currentColor` (the element's text color). `transparent` keeps the border's space but draws nothing."
+      },
+      {
+        "name": "border-radius",
+        "values": "<length|%>{1,4} [ / <length|%>{1,4} ]",
+        "description": "Rounds corners (clockwise from top-left). Optional `/` separates horizontal from vertical radii for ellipses. % is relative to the matching axis."
+      },
+      {
+        "name": "border-image",
+        "values": "source slice / width / outset repeat",
+        "description": "Shorthand to fill the border area with an image or gradient (9-slice). Overrides border-style's visual but requires a non-none style as fallback."
+      },
+      {
+        "name": "border-block / border-inline",
+        "values": "<line-width> || <line-style> || <color>",
+        "description": "Logical (writing-mode-aware) shorthands. `border-inline-start` is the leading edge — left in LTR, right in RTL. Prefer for i18n."
+      },
+      {
+        "name": "outline (contrast)",
+        "values": "<width> || <style> || <color>; + outline-offset",
+        "description": "NOT a border: paints outside the box, takes no layout space, ignores border-radius until recently. Use for focus rings, not framing."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Where the border sits in the box model (between padding and margin)",
+        "ascii": " +-----------------------------------------------+\n |                   margin                      |\n |   +=======================================+   |\n |   I                BORDER                  I   |\n |   I   +-------------------------------+   I   |\n |   I   |           padding             |   I   |\n |   I   |   +-----------------------+   |   I   |\n |   I   |   |     content box       |   |   I   |\n |   I   |   +-----------------------+   |   I   |\n |   I   |           padding             |   I   |\n |   I   +-------------------------------+   I   |\n |   I                BORDER                  I   |\n |   +=======================================+   |\n |                   margin                      |\n +-----------------------------------------------+\n  Border paints in the =I= ring; background fills\n  to the OUTER border edge by default."
+      },
+      {
+        "caption": "border-radius corner order and the elliptical slash syntax",
+        "ascii": " border-radius: TL TR BR BL  (clockwise from top-left)\n\n      TL  ___________________  TR\n        /                   \\\n       |                     |\n       |     element box     |\n       |                     |\n        \\___________________/\n      BL                     BR\n\n border-radius: 40px 10px / 20px 30px;\n   ^ horizontal radii (TL..)  ^ vertical radii\n   each corner = (h-radius, v-radius) -> ellipse\n\n If radii on one edge sum > edge length, ALL radii\n scale down proportionally (why 9999px = perfect pill)."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "You wrote `border: 2px red;` and no border appears. Why, and what's the fix?",
+        "a": "Because `border-style` defaults to `none`, and a side with no style has a **used width of 0** no matter what `border-width` says. The shorthand `border: 2px red` sets width and color but leaves style at its initial `none`, so nothing paints.\n\nThe fix is to always include a style keyword: `border: 2px solid red`. The three border components can appear in any order in the shorthand, but the style is the one that's *mandatory* for the border to be visible.",
+        "level": "junior"
+      },
+      {
+        "q": "What's the difference between `border` and `outline`, and when do you use each?",
+        "a": "**`border`** is part of the box model: it occupies layout space (adds to rendered size under content-box), sits between padding and margin, supports per-side control and `border-radius`, and can shift surrounding content when it appears or changes width.\n\n**`outline`** paints *over* the layout and takes **no space**, so toggling it never causes reflow. It's drawn outside the border edge, supports `outline-offset`, and historically ignored `border-radius` (modern browsers now follow the element's border-radius, which is Baseline). You can't style individual sides of an outline.\n\nUse `border` for visual framing, dividers, and anything that should affect layout. Use `outline` for **focus indicators** (`:focus-visible { outline: 2px solid; outline-offset: 2px }`) precisely because it won't push content around. A classic accessibility mistake is `outline: none` to remove the ugly default ring without replacing it — that destroys keyboard navigation visibility.",
+        "level": "mid"
+      },
+      {
+        "q": "How does `border-radius: 50%` produce a circle, and what happens if you give a value larger than the box, like `9999px`?",
+        "a": "Each corner of `border-radius` has a horizontal and vertical radius. `50%` makes each corner's horizontal radius 50% of the box's width and vertical radius 50% of its height. On a square element those arcs meet exactly at the midpoints of all four sides, producing a circle; on a rectangle you get a full ellipse.\n\nWith a large length like `9999px`, the requested radii exceed the box dimensions, so the **radius-correction algorithm** kicks in: the browser finds the scale factor needed so that the sum of adjacent corner radii on every side fits within that side's length, then multiplies *all* radii by that factor. The result is clamped to half the shorter dimension — which is exactly a pill (for a rectangle) or a circle (for a square). That's why `border-radius: 9999px` is a robust, dimension-agnostic way to make pills without knowing the height.\n\nSenior nuance: `50%` recomputes as the box resizes (always a perfect ellipse), while `9999px` clamps — both give a pill, but `50%` on a non-square gives an ellipse whereas the clamped length gives semicircular end-caps.",
+        "level": "mid"
+      },
+      {
+        "q": "Why can't you just put `border-radius` and a gradient border together with `border-image`, and how do you build a rounded gradient border in 2026?",
+        "a": "`border-image` paints into the border area but **ignores `border-radius`** — the spec says an element with a border image does not have rounded corners on the border image itself, so you get a sharp-cornered gradient even when `border-radius` is set. This trips people up constantly.\n\nModern solutions, best first:\n\n1. **`border` + `border-image` won't round.** Skip it for rounded gradient borders.\n2. **Pseudo-element / background trick:** layer two backgrounds with `background-clip` — `background: linear-gradient(white,white) padding-box, linear-gradient(45deg,#06b6d4,#8b5cf6) border-box; border: 2px solid transparent; border-radius: 12px;`. The padding-box layer masks the center, the border-box gradient shows only in the (rounded) border ring. Fully Baseline and the go-to technique.\n3. **`mask` compositing:** draw the gradient as a full background and use a `mask` made of two clips to punch out the interior — more flexible for variable thickness.\n4. **`@property` + conic-gradient** for animated/rotating gradient borders, registering a custom angle property so it can transition.\n\nThe staff-level point: `border-image` is for *9-slice frames*, not for everyday rounded gradient outlines — reach for the dual-background `background-clip` pattern instead.",
+        "level": "senior"
+      },
+      {
+        "q": "A 1px border looks crisp on a desktop monitor but blurry or doubled on a high-DPI phone. What's going on and how do you get a true hairline?",
+        "a": "On high-DPI (retina) screens, one CSS pixel maps to 2 or 3 device pixels. A `1px` border is fine, but problems appear with **sub-pixel positioning**: if the element's edge lands on a fractional device-pixel boundary (from transforms, fractional widths, or `border-width` like `0.5px` that some engines round inconsistently), the browser anti-aliases the line across two rows of device pixels, making it look soft or doubled.\n\nApproaches:\n- **True hairline:** use `border-width: 1px` and ensure integer layout (avoid fractional element sizes and sub-pixel transforms). For an actual *device-pixel* hairline, use a media query: `@media (min-resolution: 2dppx) { .hr { border-width: 0.5px } }` — modern engines (including current Safari/Chrome) honor `0.5px` on 2x displays and render a genuine half-CSS-pixel = 1 device-pixel line.\n- **transform-scale trick (legacy):** draw a 1px pseudo-element border and `transform: scaleY(0.5)` it — common in older mobile frameworks, now rarely needed.\n- **Box-shadow inset** `box-shadow: inset 0 0 0 1px color` sometimes rasterizes more predictably and doesn't affect layout, useful when you can't afford the border's size.\n\nSenior framing: it's a rasterization/sub-pixel-snapping issue, not a CSS-syntax issue. Keep geometry on integer boundaries, prefer `transform`-free static borders for crispness, and use `min-resolution` media queries when you genuinely need a sub-CSS-pixel line.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Every border-style, side by side",
+        "html": "<div class=\"grid\">\n  <div class=\"b solid\">solid</div>\n  <div class=\"b dashed\">dashed</div>\n  <div class=\"b dotted\">dotted</div>\n  <div class=\"b double\">double</div>\n  <div class=\"b groove\">groove</div>\n  <div class=\"b ridge\">ridge</div>\n  <div class=\"b inset\">inset</div>\n  <div class=\"b outset\">outset</div>\n</div>",
+        "css": ".grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; font: 14px system-ui; }\n.b { padding: 16px; text-align: center; border-width: 6px; border-color: #6366f1; background: #eef2ff; }\n.solid  { border-style: solid; }\n.dashed { border-style: dashed; }\n.dotted { border-style: dotted; }\n.double { border-style: double; }\n.groove { border-style: groove; }\n.ridge  { border-style: ridge; }\n.inset  { border-style: inset; }\n.outset { border-style: outset; }",
+        "explanation": "Notice the 3D styles (`groove`, `ridge`, `inset`, `outset`) derive lighter/darker shades from the single `border-color` to fake bevels — they look washed-out on saturated colors and need a few px of width to read. `double` needs at least 3px to show its two lines with a gap. `solid`/`dashed`/`dotted` are the only ones you'll reach for in modern UI."
+      },
+      {
+        "title": "Rounded gradient border that actually has rounded corners",
+        "html": "<div class=\"frame\">\n  <h3>Gradient border</h3>\n  <p>border-image can't round corners, so we layer two backgrounds with background-clip instead.</p>\n</div>",
+        "css": ".frame {\n  border: 3px solid transparent;          /* reserves the ring + fallback */\n  border-radius: 16px;\n  /* padding-box layer covers the interior; border-box gradient shows in ring */\n  background:\n    linear-gradient(#ffffff, #ffffff) padding-box,\n    linear-gradient(120deg, #06b6d4, #8b5cf6, #ec4899) border-box;\n  padding: 20px;\n  font: 15px/1.5 system-ui;\n  color: #1e293b;\n  max-width: 320px;\n}",
+        "explanation": "The first background (`padding-box`) is clipped to the inner padding box and paints solid white over the interior; the second (`border-box`) fills the whole box including the border ring, so the gradient is only visible where the white layer doesn't cover — the rounded border. The transparent `border` reserves the 3px ring and is the fallback if backgrounds fail. This is the canonical Baseline way to get a rounded gradient border, because `border-image` would square off the corners."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Writing `border: 1px #ccc;` (or only `border-width`/`border-color`) and seeing no line at all.",
+        "fix": "Always include a style: `border: 1px solid #ccc;`. `border-style` defaults to `none`, which forces the used width to 0."
+      },
+      {
+        "mistake": "Removing focus rings with `outline: none;` (or `:focus { outline: 0 }`) for aesthetics, breaking keyboard accessibility.",
+        "fix": "Never remove a focus indicator without replacing it. Use `:focus-visible { outline: 2px solid; outline-offset: 2px }` so mouse users don't see it but keyboard users do."
+      },
+      {
+        "mistake": "Adding a border on hover/active states, which adds width and makes the layout jump (content shifts by the border thickness).",
+        "fix": "Reserve the space up front with a transparent border (`border: 2px solid transparent`) and just change its color on hover, or use `outline`/`box-shadow` which don't affect layout."
+      },
+      {
+        "mistake": "Expecting `border-image` plus `border-radius` to give a rounded gradient/picture border — corners come out square.",
+        "fix": "`border-image` ignores `border-radius`. Use the dual-background `background-clip: padding-box, border-box` technique (or a masked pseudo-element) for rounded gradient borders."
+      },
+      {
+        "mistake": "Translucent backgrounds bleeding through the gaps of a dashed/dotted border (background paints under the border by default).",
+        "fix": "Set `background-clip: padding-box;` so the background stops at the inner edge of the border instead of filling out to the border's outer edge."
+      }
+    ],
+    "performance": "Borders are inexpensive to paint, but the property you change determines the cost. Changing **`border-width`** (or adding/removing a border) alters box geometry under content-box and triggers a **reflow** (layout) plus repaint of the element and possibly its neighbours — avoid animating it. Changing only **`border-color`** or **`border-style`** skips layout and just **repaints**, which is cheap but still not composited.\n\nFor hover/focus effects, prefer techniques that don't reflow: pre-allocate a transparent border and animate its color, use `box-shadow`/`outline` (no layout impact), or use `transform`/`opacity` on a bordered pseudo-element so the work happens on the compositor. `border-radius` is essentially free statically but, combined with `overflow: hidden` and lots of clipped children (especially with shadows or filters), it can increase paint complexity and on some GPUs force extra rasterization — watch large rounded, clipped, shadowed lists.\n\n`border-image` decodes and 9-slices a bitmap each paint of the affected area; for big images or many elements this is heavier than a plain border or a gradient. Prefer CSS gradients over bitmap `border-image` when you can. Measure with the Chrome DevTools Performance panel (look for purple Layout vs green Paint bars) and the Rendering tab's \"Paint flashing\" overlay to see exactly which border changes repaint."
+  ,
+    "browserCompat": "Core border properties (`border`, `border-style`, `border-width`, `border-color`, all per-side longhands) are **universally supported** — they predate CSS3 and have no compatibility concerns.\n\n`border-radius` is Baseline and supported everywhere; vendor prefixes (`-webkit-`, `-moz-`) were only needed before ~2013 and you should drop them today. The elliptical `/` syntax and percentage radii are equally well supported. `border-image` and its longhands are also widely supported across all evergreen browsers and modern Safari; the most-cited gotcha is behavioral, not a gap — `border-image` does not honor `border-radius` by design.\n\nLogical border properties (`border-inline`, `border-block`, `border-inline-start`, etc.) are Baseline since ~2021 in all current browsers — safe for production i18n. `outline` following `border-radius` (rounded focus rings) and `outline-offset` are Baseline in current Chrome, Firefox, and Safari; older versions drew rectangular outlines, so don't rely on rounded outlines if you must support legacy WebViews — check caniuse for your support matrix.\n\nMobile Safari quirks: iOS adds default borders/appearance to form controls — normalize buttons/inputs with `appearance: none` (plus `-webkit-appearance: none`) before applying your own border. iOS has historically had minor sub-pixel rendering differences on `0.5px` hairlines; current versions render them correctly on 2x+ displays. When in doubt about a specific feature, verify against caniuse rather than assuming."
+  ,
+    "bestPractices": [
+      "Always declare a `border-style` (it's the gate); the shorthand `border: 1px solid <color>` is the safest default.",
+      "Use `outline` + `outline-offset` for focus rings, never `outline: none` without a visible replacement — keyboard accessibility depends on it.",
+      "Avoid layout shift on hover/focus: reserve a transparent border up front and only change its color, or use `box-shadow`/`outline`.",
+      "Prefer logical border properties (`border-inline-start`, `border-block-end`) so dividers and leading-edge accents flip correctly in RTL.",
+      "Use `border-radius: 9999px` (or `50%` on squares) for pills/circles so it stays correct regardless of element size.",
+      "For rounded gradient or fancy borders, use the dual-background `background-clip: padding-box, border-box` pattern, not `border-image` (it squares corners).",
+      "Default `border-color` to `currentColor` when the border should track the text color — omit the color and it inherits automatically.",
+      "Reach for CSS gradients over bitmap `border-image` for decorative frames; only use 9-slice `border-image` when you genuinely need a resizable picture frame."
+    ],
+    "relatedConcepts": ["box-model", "box-sizing", "colors", "units", "outline", "box-shadow", "logical-properties", "specificity"],
+    "exercises": [
+      "Create five boxes demonstrating `solid`, `dashed`, `dotted`, `double`, and `groove` at 6px width, then explain why `double` needs ≥3px and why `groove` looks faint on bright colors.",
+      "Build a tab bar where the active tab has rounded top corners only (`border-radius: 8px 8px 0 0`) and a colored bottom-border indicator, with no layout shift between active/inactive states.",
+      "Make a perfectly circular avatar from a square image using `border-radius: 50%` and `object-fit: cover`, then make a pill button with `border-radius: 9999px` and confirm it stays a pill at any height.",
+      "Build a rounded gradient border card using the dual-background `background-clip` technique, then try (and fail) to do the same with `border-image` to see the squared corners.",
+      "Add a `:focus-visible` outline with `outline-offset` to a set of buttons, then deliberately break accessibility with `outline: none` and observe keyboard navigation, then fix it.",
+      "Recreate a 9-slice decorative frame with `border-image` from a small PNG, experimenting with `border-image-slice`, `fill`, and `border-image-repeat: stretch | round | space`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'badge' button that: (1) is a pill shape at any height, (2) has a 2px border that turns from gray to blue on hover WITHOUT any layout shift, and (3) shows an accessible focus ring on keyboard focus only, offset 3px from the edge, that does not move surrounding content.",
+      "starterHtml": "<button class=\"badge\">Follow</button>\n<button class=\"badge\">Message</button>",
+      "starterCss": ".badge {\n  font: 600 15px system-ui;\n  padding: 8px 18px;\n  background: #fff;\n  color: #1e293b;\n  /* TODO: pill shape */\n  /* TODO: 2px border, gray default */\n  cursor: pointer;\n}\n.badge:hover {\n  /* TODO: change border to blue with no layout jump */\n}\n.badge:focus-visible {\n  /* TODO: accessible, offset focus ring, no layout shift */\n}",
+      "solution": ".badge {\n  font: 600 15px system-ui;\n  padding: 8px 18px;\n  background: #fff;\n  color: #1e293b;\n  border-radius: 9999px;          /* pill at any height */\n  border: 2px solid #cbd5e1;      /* style present + reserves the 2px space */\n  cursor: pointer;\n  transition: border-color 0.15s ease;\n}\n.badge:hover {\n  border-color: #2563eb;          /* only COLOR changes -> no reflow */\n}\n.badge:focus-visible {\n  outline: 2px solid #2563eb;     /* outline = no layout space taken */\n  outline-offset: 3px;            /* sits 3px outside the border */\n}",
+      "hint": "Keep the border width constant and only animate `border-color` to avoid layout shift; use `outline` (not a thicker border) for the focus ring so nothing moves, and `border-radius: 9999px` for a height-agnostic pill."
+    },
+    "cheatSheet": [
+      {"item": "border: 1px solid #ccc;", "note": "The safe default — style is mandatory or nothing shows."},
+      {"item": "border-style defaults to none", "note": "Width/color alone render nothing; used width becomes 0."},
+      {"item": "border-color defaults to currentColor", "note": "Omit color to track the element's text color."},
+      {"item": "border-width: T R B L; (1-4 values)", "note": "Same TRBL shorthand pattern for style and color too."},
+      {"item": "border-radius: TL TR BR BL;", "note": "Clockwise from top-left; one value rounds all corners."},
+      {"item": "border-radius: 9999px / 50%", "note": "Pill (any height) / circle (on a square element)."},
+      {"item": "border-radius: 40px / 20px", "note": "Slash separates horizontal / vertical radii (ellipse)."},
+      {"item": "background-clip: padding-box;", "note": "Stops background bleeding through dashed/dotted gaps."},
+      {"item": "border-image: gradient 1;", "note": "Gradient border — but ignores border-radius (square corners)."},
+      {"item": "Rounded gradient: dual background-clip", "note": "linear-gradient(...) padding-box, gradient border-box."},
+      {"item": "outline + outline-offset", "note": "Focus rings: no layout space, no reflow, never `outline:none` bare."},
+      {"item": "border-inline-start / border-block-end", "note": "Logical, RTL/writing-mode-safe leading & trailing edges."}
+    ],
+    "summary": "- A border needs **three things** but only **style** is mandatory — `border: 1px solid <color>`; width/color alone render nothing.\n- Borders are **per-side** (longhands + TRBL shorthands) and live **inside the box model**, so width affects layout (unlike `outline`).\n- `border-radius` rounds corners clockwise from top-left; `9999px` clamps to a pill and `50%` makes a circle on squares; `/` adds elliptical radii.\n- Use **`outline` for focus rings** (no layout shift) and never strip it without a `:focus-visible` replacement.\n- For rounded gradient borders use the **dual-background `background-clip`** trick — `border-image` ignores `border-radius`.\n- Avoid reflow: keep border width constant and animate only **`border-color`**; default `border-color` is **`currentColor`**; prefer **logical** border properties for i18n."
+  },
+  "demos": ["live-editor"]
+}

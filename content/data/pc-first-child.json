@@ -1,0 +1,161 @@
+{
+  "id": "pc-first-child",
+  "category": "pseudo",
+  "title": ":first-child",
+  "icon": "1️⃣",
+  "level": "beginner",
+  "summary": "Matches an element that is the first child of its parent — sibling position, not element type.",
+  "tags": ["first-child", "pseudo-class", "structural", "siblings", "selectors", "position"],
+  "sections": {
+    "definition": "`:first-child` is a structural pseudo-class that matches an element **only when it is the very first child element of its parent**. It is about *position among siblings*, not about the element's tag name.\n\nThink of it as asking the question: \"Of all the element children my parent has, am I element number one?\" If yes, the rule applies; if anything else comes before me, it does not.\n\nA subtle but critical point: `:first-child` ignores text nodes, comments, and whitespace — it only counts **element** children. But it does **not** ignore element *type*. `p:first-child` does not mean \"the first `<p>`\"; it means \"a `<p>` that also happens to be the first child.\" If a `<div>` precedes the `<p>`, the selector matches nothing. That distinction trips up engineers at every level and is the single most-tested fact about this selector.\n\nIn the modern selector model, `:first-child` is exactly equivalent to `:nth-child(1)`. Knowing that equivalence is a fast way to reason about edge cases.",
+    "whyItExists": "Before structural pseudo-classes, you could not style \"the first item\" purely from CSS. You either added a class like `class=\"first\"` to the first element by hand (or via server-side templating / JavaScript), or you accepted that every item looked identical. This was brittle: reorder the list and the class is on the wrong node; render the list dynamically and you needed JS just to decorate position.\n\n`:first-child` (introduced in CSS2.1, then joined by `:last-child`, `:nth-child()`, and friends in Selectors Level 3) let the document structure itself drive styling. The classic use case is removing the top border or top margin from the first row of a list, table, or stacked-card layout so the group reads as one unit without a doubled edge — all without touching the markup.\n\nIt exists, in short, to keep position-based styling **declarative and resilient to reordering**, which is exactly what you want for content-driven UIs and component libraries where you do not control how many children a slot receives.",
+    "howItWorks": "When the selector engine evaluates `:first-child` against a candidate element, it performs a cheap, local check:\n\n1. Find the candidate's parent (the element or document root that contains it).\n2. Look at the parent's list of **child elements** in document order. Whitespace text, comment nodes, and the like are not elements and are skipped.\n3. If the candidate is the element at index 0 of that list, `:first-child` matches. Otherwise it fails.\n\nKey mechanics to internalize:\n\n- **Type is matched separately.** A compound selector like `li:first-child` is two independent conditions: \"is an `<li>`\" AND \"is the first child.\" Both must hold for the same element. The pseudo-class does not filter by type before checking position.\n- **It is relative to the direct parent only**, not the whole document. Every parent has its own \"first child,\" so multiple elements on a page can match the same `:first-child` rule simultaneously.\n- **Dynamic and fast.** Because the check only inspects siblings, browsers resolve it efficiently and re-resolve it live: insert or remove a sibling via JavaScript and the matching updates immediately, with no re-query needed from your code.\n- **The root element matches too.** The `<html>` element is the first (and only) child of the document, so `:first-child` can match it — rarely useful, but technically true.\n- **Specificity** of `:first-child` is that of one pseudo-class: `(0,1,0)` — the same weight as a single class.",
+    "syntax": [
+      {
+        "caption": "Bare and compound forms",
+        "lang": "css",
+        "code": "/* Any element that is the first child of its parent */\n:first-child {\n  margin-top: 0;\n}\n\n/* An <li> that is ALSO the first child (both must be true) */\nli:first-child {\n  border-top: none;\n}\n\n/* Scoped: first child inside a specific container */\n.card-list > .card:first-child {\n  border-top-left-radius: 8px;\n  border-top-right-radius: 8px;\n}"
+      },
+      {
+        "caption": "Equivalence and pairing with :last-child",
+        "lang": "css",
+        "code": "/* :first-child is identical to :nth-child(1) */\n.row:first-child { color: red; }\n.row:nth-child(1) { color: red; } /* same elements */\n\n/* Common pairing: trim the outer edges of a group */\n.menu-item:first-child { border-top: 0; }\n.menu-item:last-child  { border-bottom: 0; }\n\n/* Negation: everything EXCEPT the first child */\n.tag:not(:first-child) {\n  margin-left: 8px; /* gap between tags, none before the first */\n}"
+      },
+      {
+        "caption": "Markup that explains a common gotcha",
+        "lang": "html",
+        "code": "<div class=\"box\">\n  <h2>Title</h2>   <!-- this is the first child -->\n  <p>Body...</p>  <!-- p:first-child will NOT match this -->\n</div>\n\n<!-- p:first-child { ... } matches NOTHING here, because the\n     first child is <h2>, not a <p>. Use p:first-of-type to\n     target the first paragraph regardless of what precedes it. -->"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":first-child",
+        "values": "no arguments",
+        "description": "Matches an element that is the first element child of its parent (text/comment nodes ignored)."
+      },
+      {
+        "name": ":nth-child(1)",
+        "values": "an+b form, here literal 1",
+        "description": "Functionally identical to :first-child; useful when you want a single, consistent mental model."
+      },
+      {
+        "name": ":first-of-type",
+        "values": "no arguments",
+        "description": "The first element of its TYPE among siblings. Use when you want the first <p>/<img>/etc. regardless of preceding elements."
+      },
+      {
+        "name": ":last-child",
+        "values": "no arguments",
+        "description": "The mirror of :first-child — matches the last element child. Commonly paired to trim group edges."
+      },
+      {
+        "name": ":only-child",
+        "values": "no arguments",
+        "description": "Matches an element that is BOTH first and last child (i.e., the sole child). Equivalent to :first-child:last-child."
+      },
+      {
+        "name": ":not(:first-child)",
+        "values": "selector list inside :not()",
+        "description": "Everything except the first child — ideal for 'space between' patterns and separators."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Position vs. type: why p:first-child can miss",
+        "ascii": "Parent <div>\n+--------------------------------------------+\n| [0] <h2>Title</h2>   <-- :first-child MATCH |\n| [1] <p>Body</p>      <-- not first child    |\n| [2] <p>More</p>      <-- not first child    |\n+--------------------------------------------+\n\np:first-child  -> matches NONE (index 0 is <h2>)\np:first-of-type-> matches [1] (first <p> of siblings)\n:first-child   -> matches [0] (the <h2>)"
+      },
+      {
+        "caption": "Each parent has its own first child",
+        "ascii": "<ul>                         <ul>\n +-----------------+           +-----------------+\n | <li>A  *FIRST*  |           | <li>X  *FIRST*  |\n | <li>B           |           | <li>Y           |\n | <li>C           |           +-----------------+\n +-----------------+\n\nli:first-child matches BOTH 'A' and 'X' — one per parent."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `:first-child` select?",
+        "a": "It selects an element that is the **first element child of its parent**. Position among siblings is what matters — not the element's tag name. It only counts element nodes, so leading whitespace, text, and comments do not affect it. Each parent contributes its own match, so several elements across the page can match the same rule at once. Specificity is that of a single pseudo-class, `(0,1,0)`.",
+        "level": "junior"
+      },
+      {
+        "q": "Why might `p:first-child` not match the paragraph you expect, and how do you fix it?",
+        "a": "`p:first-child` is a compound condition: the element must be a `<p>` **and** be the first child. If any other element (say an `<h2>` or a `<div>`) precedes it, the first child is that other element, so the `<p>` fails the position test and the rule matches nothing.\n\nThe fix depends on intent:\n\n- If you want the **first paragraph regardless of what comes before it**, use `p:first-of-type`. That matches the first `<p>` among the siblings even if an `<h2>` precedes it.\n- If you truly want \"only style the paragraph when it is literally the first thing in the container,\" then `p:first-child` is already correct and the non-match is expected.\n\nThis distinction — `:first-child` (position) vs `:first-of-type` (position within a type) — is the heart of the question.",
+        "level": "mid"
+      },
+      {
+        "q": "Compare `:first-child`, `:first-of-type`, and `:only-child`. When would you reach for each?",
+        "a": "All three are structural pseudo-classes evaluated against an element's siblings, but they answer different questions:\n\n- **`:first-child`** — \"Am I element #1 among all my parent's children?\" Equivalent to `:nth-child(1)`. Use it for layouts where you want to treat the literal first node specially (trim its top border/margin) and you control or trust that the first node is the right type.\n- **`:first-of-type`** — \"Am I the first element of *my tag* among siblings?\" Equivalent to `:nth-of-type(1)`. Use it when other element types may precede the one you care about — e.g., the first `<p>` after a heading, or the first `<img>` in a figure that starts with a `<figcaption>`.\n- **`:only-child`** — \"Am I the *sole* element child?\" Equivalent to `:first-child:last-child`. Use it to style a singleton differently, e.g., center a list that has exactly one item or remove dividers when there is nothing to divide.\n\nA staff-level nuance: `:first-child` and `:only-child` are type-agnostic in their *selection test* but a compound like `li:only-child` still requires the element to be an `<li>`. And `:only-child` is NOT the same as `:only-of-type` — `:only-of-type` allows other element types to be present as long as no other element of the same type exists.",
+        "level": "senior"
+      },
+      {
+        "q": "How do `:first-child` and `:not(:first-child)` interact with specificity, and how would you build a robust 'space between items but not before the first' pattern?",
+        "a": "`:first-child` has the specificity of one pseudo-class: `(0,1,0)`. `:not(:first-child)` is interesting — `:not()` itself adds no specificity; it takes the specificity of its most specific argument. So `:not(:first-child)` also weighs `(0,1,0)`. That means `.item` (a class, `(0,1,0)`) and `.item:not(:first-child)` (`(0,2,0)`) differ, and source order plus specificity must be reasoned about deliberately.\n\nFor the 'space between' pattern there are two idiomatic approaches:\n\n1. **`:not(:first-child)` with a leading margin:**\n```css\n.item:not(:first-child) { margin-left: 12px; }\n```\nReliable, well-supported, and self-documenting. The first item gets no left margin; every subsequent one does.\n\n2. **The modern, preferred answer: don't use the selector at all — use `gap`.**\n```css\n.row { display: flex; gap: 12px; }\n```\n`gap` only inserts space *between* items, never on the outer edges, so it sidesteps the whole first/last-child margin dance, plays nicely with wrapping, and is the right tool in 2026 for flex and grid. I would mention that `:not(:first-child)` (or the older `:first-child { margin: 0 }` reset) is still the correct fallback when items are not in a flex/grid container — e.g., inline `<span>` tags, table cells, or content where you cannot change `display`.\n\nThe senior signal here is knowing that the *best* solution is often to remove the need for the pseudo-class entirely, while still being fluent in the selector-based approach for the cases `gap` can't cover.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Trim the first row of a stacked list",
+        "html": "<ul class=\"feed\">\n  <li>First update — notice no line above me</li>\n  <li>Second update</li>\n  <li>Third update</li>\n</ul>",
+        "css": ".feed {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n  max-width: 360px;\n  font-family: system-ui, sans-serif;\n}\n.feed li {\n  padding: 12px 4px;\n  border-top: 1px solid #d0d7de;\n}\n/* Remove the doubled edge at the top of the group */\n.feed li:first-child {\n  border-top: none;\n}",
+        "explanation": "Each `<li>` carries a top border to create dividers between rows. Without intervention the first row would show a stray border at the very top of the group. `:first-child` removes exactly that one border so the list reads as a single clean block. Reorder or add items freely — the styling follows structure automatically."
+      },
+      {
+        "title": "first-child vs first-of-type, side by side",
+        "html": "<div class=\"box\">\n  <h3>Heading</h3>\n  <p>Paragraph one (first of TYPE)</p>\n  <p>Paragraph two</p>\n</div>",
+        "css": ".box { font-family: system-ui, sans-serif; max-width: 420px; }\n\n/* Matches the <h3>, because IT is the first child */\n.box :first-child {\n  outline: 2px solid #2da44e; /* green = first-child */\n  outline-offset: 2px;\n}\n\n/* Matches the first <p>, even though <h3> precedes it */\n.box p:first-of-type {\n  background: #fff8c5; /* yellow = first-of-type */\n}\n\n/* This would match NOTHING — proof it's position, not type */\n.box p:first-child {\n  color: red; /* never applies: first child is the <h3> */\n}",
+        "explanation": "The green outline lands on the `<h3>` because it is literally the first child. The yellow highlight lands on the first `<p>` via `:first-of-type`, which counts position *within the `<p>` type*. The red rule (`p:first-child`) silently matches nothing — concrete proof that `:first-child` is about sibling position, not tag name."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming `p:first-child` means 'the first paragraph.' It actually means 'a <p> that is also the first child,' which matches nothing when any other element precedes it.",
+        "fix": "Use `p:first-of-type` when you want the first element of a given type regardless of what comes before it. Reserve `p:first-child` for when you genuinely require the <p> to be the literal first node."
+      },
+      {
+        "mistake": "Believing whitespace or comments between tags break `:first-child` (a holdover fear from `:first-line`/inline contexts).",
+        "fix": "Relax — `:first-child` only counts element nodes; whitespace, text, and comments are ignored. Pretty-printed, indented HTML matches exactly the same as minified HTML."
+      },
+      {
+        "mistake": "Reaching for `:first-child { margin: 0 }` resets to manage spacing between flex/grid items, then fighting first/last edge cases when items wrap.",
+        "fix": "Use the `gap` property on the flex or grid container. It spaces items only between each other, never on the outer edges, and handles wrapping cleanly — no first-child gymnastics required."
+      }
+    ],
+    "performance": "`:first-child` is one of the cheapest selectors there is. Matching is a local, O(1) check against an element's position among its siblings — the engine does not walk the whole subtree or re-scan the document. There is no measurable selector-matching cost in any realistic UI; do not micro-optimize it.\n\nThe only thing worth understanding is *invalidation*. Because the match depends on sibling position, inserting or removing a sibling can change which element is the first child, and the browser must re-evaluate the rule for the affected siblings. In practice this is trivial. The historical caution about structural pseudo-classes — that adding/removing a node could invalidate styles for a range of following siblings (more relevant to `:nth-child` / `:last-child` style recalcs) — is negligible for `:first-child`, which only ever affects at most two elements (the old first child and the new one).\n\nTo measure if you are ever curious: use DevTools Performance panel and look at \"Recalculate Style\" durations while mutating the DOM. You will not see `:first-child` show up as a bottleneck. The real performance lever in list-heavy UIs is the number of DOM nodes and layout/paint work, not this selector.",
+    "browserCompat": "`:first-child` is part of the original CSS2.1 structural selectors and is **universally supported** across every browser in use today — Chrome, Edge, Firefox, Safari (desktop and iOS), Samsung Internet, and all evergreen engines. It is squarely in Baseline 'widely available' and has been safe to use without prefixes or fallbacks for well over a decade.\n\nThere are no known modern quirks, including on mobile Safari/iOS WebKit. The one piece of trivia worth retiring: ancient Internet Explorer (IE7) had buggy `:first-child` behavior tied to whitespace/comment handling and required a doctype to behave — irrelevant in 2026 since IE is fully retired. When in doubt about any selector's current support, check caniuse.com, but for `:first-child` you can treat support as a non-issue.",
+    "bestPractices": [
+      "Reach for `:first-of-type` instead of `:first-child` whenever mixed element types may precede your target — it expresses intent more precisely and avoids silent non-matches.",
+      "Prefer `gap` on flex/grid containers over `:first-child`/`:last-child` margin resets for spacing between items; only fall back to the selectors when you cannot control `display`.",
+      "Scope the selector with a child combinator (e.g. `.list > .item:first-child`) so it cannot accidentally match a deeply nested first child of an unrelated descendant.",
+      "Pair `:first-child` and `:last-child` to trim the outer edges of a group (top border off the first, bottom border off the last) for clean, structure-driven dividers.",
+      "Use `:not(:first-child)` for 'separator before every item except the first' patterns when `gap` is unavailable — it reads clearly and keeps logic in one rule.",
+      "Remember `:only-child` (or `:first-child:last-child`) for the single-item case rather than special-casing it in JavaScript.",
+      "Don't add manual `class=\"first\"` markers in templates when `:first-child` can derive position from structure — let the DOM be the source of truth."
+    ],
+    "relatedConcepts": ["pc-last-child", "pc-nth-child", "pc-first-of-type", "pc-only-child", "pc-not", "specificity"],
+    "exercises": [
+      "Build a vertical list of cards separated by top borders, then use `:first-child` to remove the border above the first card so the group has a clean top edge.",
+      "Given a `<div>` containing an `<h2>` followed by three `<p>` elements, write one rule that highlights the first paragraph. Prove to yourself why `p:first-child` fails and `p:first-of-type` works.",
+      "Create a horizontal row of tag pills. Add left spacing between pills using `.pill:not(:first-child) { margin-left: ... }`, then refactor the same layout to use `gap` and compare the two approaches.",
+      "Style a list so that a single-item list is centered and gets no dividers, using `:only-child`. Verify it stops centering as soon as a second item is added.",
+      "Take a navigation bar where each link has a left separator (`border-left`). Use `:first-child` to drop the leading separator, then make it resilient by scoping the rule with a child combinator so nested menus are unaffected."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'breadcrumb' trail where each crumb is separated by a ' / ' divider, but there is no divider before the first crumb. Style the first crumb in a muted color to signal it's the root, and make the whole thing resilient to having any number of crumbs.",
+      "starterHtml": "<nav class=\"crumbs\">\n  <a href=\"#\">Home</a>\n  <a href=\"#\">Library</a>\n  <a href=\"#\">CSS</a>\n  <a href=\"#\">:first-child</a>\n</nav>",
+      "starterCss": ".crumbs {\n  font-family: system-ui, sans-serif;\n}\n.crumbs a {\n  color: #0969da;\n  text-decoration: none;\n}\n/* TODO: add ' / ' separators before every crumb except the first */\n/* TODO: mute the first crumb */",
+      "solution": ".crumbs {\n  font-family: system-ui, sans-serif;\n}\n.crumbs a {\n  color: #0969da;\n  text-decoration: none;\n}\n/* Separator before every crumb except the first */\n.crumbs a:not(:first-child)::before {\n  content: \" / \";\n  color: #8c959f;\n}\n/* Mute the root crumb */\n.crumbs a:first-child {\n  color: #57606a;\n}",
+      "hint": "Combine `:not(:first-child)` with a `::before` pseudo-element for the dividers so the separator belongs to each non-first crumb — then style the first crumb separately with `:first-child`."
+    },
+    "cheatSheet": [
+      {"item": ":first-child", "note": "First element child of its parent (position, not type)."},
+      {"item": "li:first-child", "note": "An <li> that is ALSO the first child — both conditions."},
+      {"item": ":first-child === :nth-child(1)", "note": "Same elements; handy mental model."},
+      {"item": ":first-of-type", "note": "First element of its TYPE — use when other tags may precede."},
+      {"item": ":not(:first-child)", "note": "Everything except the first — 'space between' patterns."},
+      {"item": ":only-child", "note": "Sole child; same as :first-child:last-child."},
+      {"item": "prefer gap over margin resets", "note": "In flex/grid, gap spaces between items only — no edge fixups."},
+      {"item": "specificity (0,1,0)", "note": "Weighs the same as one class; :not() adds nothing itself."}
+    ],
+    "summary": "- `:first-child` matches an element that is the **first element child of its parent** — it's about sibling position, never tag name.\n- `p:first-child` ≠ 'the first paragraph'; if anything precedes the `<p>` it matches nothing. Use `:first-of-type` for 'first of a type.'\n- It ignores whitespace/text/comments, is exactly `:nth-child(1)`, and has the specificity of a single class `(0,1,0)`.\n- Classic uses: trim the first row's top border/margin (pair with `:last-child`) and `:not(:first-child)` for between-item spacing.\n- In 2026, prefer `gap` on flex/grid for spacing; reach for the selector only when you can't control `display`. Support is universal — treat it as a non-issue."
+  },
+  "demos": ["live-editor"]
+}

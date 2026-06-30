@@ -1,0 +1,191 @@
+{
+  "id": "animation-performance",
+  "category": "animation",
+  "title": "Animation Performance",
+  "icon": "🚀",
+  "level": "advanced",
+  "summary": "Hit 60/120fps by animating only compositor-friendly properties (transform, opacity) and keeping work off the main thread.",
+  "tags": ["animation", "performance", "compositor", "transform", "will-change", "fps", "jank"],
+  "sections": {
+    "definition": "Animation performance is the discipline of making CSS/JS animations run smoothly — ideally one new frame every 16.7ms (60fps) or 8.3ms (120fps) — without dropping frames (\"jank\"). The core idea is simple: some property changes are cheap and some are catastrophically expensive, and your job is to animate the cheap ones.\n\nThe two properties the browser can animate almost for free are `transform` and `opacity`. These can be handed off to the GPU compositor and animated without re-running layout or paint. Everything else — `width`, `top`, `box-shadow`, `color` — forces the browser to redo work on the main thread every single frame.\n\nThe deeper truth: a frame budget is not 16.7ms of \"your code\" — it's 16.7ms for *everything* the browser does (style, layout, paint, composite) **plus** any JavaScript on the main thread. A smooth animation is one whose per-frame work fits inside that budget with room to spare, and the surest way to fit is to do almost no per-frame work at all by promoting the animation to its own compositor layer.\n\nIn 2026 the toolkit is richer: the compositor still rules, but `content-visibility`, the `update` media feature, scroll-driven animations (which run off the main thread), the View Transition API, and discrete-property interpolation with `@starting-style` all change what \"performant\" looks like."
+    ,
+    "whyItExists": "Browsers render in a pipeline: **JavaScript → Style → Layout → Paint → Composite**. Animating a property that triggers an early stage forces every later stage to re-run, 60+ times per second. Animating `width` re-runs layout (which can re-flow siblings, ancestors, and descendants), paint, and composite. Animating `transform` skips straight to composite. The performance gap between those two is the entire reason this topic exists.\n\nBefore the GPU compositor era, everyone animated `top`/`left` with `setInterval` and JS, and the result was choppy on anything but a fast desktop. The arrival of CSS transitions/animations plus GPU-accelerated `transform` and `opacity` meant the browser could lift an element onto its own layer (a texture) and slide/fade it entirely on the compositor thread — so even if the main thread was busy parsing JSON, the animation kept running at full frame rate.\n\nThe topic also exists because of a painful trap: not everything labeled an \"animation\" is free. Developers reach for `transition: all`, animate `height: auto`, or animate `box-shadow` and `filter: blur()` and then wonder why the page stutters. Knowing the cost model — and how to measure it in DevTools — is what separates a senior engineer who ships buttery UI from one who ships jank."
+    ,
+    "howItWorks": "The rendering pipeline runs (conceptually) once per frame. Where your animated property enters the pipeline determines its cost:\n\n1. **Style (recalc)** — the browser computes which CSS rules apply and the final computed values. Any animation triggers at least this.\n2. **Layout (reflow)** — geometry is computed: box sizes and positions. Triggered by `width`, `height`, `top`, `left`, `margin`, `padding`, `font-size`, etc. This is the most expensive stage because one element's size can cascade to many others.\n3. **Paint (rasterization)** — pixels for each layer are drawn into bitmaps: text, colors, borders, shadows, gradients. Triggered by `color`, `background`, `box-shadow`, `border-radius`, `outline`, etc.\n4. **Composite** — the GPU stitches the painted layers together, applying each layer's `transform` and `opacity`. This is the cheap stage.\n\nThe key optimization is **layer promotion**. When an element animates `transform` or `opacity` (or you hint with `will-change`), the compositor gives it its own layer — a pre-painted texture uploaded to the GPU. On each frame the compositor just re-positions/re-blends that texture. No style, no layout, no paint. Critically, this work happens on the **compositor thread**, so it survives a busy main thread.\n\nA few mechanics worth internalizing:\n- **Compositor-only properties** are exactly `transform`, `opacity`, and (where supported) `filter` and `backdrop-filter` — though filters still cost GPU fill-rate. The browser must guarantee the animation can run without layout/paint to keep it off the main thread.\n- **`will-change`** promotes a layer *before* the animation starts so the first frame isn't stalled by a sudden paint. It is a hint, not a command, and overusing it (e.g. `will-change: transform` on hundreds of elements) blows up GPU memory.\n- **Scroll-driven animations** (`animation-timeline: scroll()/view()`) and the **Web Animations API** with `composite` features can run on the compositor too, decoupling animation from scroll/JS jank.\n- **Forced synchronous layout (layout thrashing)**: reading a layout property (`offsetHeight`, `getBoundingClientRect()`) right after writing one forces the browser to flush layout mid-frame. In an animation loop this is lethal."
+    ,
+    "syntax": [
+      {
+        "caption": "The cheap path: animate transform + opacity with a keyframe animation",
+        "lang": "css",
+        "code": "/* Compositor-friendly: no layout, no paint per frame */\n@keyframes slide-in {\n  from {\n    transform: translateX(-100%);\n    opacity: 0;\n  }\n  to {\n    transform: translateX(0);\n    opacity: 1;\n  }\n}\n\n.panel {\n  animation: slide-in 300ms cubic-bezier(0.2, 0, 0, 1) both;\n}\n\n/* Same idea with a transition for hover/state changes */\n.button {\n  transition: transform 150ms ease, opacity 150ms ease;\n}\n.button:hover {\n  transform: scale(1.05);\n}"
+      },
+      {
+        "caption": "will-change: promote just-in-time, then release",
+        "lang": "css",
+        "code": "/* Promote on a parent state that PRECEDES the animation, */\n/* so the layer exists before the first animated frame.   */\n.card:hover .thumb {\n  will-change: transform;\n}\n.thumb {\n  transition: transform 200ms ease;\n}\n.card:hover .thumb {\n  transform: scale(1.04);\n}\n\n/* Do NOT do this — permanent promotion wastes GPU memory: */\n/* .thumb { will-change: transform; }  <-- antipattern    */"
+      },
+      {
+        "caption": "Toggle will-change in JS only for the duration of the animation",
+        "lang": "js",
+        "code": "const el = document.querySelector('.drawer');\n\nfunction openDrawer() {\n  el.style.willChange = 'transform';   // promote before animating\n  el.classList.add('open');\n\n  el.addEventListener('transitionend', () => {\n    el.style.willChange = 'auto';      // release the layer\n  }, { once: true });\n}"
+      },
+      {
+        "caption": "Scroll-driven animation that runs off the main thread (no scroll listener)",
+        "lang": "css",
+        "code": "@keyframes reveal {\n  from { opacity: 0; transform: translateY(24px); }\n  to   { opacity: 1; transform: translateY(0); }\n}\n\n.item {\n  /* runs on the compositor, tied to the element entering view */\n  animation: reveal linear both;\n  animation-timeline: view();\n  animation-range: entry 0% entry 60%;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "transform",
+        "values": "translate() | scale() | rotate() | skew() | matrix() | translate3d() ...",
+        "description": "Compositor-only when animated. Use it instead of top/left/width/height for movement and sizing illusions. translate3d/translateZ(0) can force a layer (older hack)."
+      },
+      {
+        "name": "opacity",
+        "values": "0 .. 1",
+        "description": "Compositor-only when animated. Use for fades. Animating opacity does not change layout, so siblings never reflow."
+      },
+      {
+        "name": "will-change",
+        "values": "auto | <property> [, <property>]* (e.g. transform, opacity, scroll-position)",
+        "description": "Hint to pre-promote a layer so the first frame isn't stalled. Apply just before animating, remove after. Overuse causes excessive memory/layers."
+      },
+      {
+        "name": "filter / backdrop-filter",
+        "values": "blur() | brightness() | drop-shadow() | contrast() ...",
+        "description": "GPU-composited but NOT free — they consume fill-rate, especially blur(). Animating filter is far cheaper than animating box-shadow but still measure it."
+      },
+      {
+        "name": "transition-property",
+        "values": "none | all | <custom-ident> [, ...]",
+        "description": "Prefer naming exact properties over `all`. `transition: all` can accidentally animate layout-triggering properties and recomputes more on every state change."
+      },
+      {
+        "name": "content-visibility",
+        "values": "visible | hidden | auto",
+        "description": "auto skips rendering (layout/paint) for offscreen subtrees, slashing per-frame work on long pages — indirectly protects animation frame budget."
+      },
+      {
+        "name": "animation-timeline",
+        "values": "auto | none | scroll() | view() | <dashed-ident>",
+        "description": "Binds an animation to a scroll/view progress timeline. Compositor-eligible, so scroll-linked effects avoid main-thread scroll handlers and their jank."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The rendering pipeline and where each animated property enters it",
+        "ascii": "  JS  ->  Style  ->  Layout  ->  Paint  ->  Composite\n  |        |          |           |           |\n  |        |          |           |           +-- transform\n  |        |          |           |           +-- opacity   (CHEAP)\n  |        |          |           |\n  |        |          |           +-- color, box-shadow,\n  |        |          |               background, radius   (PAINT)\n  |        |          |\n  |        |          +-- width, height, top, left, margin,\n  |        |              padding, font-size            (LAYOUT)\n  |        |\n  |        +-- any animated property recalculates style\n\n  Animate LATE in the pipeline = fewer stages re-run = faster."
+      },
+      {
+        "caption": "The 16.7ms (60fps) frame budget — what has to fit",
+        "ascii": "  one frame @ 60fps = 16.7ms\n  +---------------------------------------------------+\n  | JS | Style | Layout | Paint | Composite | <slack> |\n  +---------------------------------------------------+\n   ^busy main thread can blow the budget -> JANK\n\n  Compositor-only animation (transform/opacity):\n  +---------------------------------------------------+\n  | (main thread idle)              | Composite |     |\n  +---------------------------------------------------+\n   runs on COMPOSITOR thread -> stays smooth even if\n   the main thread is busy."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "Which CSS properties are the cheapest to animate, and why?",
+        "a": "`transform` and `opacity`. They are the only properties the browser can animate without re-running layout or paint, because they only affect the **composite** stage. When you animate them (and the element is on its own layer), the compositor just re-positions or re-blends an already-painted texture on the GPU. Everything else triggers at least paint, and geometric properties (`width`, `top`, `margin`) trigger layout, which can cascade to many other elements. So the rule of thumb is: to *move* something use `transform: translate()`, to *resize* it use `transform: scale()`, and to *show/hide* it use `opacity`.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain reflow vs repaint vs composite. Give an example property that triggers each.",
+        "a": "**Reflow (layout)** computes geometry — sizes and positions. Triggered by `width`, `height`, `top`, `left`, `margin`, `padding`, `display`, `font-size`. It's the most expensive because changing one box can move siblings, ancestors, and descendants, so the cost scales with how much of the tree must be re-measured.\n\n**Repaint (paint)** fills pixels into layer bitmaps — text, colors, shadows, borders. Triggered by `color`, `background-color`, `box-shadow`, `border-radius`, `visibility`. It skips layout (geometry unchanged) but still re-rasterizes.\n\n**Composite** stitches pre-painted layers together applying their transform/opacity. Triggered by animating `transform`/`opacity`. It runs on the compositor (often GPU + separate thread), so it neither reflows nor repaints.\n\nThe pipeline is ordered, so anything that triggers layout also triggers paint and composite; anything that triggers paint also triggers composite. The art is animating as *late* in that pipeline as possible.",
+        "level": "mid"
+      },
+      {
+        "q": "When and how should you use will-change? What goes wrong if you overuse it?",
+        "a": "`will-change` tells the browser to prepare for a change — typically by promoting the element to its own compositor layer ahead of time. Use it when an animation's **first frame** would otherwise stutter because the browser has to suddenly paint a new layer mid-animation (common with large/complex elements). Apply it on a state that *precedes* the animation (e.g. `:hover` on the parent, or set it in JS right before triggering) and **remove it when the animation ends**.\n\nWhat goes wrong: each promoted layer is a texture in GPU memory. `will-change: transform` on a permanent rule, or on hundreds of elements, can balloon memory, evict other textures, and on mobile actually *slow things down* or crash the tab. It also defeats browser heuristics that promote layers only when beneficial. Treat it as a scalpel: just-in-time, scoped, and released. If everything is `will-change`, nothing is.",
+        "level": "mid"
+      },
+      {
+        "q": "A list animation is janky on mid-tier Android but fine on your M-series Mac. Walk me through how you'd diagnose and fix it.",
+        "a": "First, reproduce under realistic conditions: in DevTools enable **4x/6x CPU throttling** and mobile device emulation, ideally also profile on a real low-end device with remote debugging — desktop GPUs hide everything.\n\nThen **measure, don't guess**. Open the Performance panel, record the interaction, and look at the frames track for dropped frames and long tasks. Inspect each janky frame's flame chart: are you seeing **Recalculate Style → Layout → Paint** repeating per frame? That means a layout/paint-triggering property is being animated. The **Layers** panel and **Rendering > Paint flashing / Layer borders** show what's repainting and which elements have their own layer.\n\nCommon culprits and fixes: (1) animating `top/left/width/height` → switch to `transform`. (2) `transition: all` quietly animating layout props → name exact properties. (3) animating `box-shadow` → animate `opacity` of a pseudo-element holding the shadow, or animate a `filter: drop-shadow` cautiously. (4) **layout thrashing** in a JS rAF loop reading `getBoundingClientRect()` after writing styles → batch reads then writes. (5) too many or too few layers — use `will-change` just-in-time on the animated element. (6) huge offscreen list → `content-visibility: auto` plus virtualization. \n\nFinally, validate the fix on the throttled/real device and confirm the frame chart now shows only **Composite Layers** per frame with the main thread mostly idle. If the animation is scroll-linked, move it to a `scroll()`/`view()` timeline so it runs on the compositor instead of a scroll handler. I'd also check `prefers-reduced-motion` so the heaviest motion is opt-out for accessibility and battery.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Cheap (transform) vs expensive (left/width) movement",
+        "html": "<div class=\"demo\">\n  <div class=\"row\">\n    <span class=\"label\">cheap: transform</span>\n    <div class=\"track\"><div class=\"ball good\"></div></div>\n  </div>\n  <div class=\"row\">\n    <span class=\"label\">costly: left + width</span>\n    <div class=\"track\"><div class=\"ball bad\"></div></div>\n  </div>\n</div>",
+        "css": ".demo { font-family: system-ui, sans-serif; }\n.row { margin: 16px 0; }\n.label { display: block; font-size: 12px; color: #555; margin-bottom: 6px; }\n.track {\n  position: relative;\n  height: 40px;\n  background: #f0f0f3;\n  border-radius: 8px;\n  overflow: hidden;\n}\n.ball {\n  position: absolute;\n  top: 4px;\n  left: 4px;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: #4f46e5;\n}\n.good { animation: move-good 1.6s ease-in-out infinite alternate; }\n.bad  { animation: move-bad  1.6s ease-in-out infinite alternate; }\n\n@keyframes move-good {\n  to { transform: translateX(220px); }\n}\n@keyframes move-bad {\n  to { left: 220px; width: 64px; }\n}",
+        "explanation": "Both balls move the same distance, but their cost differs hugely. The **good** ball animates `transform: translateX()` — compositor-only, no layout, no paint per frame. The **bad** ball animates `left` and `width`, forcing **layout + paint every frame**. Open DevTools > Rendering > Paint flashing: the bad track flashes green (repainting) constantly; the good one barely flashes. On a loaded main thread the good animation keeps running smoothly while the bad one stutters."
+      },
+      {
+        "title": "Buttery card lift with just-in-time will-change",
+        "html": "<div class=\"grid\">\n  <article class=\"card\"><div class=\"thumb\"></div><h3>Aurora</h3></article>\n  <article class=\"card\"><div class=\"thumb\"></div><h3>Basalt</h3></article>\n  <article class=\"card\"><div class=\"thumb\"></div><h3>Cobalt</h3></article>\n</div>",
+        "css": ".grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 16px;\n  font-family: system-ui, sans-serif;\n}\n.card {\n  background: #fff;\n  border-radius: 12px;\n  padding: 8px;\n  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);\n  /* animate only transform + opacity-via-shadow-proxy */\n  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);\n}\n.card:hover {\n  /* promote the layer right before the lift */\n  will-change: transform;\n  transform: translateY(-6px) scale(1.02);\n}\n.thumb {\n  height: 100px;\n  border-radius: 8px;\n  background: linear-gradient(135deg, #6366f1, #ec4899);\n}\n.card h3 { margin: 10px 4px 4px; font-size: 14px; }\n\n@media (prefers-reduced-motion: reduce) {\n  .card { transition: none; }\n  .card:hover { transform: none; }\n}",
+        "explanation": "The lift uses only `transform` (translate + scale), so hovering never reflows the grid or repaints neighbors. `will-change: transform` is scoped to `:hover`, so the layer is created just before the animation and dropped after — no permanent GPU-memory cost. The `prefers-reduced-motion` block disables motion for users who request it, which is both an accessibility and a performance/battery win on mobile."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Animating `width`, `height`, `top`, or `left` for movement/resize.",
+        "fix": "Use `transform: translate()` to move and `transform: scale()` to resize. For real size transitions (e.g. expanding a panel) prefer animating `transform`, a `grid-template-rows: 0fr -> 1fr` trick, or `clip-path` — and measure. Reserve layout-property animation for cases where geometry genuinely must change and the element is small/isolated."
+      },
+      {
+        "mistake": "Using `transition: all` everywhere.",
+        "fix": "Name the exact properties: `transition: transform 200ms ease, opacity 200ms ease`. `all` can silently start animating a layout-triggering property added later (e.g. `width`), and forces the engine to consider every property on each state change."
+      },
+      {
+        "mistake": "Setting `will-change: transform` permanently on many elements.",
+        "fix": "Add `will-change` just-in-time (on a preceding state or in JS before the animation) and remove it when the animation ends. Permanent, broad promotion wastes GPU memory, can evict useful textures, and may slow mid-tier mobile devices."
+      },
+      {
+        "mistake": "Layout thrashing: reading `offsetTop`/`getBoundingClientRect()` and writing styles in the same rAF loop.",
+        "fix": "Batch all DOM reads first, then all writes (read-then-write pattern), so the browser flushes layout at most once. Avoid forcing synchronous layout inside the animation loop entirely; cache measured values where possible."
+      },
+      {
+        "mistake": "Animating `box-shadow` or large `filter: blur()` to fade in depth.",
+        "fix": "Pre-render the shadow on a pseudo-element (or a second box) and animate that element's `opacity` instead — opacity is compositor-only while box-shadow repaints every frame. For glows, a cached blurred layer toggled via opacity beats animating the blur radius."
+      }
+    ],
+    "performance": "**Cost model:** order the pipeline as Style → Layout → Paint → Composite. The earlier a property enters, the more downstream stages re-run per frame. Layout is the worst because cost scales with affected tree size; paint scales with pixel area and effect complexity (blur, large shadows); composite is nearly constant per layer.\n\n**What triggers what:**\n- *Layout (reflow):* width, height, top/left/right/bottom, margin, padding, border-width, font-size, display, position changes, and any DOM read like `offsetHeight`/`getBoundingClientRect()` while changes are pending.\n- *Paint (repaint):* color, background, box-shadow, border-radius, outline, visibility, text-decoration.\n- *Composite only:* transform, opacity, and (GPU-bound) filter/backdrop-filter.\n\n**When to worry:** any animation that runs every frame (transitions, keyframes, rAF loops, scroll/pointer-linked effects). One-off, infrequent state changes rarely matter. Lists, sticky headers, parallax, and modal/drawer transitions are the usual hot spots.\n\n**How to measure:**\n1. DevTools **Performance** panel — record the interaction, look at the **Frames** track for dropped frames and the flame chart for repeating *Recalculate Style / Layout / Paint*.\n2. **Rendering** drawer — *Paint flashing* (green = repaint), *Layer borders*, *Frame rendering stats* (live FPS/GPU), and the **Layers** panel to see promoted layers and their memory.\n3. Always test with **CPU throttling (4-6x)** and on a real low-end device; desktop GPUs mask jank.\n4. Confirm a fixed animation shows only **Composite Layers** per frame with the main thread idle.\n\n**Budget:** 60fps = 16.7ms/frame for *all* work; 120fps = 8.3ms. Aim to leave headroom — treat ~10ms as the practical ceiling at 60fps. Use `content-visibility: auto` and virtualization to keep offscreen work out of the budget, and prefer scroll-driven animations (`scroll()/view()`) over scroll-event JS so the effect runs on the compositor."
+    ,
+    "browserCompat": "`transform`, `opacity`, transitions, and `@keyframes` animations are universally supported (Baseline since forever) — animate these with full confidence; unprefixed is fine in 2026.\n\n`will-change` is widely supported across modern engines. `filter`/`backdrop-filter` are widely supported, though `backdrop-filter` historically needed `-webkit-` on older Safari and remains GPU-fill-rate heavy on mobile.\n\n**Newer, check before relying on them:** scroll-driven animations (`animation-timeline: scroll()/view()`, `scroll-timeline`, `view-timeline`) shipped in Chromium and are progressively rolling out to other engines — treat as a progressive enhancement and provide a static fallback; verify current status on caniuse/MDN. The **View Transition API** (`document.startViewTransition`) ships in Chromium with cross-document support maturing; same-document is broadly usable. `@starting-style` and animating to/from `display: none` / discrete properties are recent additions — supported in current Chromium/Safari/Firefox but verify versions.\n\n**Mobile Safari quirks:** iOS aggressively manages GPU memory, so over-promoting layers (broad `will-change`, many `translateZ(0)` hacks) can backfire harder than on desktop. `backdrop-filter` blur is expensive on iOS. The legacy `-webkit-transform: translateZ(0)` / `backface-visibility: hidden` layer hacks still work but `will-change` is the modern, intentful replacement. Always pair heavy motion with `@media (prefers-reduced-motion: reduce)` — well supported everywhere — for accessibility and battery. When in doubt, do not invent support: check caniuse."
+    ,
+    "bestPractices": [
+      "Animate `transform` and `opacity` first; treat animating layout properties as a code smell that needs justification and measurement.",
+      "Name exact transition properties (`transform`, `opacity`) instead of `transition: all`.",
+      "Apply `will-change` just-in-time (preceding state or via JS) and remove it when the animation finishes; never leave it on broadly or permanently.",
+      "Profile with CPU throttling and on a real mid/low-end device — never sign off on animation perf from a high-end desktop alone.",
+      "Avoid layout thrashing: batch DOM reads, then writes, inside any rAF/animation loop.",
+      "Respect `@media (prefers-reduced-motion: reduce)` — disable or simplify motion for accessibility and battery.",
+      "Prefer scroll-driven animations (`scroll()/view()` timelines) over scroll-event handlers so effects run on the compositor.",
+      "Keep offscreen work out of the frame budget with `content-visibility: auto` and list virtualization on long pages."
+    ],
+    "relatedConcepts": ["opacity", "positioning", "box-shadow", "filters", "display", "media-queries"],
+    "exercises": [
+      "Take an element that slides in by animating `left: -100% -> 0` and rewrite it to animate `transform: translateX(-100% -> 0)`. Open DevTools > Rendering > Paint flashing and compare repaints between the two versions.",
+      "Build a hover card lift that uses only `transform`, then add just-in-time `will-change` scoped to `:hover`. Use the Layers panel to confirm a layer is created on hover and gone afterward.",
+      "Profile a janky scroll effect: implement a parallax with a `scroll` event listener, record it under 4x CPU throttling, then reimplement it with `animation-timeline: scroll()` and compare the Performance flame charts.",
+      "Find and fix a layout-thrashing rAF loop: write a loop that reads `getBoundingClientRect()` then sets `style.transform` for 200 elements, observe the forced reflows, then refactor to read-all-then-write-all.",
+      "Replace an animated `box-shadow` glow with an opacity-animated pseudo-element holding a pre-rendered shadow, and verify in the Performance panel that per-frame paint disappears.",
+      "Add `@media (prefers-reduced-motion: reduce)` to one of your animations so it degrades to an instant state change, and test it by enabling 'Reduce motion' in your OS settings."
+    ],
+    "miniChallenge": {
+      "prompt": "Make this off-canvas drawer slide in and out at a smooth 60fps. The starter animates `left`, which forces layout every frame. Refactor it to be compositor-only, promote the layer just before it animates, and respect reduced-motion users.",
+      "starterHtml": "<button id=\"toggle\">Toggle drawer</button>\n<aside class=\"drawer\" id=\"drawer\">\n  <h2>Menu</h2>\n  <p>Slide me in smoothly.</p>\n</aside>",
+      "starterCss": ".drawer {\n  position: fixed;\n  top: 0;\n  left: -280px;          /* hidden off-screen */\n  width: 280px;\n  height: 100vh;\n  background: #111827;\n  color: #fff;\n  padding: 24px;\n  transition: left 250ms ease;   /* TODO: layout-triggering! */\n}\n.drawer.open {\n  left: 0;               /* TODO: animate transform instead */\n}",
+      "solution": ".drawer {\n  position: fixed;\n  top: 0;\n  left: 0;\n  width: 280px;\n  height: 100vh;\n  background: #111827;\n  color: #fff;\n  padding: 24px;\n  transform: translateX(-100%);            /* hidden off-screen */\n  transition: transform 250ms cubic-bezier(0.2, 0, 0, 1);\n}\n.drawer.open {\n  will-change: transform;                   /* promote before animating */\n  transform: translateX(0);                 /* compositor-only slide */\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .drawer { transition: none; }\n}\n\n/* Optional JS to release the layer after the slide:\n   drawer.addEventListener('transitionend', () => {\n     drawer.style.willChange = 'auto';\n   });\n*/",
+      "hint": "Pin the drawer at `left: 0` and hide it with `transform: translateX(-100%)`; transition `transform`, not `left`. translateX moves on the compositor with no reflow."
+    },
+    "cheatSheet": [
+      { "item": "transform / opacity", "note": "The only truly cheap properties to animate (composite-only)." },
+      { "item": "translateX/Y/Z instead of top/left", "note": "Move without triggering layout." },
+      { "item": "scale() instead of width/height", "note": "Resize illusion without reflow." },
+      { "item": "transition: transform 200ms ease", "note": "Name properties; avoid `transition: all`." },
+      { "item": "will-change: transform (just-in-time)", "note": "Pre-promote layer; remove after the animation." },
+      { "item": "DevTools > Rendering > Paint flashing", "note": "Green = repaint. Find what's repainting every frame." },
+      { "item": "Performance panel + 4-6x CPU throttle", "note": "Measure on a simulated low-end device." },
+      { "item": "Layers panel", "note": "See promoted layers and their GPU memory cost." },
+      { "item": "animation-timeline: view()/scroll()", "note": "Scroll-linked effects on the compositor, no scroll listener." },
+      { "item": "content-visibility: auto", "note": "Skip layout/paint for offscreen subtrees." },
+      { "item": "@media (prefers-reduced-motion: reduce)", "note": "Disable/simplify motion for a11y and battery." },
+      { "item": "Read-all-then-write-all in rAF", "note": "Avoid forced synchronous layout (thrashing)." },
+      { "item": "16.7ms @60fps / 8.3ms @120fps", "note": "Total per-frame budget for ALL work; leave headroom." }
+    ],
+    "summary": "- Animate `transform` and `opacity` — they run on the compositor with no layout or paint per frame; everything else is more expensive.\n- The pipeline is Style → Layout → Paint → Composite; the later a property enters, the cheaper it is. Avoid animating `width/height/top/left` (layout) and `box-shadow/color` (paint).\n- Use `will-change` as a just-in-time scalpel to pre-promote a layer, then release it; never apply it broadly or permanently.\n- Measure, don't guess: DevTools Performance + Rendering panels with CPU throttling and a real low-end device.\n- Modern wins: scroll-driven animations (`scroll()/view()`) run off the main thread, `content-visibility` trims offscreen work, and `prefers-reduced-motion` keeps motion accessible and cheap."
+  },
+  "demos": ["live-editor"]
+}

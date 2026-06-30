@@ -1,0 +1,188 @@
+{
+  "id": "pc-not",
+  "category": "pseudo",
+  "title": ":not()",
+  "icon": "🚷",
+  "level": "intermediate",
+  "summary": "The negation pseudo-class matches elements that do NOT match a selector list — and in modern CSS it takes full selector lists.",
+  "tags": ["not", "negation", "pseudo-class", "selectors", "specificity", "selector-list"],
+  "sections": {
+    "definition": "`:not()` is the **negation pseudo-class**. It matches any element that does *not* match the selector(s) you pass inside the parentheses. Think of it as a filter that subtracts: `li:not(.active)` means \"every `li` except the ones with class `active`.\"\n\nIt is a *functional* pseudo-class — it always takes an argument. As of modern CSS, that argument is a full **selector list**, so you can write `:not(.a, .b, .c)` to exclude several things at once, and you can even nest complex selectors like `:not(:hover, :focus)` or `:not(.card > .pinned)`.\n\nThe key mental model: `:not()` does not select children or descendants of the negated thing — it filters the *current* element in the subject position. `p:not(.lead)` still matches `<p>` elements; it just removes the ones with class `lead`. It narrows a set, it never widens it.\n\nA crucial subtlety: `:not()` itself contributes **zero** specificity. Instead, its specificity equals the specificity of its *most specific argument*. So `div:not(#x)` has the specificity of an id selector, not of a type selector."
+  ,
+    "whyItExists": "Before `:not()`, expressing \"all X except Y\" required either listing every case explicitly or using the \"overqualify then override\" pattern: style everything, then write a second, more specific rule to undo the styling on the exceptions. That bloats stylesheets, creates specificity wars, and makes intent hard to read.\n\n`:not()` lets you express exclusion declaratively in a single selector. The classic example is borders between list items: instead of styling every `li` with a bottom border and then resetting the last one, you write `li:not(:last-child) { border-bottom: 1px solid; }` — the exception is encoded directly.\n\nThe original Level 3 version was deliberately limited: it accepted only a *single simple selector* (no commas, no combinators, no compound selectors). Selectors Level 4 generalized it to accept a full **forgiving-but-not** selector list with complex selectors, which is what shipped in all evergreen browsers. That upgrade is why `:not(.a, .b)` and `:not(div p)` work today but failed a decade ago."
+  ,
+    "howItWorks": "During selector matching, the browser evaluates `:not(S)` against an element by attempting to match the inner selector list `S` against that *same element*. If `S` matches, the `:not()` fails; if `S` does **not** match, `:not()` succeeds. It is pure boolean negation of the inner match result on the subject element.\n\nKey mechanics:\n\n- **Selector list = OR, negated.** `:not(a, b)` succeeds only when the element matches *neither* `a` *nor* `b`. By De Morgan's law this equals `:not(a):not(b)`. Conversely, to require \"not both,\" you'd chain differently — be deliberate.\n- **Specificity.** `:not()` adds nothing on its own; its weight is that of its *most specific* argument. `:not(#id, .class)` weighs as `#id`. This is per the Selectors L4 spec and matches `:is()`/`:where()` rules (except `:where()` always contributes zero).\n- **Combinators allowed.** Level 4 permits complex selectors inside, e.g. `:not(.menu > li)`. Matching still applies to the subject element: it succeeds if the subject is *not* an `li` that is a direct child of `.menu`.\n- **Forgiving? No.** Unlike `:is()` and `:where()`, `:not()` uses a *non*-forgiving selector list. One invalid/unknown selector inside invalidates the *entire* `:not()` and the rule it's in. (This was a deliberate spec choice to avoid `:not(:unsupported)` silently matching everything.)\n- **Evaluation is right-to-left** like all selector matching: the browser finds candidate subject elements (rightmost compound) and walks ancestors to confirm combinators, applying the `:not()` boolean test where it appears."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic negation: every li except the last one",
+        "lang": "css",
+        "code": "li:not(:last-child) {\n  border-bottom: 1px solid #ddd;\n}"
+      },
+      {
+        "caption": "Selector-list argument (Level 4): exclude several classes at once",
+        "lang": "css",
+        "code": "/* matches buttons that are NOT primary, secondary, or disabled */\n.btn:not(.primary, .secondary, [disabled]) {\n  background: #e5e7eb;\n  color: #111;\n}\n\n/* equivalent older form via chaining */\n.btn:not(.primary):not(.secondary):not([disabled]) {\n  background: #e5e7eb;\n  color: #111;\n}"
+      },
+      {
+        "caption": "Complex selector inside :not() and the specificity gotcha",
+        "lang": "css",
+        "code": "/* inputs that are NOT inside a .compact form-row */\ninput:not(.form-row.compact input) {\n  padding: 12px;\n}\n\n/* specificity = type(input) + class(.compact) => (0,1,1), NOT (0,0,1) */\n.field:not(#disabled-zone *) {\n  opacity: 1;\n} /* this :not() weighs as an id! */"
+      },
+      {
+        "caption": "HTML used by the examples",
+        "lang": "html",
+        "code": "<ul class=\"nav\">\n  <li><a href=\"#\">Home</a></li>\n  <li class=\"active\"><a href=\"#\">Docs</a></li>\n  <li><a href=\"#\">About</a></li>\n</ul>"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":not(simple)",
+        "values": ":not(.class) / :not(#id) / :not(tag) / :not([attr]) / :not(:state)",
+        "description": "Single simple selector. Supported everywhere since Selectors L3. The safe baseline form."
+      },
+      {
+        "name": ":not(list)",
+        "values": ":not(.a, .b, [type=text])",
+        "description": "Comma-separated selector list (L4). Succeeds when the element matches NONE of the listed selectors. Equivalent to chaining :not() for each."
+      },
+      {
+        "name": ":not(complex)",
+        "values": ":not(.menu > li) / :not(article p) / :not(.a + .b)",
+        "description": "Selectors with combinators (L4). The whole complex selector is tested against the subject element."
+      },
+      {
+        "name": "specificity rule",
+        "values": "weight = most specific argument; :not() itself = 0",
+        "description": "div:not(.x) => (0,1,1). div:not(#x) => (1,0,1). Plan for this when negating ids/classes."
+      },
+      {
+        "name": "validity rule",
+        "values": "non-forgiving",
+        "description": "An invalid selector inside :not() drops the entire rule (unlike :is()/:where()). Avoid mixing unsupported pseudos in."
+      },
+      {
+        "name": ":not(*)",
+        "values": "matches nothing useful",
+        "description": ":not(*) never matches an element (every element matches *), so the rule is dead. Useful only as a deliberate no-op / overriding trick."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How :not() filters a set of list items",
+        "ascii": "selector:  li:not(.active)\n\n  <ul>\n   +----------------------+\n   | li        -> MATCH   |  styled\n   | li.active -> skip    |  (excluded by :not)\n   | li        -> MATCH   |  styled\n   | li        -> MATCH   |  styled\n   +----------------------+\n\n  :not() subtracts the .active row, keeps the rest."
+      },
+      {
+        "caption": "De Morgan: list vs chained :not()",
+        "ascii": " :not(a, b)        ==   :not(a):not(b)\n  succeeds when          succeeds when\n  (NOT a) AND (NOT b)    (NOT a) AND (NOT b)\n  ----------------       --------------------\n        same truth table, both = NOT(a OR b)\n\n  WARNING:\n  :not(a):not(b)  !=  :not(a) , :not(b)\n  (chaining = AND)     (comma at top = OR of rules)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `li:not(.active)` select, and what does it NOT select?",
+        "a": "It selects every `<li>` element that does **not** carry the class `active`. It still only matches `li` elements — `:not()` filters the subject, it does not change the element type being matched. It does *not* select children or descendants of `.active` items, and it does *not* select non-`li` elements. If you wanted \"everything except `.active` items regardless of tag,\" you'd drop the type: `:not(.active)` (though that's rarely what you want because it also matches `html`, `body`, etc.).",
+        "level": "junior"
+      },
+      {
+        "q": "How does `:not()` affect specificity? Walk through `div:not(#sidebar)`.",
+        "a": "`:not()` contributes **no specificity of its own**; its specificity equals that of its *most specific argument*. So `div:not(#sidebar)` = type selector `div` (0,0,1) + the id `#sidebar` inside (1,0,0) = **(1,0,1)**. That's the same weight as `div#sidebar` even though semantically it's the opposite set.\n\nThis trips people up: a negation can be *heavier* than expected and win cascade battles you didn't intend. A common senior move is to keep the argument low-weight (use a class or attribute, not an id) or to wrap with `:where()` to zero it out, e.g. `div:where(:not(#sidebar))` keeps the whole thing at (0,0,1).",
+        "level": "mid"
+      },
+      {
+        "q": "Why does `:not(a, b)` equal `:not(a):not(b)` but not `:not(a), :not(b)`? Use De Morgan's law.",
+        "a": "Inside a single `:not()`, the comma-separated list is an **OR**, and the `:not()` negates the whole thing: `:not(a, b)` = `NOT(a OR b)`. By De Morgan, `NOT(a OR b) = (NOT a) AND (NOT b)`, which is exactly what *chaining* `:not(a):not(b)` expresses (compound selectors are AND). So those two are equivalent.\n\nBut a **top-level comma** separates entire selectors in a rule, which is an OR of *rules*: `:not(a), :not(b)` means \"match if `NOT a` OR if `NOT b`.\" Almost every element satisfies at least one of those, so it effectively matches nearly everything — a classic bug. Rule of thumb: comma *inside* `:not()` = stricter exclusion; comma *outside* = looser union.",
+        "level": "mid"
+      },
+      {
+        "q": "Compare `:not()`, `:is()`, and `:where()` regarding specificity and error handling. When would you combine them?",
+        "a": "All three take selector lists, but they differ:\n\n- **Specificity:** `:is()` and `:not()` both take the weight of their *most specific* argument. `:where()` always contributes **zero**, no matter what's inside.\n- **Error handling (forgiveness):** `:is()` and `:where()` use a **forgiving** selector list — an unknown/invalid selector inside is dropped and the rest still works. `:not()` is **non-forgiving** — one bad selector kills the whole rule. This asymmetry exists for safety: a forgiving `:not(:bogus)` would otherwise silently match *everything*.\n\n**Combining them** is a power technique. `:where(:not(.x))` gives you negation with **zero specificity**, which is great in design systems / resets where you want easily-overridable rules. `:not(:is(.a, .b))` is just a verbose `:not(.a, .b)` but is handy when you want the inner list to be *forgiving* while still negating — e.g. `:not(:is(:has(...), .legacy))` so an unsupported `:has()` doesn't nuke the rule. And `li:not(:where(.skip))` negates a class but contributes no extra weight, keeping cascade predictable.",
+        "level": "senior"
+      },
+      {
+        "q": "You see `*:not(:defined)`. What is it for, and what's the performance/UX consideration?",
+        "a": "`:not(:defined)` matches elements whose custom-element definition has **not yet been registered/upgraded** — i.e., undefined custom elements (and unknown tags). The canonical use is hiding flash-of-unstyled / un-upgraded web components until their JS loads: `:not(:defined) { visibility: hidden; }`. Once `customElements.define()` runs, the element becomes `:defined`, the `:not(:defined)` no longer matches, and it appears.\n\nConsiderations: (1) Pair it with a fallback so content isn't permanently hidden if the script fails — e.g. a timeout that adds a class, or use `visibility:hidden` (preserves layout) over `display:none` (collapses it). (2) It's a cheap match but it does cause a style recalc when elements upgrade. (3) Accessibility: hidden-then-revealed content can cause layout shift (CLS); reserve space. This is a senior-level pattern that shows you understand the custom-element lifecycle interacting with the selector engine.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Dividers without a trailing border",
+        "html": "<ul class=\"menu\">\n  <li>Profile</li>\n  <li>Settings</li>\n  <li>Billing</li>\n  <li>Sign out</li>\n</ul>",
+        "css": ".menu {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n  width: 220px;\n  font-family: system-ui, sans-serif;\n  border: 1px solid #e5e7eb;\n  border-radius: 8px;\n}\n.menu li {\n  padding: 12px 16px;\n}\n/* the whole point: no border under the last item */\n.menu li:not(:last-child) {\n  border-bottom: 1px solid #e5e7eb;\n}\n.menu li:hover {\n  background: #f3f4f6;\n}",
+        "explanation": "Notice you write **one** rule for the dividers instead of styling every item and then resetting `:last-child`. `:not(:last-child)` encodes the exception directly. Swap to `:not(:first-child)` if you prefer top borders — same idea, opposite anchor."
+      },
+      {
+        "title": "Form: highlight only the fields the user must still fill",
+        "html": "<form class=\"signup\">\n  <input type=\"text\" placeholder=\"Name\" required>\n  <input type=\"email\" placeholder=\"Email\" required value=\"a@b.com\">\n  <input type=\"text\" placeholder=\"Company (optional)\">\n  <button>Create account</button>\n</form>",
+        "css": ".signup {\n  display: grid;\n  gap: 10px;\n  width: 260px;\n  font-family: system-ui, sans-serif;\n}\n.signup input {\n  padding: 10px;\n  border: 2px solid #d1d5db;\n  border-radius: 6px;\n}\n/* required + still empty (not valid, not optional) => nudge */\n.signup input:required:not(:valid) {\n  border-color: #f59e0b;\n  background: #fffbeb;\n}\n/* style all buttons that are NOT disabled */\n.signup button:not([disabled]) {\n  cursor: pointer;\n  padding: 10px;\n  border: 0;\n  border-radius: 6px;\n  background: #2563eb;\n  color: #fff;\n}",
+        "explanation": "`:required:not(:valid)` combines a positive state with a negation to target exactly the unfilled required fields — the empty email-less and name-less inputs glow amber while the pre-filled valid email and the optional field stay neutral. The button rule shows the `:not([disabled])` attribute negation, a very common real-world pattern."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using a top-level comma instead of an inner list: `.btn:not(.a), .btn:not(.b)` to mean \"not a and not b.\"",
+        "fix": "That comma is an OR of two rules and matches almost everything. Use `.btn:not(.a, .b)` (inner list) or `.btn:not(.a):not(.b)` (chained) to require excluding both."
+      },
+      {
+        "mistake": "Negating an id and being surprised the rule wins everywhere: `div:not(#nope)` overriding your class rules.",
+        "fix": "`:not()` inherits the weight of its argument, so `:not(#nope)` adds id-level specificity (1,0,0). Negate a class/attribute instead, or wrap in `:where(:not(#nope))` to neutralize specificity."
+      },
+      {
+        "mistake": "Putting an unsupported/invalid selector inside `:not()` and losing the whole rule (e.g. `:not(:has(x))` in an engine without `:has()`).",
+        "fix": "`:not()` is non-forgiving — one bad arg drops the rule. Wrap the risky part in a forgiving list: `:not(:is(:has(x)))`, so the unknown selector is dropped instead of invalidating everything."
+      },
+      {
+        "mistake": "Expecting `:not(.parent .child)` to deselect children — or thinking `:not()` selects descendants.",
+        "fix": "`:not()` only filters the subject element. `p:not(.lead)` still matches `p`s. To exclude descendants of something, restructure the selector (e.g. `:not(.modal *)` matches elements not inside `.modal`)."
+      },
+      {
+        "mistake": "Overusing deeply nested `:not()` chains that nobody can read or maintain.",
+        "fix": "If you're writing `:not(:not(:is(...)))`, step back. Prefer an explicit positive class, a selector list, or restructured markup. `:not()` is for clean exceptions, not logic puzzles."
+      }
+    ],
+    "performance": "`:not()` is a **cheap selector** in modern engines. Matching is right-to-left like all selectors; the negation is a constant-time boolean test of the inner selector against the candidate element. A simple `:not(.x)` is no more expensive than matching `.x` itself.\n\nWhere cost can appear: (1) **Complex/descendant arguments** like `:not(.a .b .c *)` force the engine to walk ancestor chains during the inner match, multiplying work; keep negation arguments simple where possible. (2) **Universal subject + negation**, e.g. `*:not(.x)`, evaluates against *every* element in the document on every style recalc — fine for one rule, wasteful if sprinkled liberally. (3) Negations that depend on dynamic state (`:not(:hover)`, `:not(:checked)`, `:not(:defined)`) participate in style invalidation when that state flips, triggering a style recalc on affected subtrees.\n\n`:not()` does not itself trigger layout or paint — those come from the *properties* you set, not the selector. To measure, use DevTools Performance panel and look at \"Recalculate Style\" time, or the Selector Stats / 'slow selectors' tooling in Chrome DevTools. In practice, selector matching is rarely the bottleneck; property choices (e.g. animating `width` vs `transform`) dominate. Don't prematurely optimize `:not()`."
+  ,
+    "browserCompat": "Single-argument `:not()` (Level 3) has been supported in every browser for well over a decade — it's universally safe. The **selector-list / complex-selector** form (Level 4, e.g. `:not(.a, .b)` and `:not(div p)`) is **Baseline (widely available)**: shipped in Chrome/Edge 88+, Firefox 84+, and Safari 9+ for lists with Safari 16.4 solidifying complex cases. As of 2026 you can use the list form without fallbacks for evergreen browsers; verify edge cases on caniuse if you support legacy engines.\n\nNotable points: (1) The non-forgiving behavior is consistent across engines, so a bad inner selector reliably kills the rule everywhere — handy for predictability. (2) Combining with `:is()`/`:where()` is fully supported in all evergreen browsers. (3) Mobile Safari historically lagged on complex `:not()` arguments before 16.4; if you still see very old iOS in analytics, prefer chained single-argument `:not()` as a fallback. (4) `:not(:has(...))` depends on `:has()` support (Baseline since late 2023/2024) — pre-`:has()` Firefox/Safari would have dropped such rules, another reason to wrap risky pseudos in `:is()`."
+  ,
+    "bestPractices": [
+      "Use `:not(:last-child)` / `:not(:first-child)` for dividers and spacing exceptions instead of styling-then-resetting.",
+      "Prefer the inner list form `:not(.a, .b)` over chaining when excluding multiple peers — it reads clearly and is equivalent.",
+      "Keep `:not()` arguments low-specificity (classes/attributes, not ids) so negations don't accidentally win the cascade.",
+      "Wrap in `:where(:not(...))` when you need negation with zero specificity (resets, design-system base layers).",
+      "Don't put possibly-unsupported pseudos directly in `:not()`; wrap them in `:is()` to keep the list forgiving.",
+      "Avoid `*:not(...)` as a broad styling base; scope to a container to limit how many elements the engine tests.",
+      "Don't nest `:not()` more than one level deep — if logic gets gnarly, add a positive class or restructure markup.",
+      "Remember `:not()` filters the subject only; to exclude descendants, target `:not(.ancestor *)` deliberately."
+    ],
+    "relatedConcepts": ["pc-is", "pc-where", "pc-has", "specificity", "pseudo-classes", "selectors-combinators", "pc-nth-child"],
+    "exercises": [
+      "Build a vertical nav where every item has a bottom border except the last one, using a single `:not()` rule.",
+      "Style all `<button>`s with a blue background except those with a `[disabled]` attribute, using attribute negation.",
+      "Given a list of cards, dim every card that is NOT `.featured` AND NOT `.new` using a single `:not()` with a selector list, then rewrite it with chained `:not()` to prove equivalence.",
+      "Create a form where required-but-empty inputs get an amber border using `:required:not(:valid)`, leaving optional fields neutral.",
+      "Take a rule that wins the cascade unexpectedly because of `div:not(#x)`, and refactor it with `:where()` so its specificity drops to (0,0,1).",
+      "Hide undefined custom elements with `:not(:defined)` and add a 3-second JS fallback that reveals them if their script never loads."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'table of contents' list. Add a right-pointing chevron (›) before every link via `::before`, EXCEPT for the currently active item (`.current`), and put a divider line between rows but not after the last row. Use `:not()` for both exceptions — no extra classes for the negative cases.",
+      "starterHtml": "<ul class=\"toc\">\n  <li><a href=\"#\">Introduction</a></li>\n  <li class=\"current\"><a href=\"#\">Getting Started</a></li>\n  <li><a href=\"#\">Advanced Usage</a></li>\n  <li><a href=\"#\">FAQ</a></li>\n</ul>",
+      "starterCss": ".toc {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n  width: 240px;\n  font-family: system-ui, sans-serif;\n}\n.toc li {\n  padding: 10px 14px;\n}\n.toc a {\n  text-decoration: none;\n  color: #2563eb;\n}\n/* TODO: chevron before every item except .current */\n/* TODO: divider between rows but not after the last */",
+      "solution": ".toc {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n  width: 240px;\n  font-family: system-ui, sans-serif;\n}\n.toc li {\n  padding: 10px 14px;\n}\n.toc a {\n  text-decoration: none;\n  color: #2563eb;\n}\n.toc li:not(.current) a::before {\n  content: \"\\203A\";\n  margin-right: 8px;\n  color: #9ca3af;\n}\n.toc li.current a {\n  font-weight: 700;\n  color: #111;\n}\n.toc li:not(:last-child) {\n  border-bottom: 1px solid #e5e7eb;\n}",
+      "hint": "You need two separate `:not()` rules: one keyed on `:not(.current)` for the chevron, one on `:not(:last-child)` for the divider. The chevron lives on `a::before`, so the selector is `li:not(.current) a::before`."
+    },
+    "cheatSheet": [
+      {"item": ":not(.x)", "note": "Element that does NOT have class x (single simple selector — safe everywhere)."},
+      {"item": ":not(.a, .b)", "note": "Excludes BOTH (matches none of them). L4 list form, Baseline."},
+      {"item": ":not(.a):not(.b)", "note": "Chained — identical to :not(.a, .b) by De Morgan."},
+      {"item": ":not(:last-child)", "note": "Classic divider pattern: style all but the last."},
+      {"item": ":not([disabled])", "note": "Attribute negation — enabled controls only."},
+      {"item": "div:not(#id)", "note": "WARNING specificity = (1,0,1); :not() inherits its arg's weight."},
+      {"item": ":where(:not(.x))", "note": "Negation with ZERO specificity — great for resets/design systems."},
+      {"item": ":not(:is(:has(x)))", "note": "Forgiving inner list so unsupported pseudos don't drop the rule."},
+      {"item": ":not(:defined)", "note": "Un-upgraded custom elements — hide until JS registers them."},
+      {"item": ":not(.modal *)", "note": "Subject is NOT a descendant of .modal (complex arg, L4)."}
+    ],
+    "summary": "- `:not(S)` matches elements that do **not** match `S`; it filters the subject, never selects children.\n- Modern `:not()` takes a full **selector list** with complex selectors: `:not(.a, .b)` = `:not(.a):not(.b)` = `NOT(a OR b)` (De Morgan).\n- **Specificity** = the most specific argument; `:not(#id)` weighs as an id. Use `:where(:not(...))` to zero it out.\n- It is **non-forgiving**: one invalid inner selector kills the whole rule — wrap risky pseudos in `:is()`.\n- Cheap to match; the cost comes from the properties you apply and from `*:not()` over the whole document, not the negation itself.\n- Reach for it for clean exceptions (dividers, enabled controls, un-upgraded components) — not as a substitute for clear positive classes."
+  },
+  "demos": ["live-editor"]
+}

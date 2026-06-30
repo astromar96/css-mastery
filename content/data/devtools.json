@@ -1,0 +1,214 @@
+{
+  "id": "devtools",
+  "category": "debugging",
+  "title": "Chrome DevTools",
+  "icon": "🔧",
+  "level": "beginner",
+  "summary": "Chrome DevTools is the browser's built-in inspector for reading, editing, and profiling the live DOM, CSSOM, and render pipeline.",
+  "tags": ["devtools", "debugging", "inspector", "styles-pane", "computed", "performance", "rendering"],
+  "sections": {
+    "definition": "**Chrome DevTools** is the suite of debugging panels built into Chromium browsers (Chrome, Edge, Brave, Arc) that lets you inspect and edit the *live* page — the rendered DOM, the parsed CSSOM, the computed styles, the layout boxes, network requests, and the frame-by-frame work the rendering engine does. You open it with `F12`, `Cmd+Option+I` (macOS), or `Ctrl+Shift+I` (Windows/Linux); right-click -> Inspect jumps straight to a node.\n\nFor CSS work the center of gravity is the **Elements** panel and its right-hand sidebar: the **Styles** pane (the editable, cascade-ordered list of rules that match the selected element) and the **Computed** pane (the final resolved value of every property after the cascade runs). These are two views of the same model — Styles shows the *declared* rules and who overrides whom; Computed shows the *winner*.\n\nDevTools is not a static report. Everything is **live and bidirectional**: edit a value in Styles and the page repaints instantly; toggle a class with `.cls`; force `:hover`/`:focus` states with `:hov`; drag layout overlays for flex and grid. Nothing you type there touches your source files — it mutates the in-memory CSSOM so you can experiment, then copy the working values back into your codebase.\n\nFirefox ships an equivalent (the **Inspector** with its own excellent Flexbox/Grid panels and a Changes view); Safari has **Web Inspector**. The concepts map across all three; this lesson uses Chrome's naming and notes Firefox differences where they matter.",
+    "whyItExists": "Before browser devtools, CSS debugging was archaeology. You changed a value in your stylesheet, saved, reloaded, and squinted to see if anything moved — a slow guess-and-check loop with no way to ask the browser *why* an element looked the way it did. The first widely used tool, the **Firebug** extension for Firefox (2006), changed everything by showing the live DOM tree, the matching CSS rules with their source, and a box-model diagram. Every modern devtools descends from that idea.\n\nThe core problem DevTools solves is **opacity**: CSS is a declarative cascade where the value you see is the product of origin, layers, specificity, source order, inheritance, and value resolution. From the source files alone you cannot tell which of five `color` declarations actually won, whether a margin is collapsing, why a flex item refuses to shrink, or which rule is forcing an unwanted reflow. DevTools makes that hidden machinery **observable**.\n\nBefore: edit -> save -> reload -> guess. After: hover a node and see its box model and margins overlaid on the page; open Styles and see the exact rule that won with everything it overrode struck through; flip a property with a checkbox; read the computed pixel value; and trace a slow animation to the exact paint in the Performance panel. The loop went from minutes to milliseconds, and from guessing to *knowing*.",
+    "howItWorks": "DevTools is a separate front-end application that talks to the page's rendering engine over the **Chrome DevTools Protocol (CDP)** — a JSON-RPC channel. When you select a node, the front-end asks the engine (via CDP domains like `DOM`, `CSS`, `Overlay`, `Performance`) for that node's matched rules, computed style, and box geometry, and the engine streams the answers back. This is why DevTools can show *live* state: it's reading the engine's actual DOM and CSSOM, not re-parsing your files.\n\n**Elements / Styles pane.** When you inspect an element, the engine runs the same selector-matching it uses to render and returns the ordered list of matching rules, each tagged with its source location (`styles.css:42`). DevTools renders them **most-specific / last-applied first**, draws a line through any declaration that was overridden, and flags inherited declarations. Editing a value sends a CSS edit over CDP; the engine mutates the CSSOM, schedules a **recalc style**, and repaints — exactly as if the rule had been there all along.\n\n**Computed pane.** This is `getComputedStyle()` made visual: the engine resolves the cascade plus inheritance plus value resolution and returns one final value per property (lengths in `px`, colors as `rgb()`). Expanding a property shows the *trace* — which rules contributed and which won.\n\n**Overlays.** The flex and grid badges/overlays are drawn by the engine's **Overlay** domain on a transparent layer above the page, using the real layout geometry — so the dashed grid lines and flex gaps you see are the engine's actual computed tracks, not an approximation.\n\n**Rendering pipeline tools.** The **Performance** panel records a trace of the main thread and compositor: you see **Recalculate Style** (purple), **Layout/Reflow** (purple), **Paint** (green), and **Composite Layers** broken out per frame, plus \"Forced reflow\" warnings when JS reads layout after a write. The **Rendering** tab (in the Drawer) overlays *Paint flashing* (green rectangles on repainted regions), *Layout Shift regions*, *Layer borders*, and an FPS/Frame-rendering-stats meter — these are live signals straight from the compositor.\n\n**Sources & workspaces.** DevTools can map edits back to disk via a Workspace (folder) so changes in Styles persist to your files, and **Local Overrides** let it serve modified files even on sites you don't control.",
+    "syntax": [
+      {
+        "caption": "Console helpers and shortcuts that pair with the Elements panel",
+        "lang": "js",
+        "code": "$0            // the currently selected element in Elements ($1 = previous, ...)\n$('.card')    // document.querySelector shorthand (NOT jQuery)\n$$('.card')   // document.querySelectorAll -> real Array\n$0.classList  // poke at the selected node directly\n\n// Read the winner (post-cascade) for the selected element:\ngetComputedStyle($0).color;           // 'rgb(0, 0, 128)'\ngetComputedStyle($0, '::before').content;\n\n// Inspect WHY: every rule that matches $0, with specificity/origin\n// (Console utility, Chromium):\ngetMatchedCSSRules?.($0);             // legacy; prefer the Styles pane\n\n// Break when an element's attributes/subtree/removal changes:\n// right-click node -> Break on -> attribute modifications\n// (implemented via DOM breakpoints over CDP)\nmonitorEvents($0, 'click');          // log events fired on the node\ninspect($('.modal'));                // jump Elements selection to a node"
+      },
+      {
+        "caption": "Force element state and emulation from the command menu / Styles pane",
+        "lang": "css",
+        "code": "/* In the Styles pane these are toggles, not CSS you type:        */\n/* :hov  -> force :hover :focus :focus-within :active :visited     */\n/* .cls  -> add/remove a class on the element live                 */\n/* +     -> add a new rule scoped to the current selector          */\n\n/* Command Menu (Cmd/Ctrl+Shift+P) text you can run: */\n/* \"Show Rendering\"            -> Paint flashing, Layer borders     */\n/* \"Show Coverage\"            -> unused CSS/JS bytes               */\n/* \"Capture screenshot\"       -> full-page or node screenshot      */\n/* \"Emulate CSS prefers-color-scheme: dark\"                        */\n/* \"Emulate CSS prefers-reduced-motion: reduce\"                    */\n/* \"Show Layers\"              -> the compositor layer tree         */"
+      },
+      {
+        "caption": "Snippets: a reusable Sources script to find layout-thrashing reads",
+        "lang": "js",
+        "code": "// Sources > Snippets > New, then Ctrl/Cmd+Enter to run on the page.\n// Patch layout-reading getters to log who forces synchronous reflow.\nfor (const prop of ['offsetWidth','offsetHeight','scrollTop','clientHeight']) {\n  const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop);\n  if (!desc || !desc.get) continue;\n  Object.defineProperty(HTMLElement.prototype, prop, {\n    get() { console.trace('forced layout read:', prop); return desc.get.call(this); }\n  });\n}\nconsole.log('Layout-read tracing installed. Interact, watch the Console traces.');"
+      }
+    ],
+    "properties": [
+      {
+        "name": "Elements panel",
+        "values": "live DOM tree + sidebar (Styles / Computed / Layout / Event Listeners)",
+        "description": "The DOM as the engine currently holds it. Select a node to populate the style panes; $0 in Console references it."
+      },
+      {
+        "name": "Styles pane",
+        "values": "ordered matched rules, editable, with source links",
+        "description": "Declared rules that match the element, most-applied first. Overridden declarations are struck through; click a value to edit live."
+      },
+      {
+        "name": "Computed pane",
+        "values": "final resolved value per property (px, rgb()), expandable trace",
+        "description": "getComputedStyle() visualized — the cascade's winner after inheritance and value resolution. Expand to see which rule won."
+      },
+      {
+        "name": ":hov toggle",
+        "values": ":hover :focus :focus-within :active :visited :target",
+        "description": "Force-pins pseudo-class state on the element so you can inspect and edit hover/focus styles without keeping the mouse on it."
+      },
+      {
+        "name": "Flex / Grid badge + overlay",
+        "values": "flex | grid badge next to the node; toggle overlay",
+        "description": "Draws the real flex/grid geometry over the page — tracks, gaps, line numbers, alignment — using the engine's computed layout, not an estimate."
+      },
+      {
+        "name": "Box-model diagram",
+        "values": "margin / border / padding / content nested boxes",
+        "description": "In Computed (and on hover overlay): the element's content, padding, border, and margin in computed px. Click a value to edit."
+      },
+      {
+        "name": "Rendering tab",
+        "values": "Paint flashing | Layout Shift regions | Layer borders | FPS meter | emulate media",
+        "description": "Live compositor overlays. Paint flashing shows green over repainted areas; great for spotting needless repaints and big paint regions."
+      },
+      {
+        "name": "Performance panel",
+        "values": "main-thread + compositor trace; Style/Layout/Paint/Composite bars",
+        "description": "Record interactions to see Recalculate Style, Layout (reflow), Paint, and Composite per frame, plus Forced-reflow warnings."
+      },
+      {
+        "name": "Coverage tab",
+        "values": "% unused CSS/JS bytes per file",
+        "description": "Reveals dead CSS bloating the CSSOM and JS shipped but unused; record a session and exercise the UI to populate it."
+      },
+      {
+        "name": "Local Overrides",
+        "values": "persist edits to a local folder, serve them over the network",
+        "description": "Lets DevTools serve modified CSS/JS for any site (even ones you don't own) across reloads — ideal for trying fixes on production."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Elements panel: DOM tree + Styles pane (cascade order, overrides struck)",
+        "ascii": "+-- Elements --- Console --- Sources --- Network -----------+\n| v <body>                                                  |\n|   v <main class=\"page\">                                    |\n|     > <header> ... </header>                              |\n|     v <div class=\"card\"> == $0   [flex]                   |\n|         <h2>Title</h2>                                    |\n|         <p>Body</p>                                       |\n+-- Styles -- Computed -- Layout -- Event Listeners --------+\n| Filter ____   [ :hov ] [ .cls ] [ + ]                     |\n| element.style {                                  }        |\n| .card {                              styles.css:42        |\n|   display: flex;                                          |\n|   gap: 12px;                                              |\n|   color: navy;                                            |\n|   margin: 1rem;            <- overridden, struck through  |\n| }                                                         |\n| .card { color: teal; }               theme.css:8         |\n| body  { color: #222; }   <- inherited, struck   base.css |\n+-----------------------------------------------------------+"
+      },
+      {
+        "caption": "Computed pane: resolved winners + box-model diagram",
+        "ascii": "+-- Computed -------------------------------------------+\n| [x] Show all       Filter: ma____                    |\n|                                                       |\n|        +-------- margin --------+                     |\n|        |   +---- border ----+   |                     |\n|        |   | +- padding -+  |   |    margin: 16px     |\n|        |   | |  120 x 40 |  |   |    border: 2px       |\n|        |   | +-----------+  |   |    padding: 8px      |\n|        |   +----------------+   |    content 120x40    |\n|        +------------------------+                     |\n|                                                       |\n|  v color          rgb(0, 0, 128)                      |\n|       .card  theme.css:8   teal  (won)                |\n|       .card  styles.css:42 navy  (struck)             |\n|  > margin-top     16px      (1rem computed)           |\n|  > font-size      16px      inherited from body       |\n+-------------------------------------------------------+"
+      },
+      {
+        "caption": "Flexbox overlay drawn over the real layout geometry",
+        "ascii": "page                       DevTools overlay (dashed=engine tracks)\n+------------------------+    +- - - - - - - - - - - - - +\n| [A]  [B]      [C]      |    | [A] | [B] |        | [C] ||\n|                        |    |     gap     free space    |\n+------------------------+    +- - - - - - - - - - - - - +\n                              ^ justify-content: space-between\n                              alignment icons let you switch\n                              flex-direction / justify / align\n                              live from the Layout pane."
+      },
+      {
+        "caption": "Performance trace: which CSS work hit each pipeline stage",
+        "ascii": "Main thread (one frame, ~16.6ms budget)\n| JS (click handler) ####                              |\n| Recalculate Style  ==== (purple)  <- changed class   |\n| Layout / Reflow    ======== (purple) <- changed width|\n| Paint              ## (green)                         |\n| ! Forced reflow: read offsetTop after write          |\nCompositor thread\n| Composite Layers   = <- transform/opacity only here  |\n+------------------------------------------------------+\nLegend: width/top/margin -> Style+Layout+Paint+Composite\n        color/background  -> Style+Paint+Composite\n        transform/opacity -> Style+Composite (cheapest)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "In the Elements panel, what is the difference between the Styles pane and the Computed pane?",
+        "a": "They're two views of the same element's styling at different stages of the cascade.\n\n- The **Styles pane** shows the **declared** rules that *match* the element, listed in cascade priority (most-applied first), each linked to its source file and line. It shows the raw declarations you wrote, draws a line through any declaration that lost (was overridden), and marks inherited ones. It's fully **editable** — change a value and the page repaints.\n- The **Computed pane** shows the **final resolved value** of every property *after* the browser runs the whole cascade plus inheritance plus value resolution — i.e. `getComputedStyle()` made visual. Values are normalized (lengths to `px`, colors to `rgb()`), and you can expand a property to trace which rule won.\n\nMental model: Styles answers \"what rules exist and who's overriding whom?\"; Computed answers \"what is this element *actually* rendering?\". When debugging a wrong value, start in Computed to confirm the winner, then jump to Styles to see who set it.",
+        "level": "junior"
+      },
+      {
+        "q": "An element's text isn't the color you expect. Walk me through debugging it in DevTools.",
+        "a": "1. **Inspect** the element (right-click -> Inspect, or pick it with the cursor tool). It becomes `$0`.\n2. **Computed pane -> expand `color`.** This shows the actual rendered color and a *trace* of every rule that set `color`, with the winner at top and losers below. Often the surprise is right here — a more specific or later rule, or an inherited value, won.\n3. **Click the source link** on the winning declaration to jump to it in Styles/Sources and see *why* it's winning (higher specificity, a cascade layer, `!important`, or later source order).\n4. **In the Styles pane**, scan for struck-through `color` declarations — those are your rule losing. The one *not* struck is the winner. Specificity is shown on hover.\n5. Check for the obvious traps: an `!important` somewhere, a CSS variable resolving to an unexpected value (hover the `var()` to see the resolved value), `color` set on a parent and inherited, or the element being a pseudo-element you didn't select.\n6. **Edit live** to confirm the fix, then copy the value back to your source.\n\nThe key skill is *Computed-first*: it removes guesswork about which declaration actually applied before you go hunting in the source.",
+        "level": "mid"
+      },
+      {
+        "q": "A scroll animation is janky. How do you use DevTools to find out whether it's a layout, paint, or compositing problem, and what does each finding tell you?",
+        "a": "I'd reach for three tools in order.\n\n**1. Rendering tab -> Paint flashing + Frame Rendering Stats (FPS meter).** Scroll and watch. If large green repaint rectangles flash on every frame, the browser is **painting** too much — something is changing a paint-only property (color, box-shadow, background) or invalidating big regions. If the FPS meter dips below 60/120, confirm there's a real budget problem.\n\n**2. Performance panel -> record the scroll.** Now read the main-thread track per frame:\n- Big **Layout (reflow)** bars (purple) mean a **geometric** property is changing (width/height/top/margin) or JS is reading layout — the most expensive case. Look for the **\"Forced reflow\"** warning, which points at JS reading `offsetTop`/`getBoundingClientRect` after a write (**layout thrashing**).\n- Big **Paint** bars (green) with little layout mean a **paint-only** property is animating over a large area; reduce the painted region or promote to a layer.\n- If the main thread is quiet but frames still drop, the work is on the **compositor** or there are too many/too-large layers.\n\n**3. Layers panel / Rendering -> Layer borders.** Check whether the animated element is on its **own compositor layer**. The cheapest animations touch only `transform`/`opacity`, which are **composite-only** — they skip layout and paint and run on the compositor thread. The fix is usually: animate `transform` instead of `top/left`/`width`, promote the element with `will-change: transform` (sparingly — each layer costs GPU memory), and stop JS from reading layout inside the scroll handler.\n\nSo the panel that lights up tells you the stage: Layout bar -> geometry/thrash; Paint flashing -> overdraw; quiet main thread but jank -> compositing/layer issues.",
+        "level": "senior"
+      },
+      {
+        "q": "How would you use DevTools to debug a layout problem you can't even hover — a tooltip that only appears on :hover, or a flex item that won't shrink — and how do the flex/grid overlays actually work?",
+        "a": "**Force the state.** For hover/focus-only UI, select the trigger element and use the **:hov toggle** in the Styles pane to pin `:hover` (and `:focus`, `:focus-within`, `:active`, `:visited`, `:target`). The tooltip now stays visible while you inspect and edit it — no race to keep the mouse in place. For elements created on interaction, you can also pause JS (a DOM breakpoint on \"subtree modifications\", or a `debugger`/event listener breakpoint) so the node can't disappear.\n\n**Flex item won't shrink.** Select it, open the **Layout / Computed** view. The classic cause is `min-width: auto` on a flex item (its default), which prevents shrinking below content size — Computed will show a non-zero `min-width`; set `min-width: 0` to fix. The **flex badge** on the parent toggles an overlay that draws the real main-axis distribution, gaps, and free space, so you can *see* whether the item is at its content floor or the container is the constraint.\n\n**How the overlays work.** The flex/grid badges aren't a drawing approximation — DevTools asks the engine (over the DevTools Protocol's Overlay domain) for the element's *actual computed layout* and renders dashed track lines, gap shading, grid line numbers, and area names on a transparent layer above the page. So what you see is the engine's ground truth. The **Layout pane** additionally gives you alignment icons to switch `flex-direction`, `justify-content`, `align-items` (or grid `grid-template`, `place-items`) live and watch the overlay update. Firefox's Inspector has a particularly strong Grid panel with per-grid line-number and area visualization.",
+        "level": "senior"
+      },
+      {
+        "q": "What are Local Overrides and the Coverage tab, and when would you reach for each?",
+        "a": "**Local Overrides** let DevTools persist your edits and *serve modified files* — even for a site you don't own — across reloads. You pick a local folder, enable overrides, and any CSS/JS you change in Sources (or styles you edit) is saved there and intercepted on the network, so a hard refresh keeps your changes. I reach for this to **prototype a fix against production** (e.g. test a CSS change on a live site before opening a PR), to reproduce a bug with a tweaked asset, or to mock an API response. It's debugging only — it never touches the real server.\n\n**Coverage tab** records which bytes of each CSS and JS file were actually *used* during a session. You start recording, exercise the UI, and it reports a per-file used/unused percentage with a red/green gutter. For CSS I use it to find **dead rules bloating the CSSOM** — large unused blocks increase parse/recalc cost and download weight. The caveat: coverage is *per session*, so a rule only used on another route or interaction shows as unused; treat it as a lead, not a verdict, and exercise as many states as you can before trusting the numbers.\n\nIn short: Local Overrides = experiment with modified assets on any site, persistently; Coverage = find unused CSS/JS to trim.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Diagnose a too-specific override with Computed-first debugging",
+        "html": "<article class=\"post\">\n  <a class=\"post__link\" href=\"#\">Read more</a>\n</article>",
+        "css": "/* base.css */\n.post__link { color: #0066ff; }\n\n/* utilities.css (loaded later, more specific) */\narticle a { color: rebeccapurple; }\n\n/* The link renders purple, not the brand blue you intended. */",
+        "explanation": "Inspect the link and expand `color` in the **Computed** pane: the winner is `rebeccapurple` from `article a`, and `#0066ff` from `.post__link` is listed below it, struck through. Hovering shows specificity — `article a` (0,0,1,1 with a type selector) actually loses on specificity to `.post__link` (0,0,1,0)... unless source order or a layer flips it. This example is the teaching trap: a single-class selector *should* win, so when it doesn't, Computed instantly reveals whether the cause is specificity, source order, a cascade layer, or `!important`. Fix in Styles live (e.g. raise specificity to `.post .post__link` or move it into the right layer), confirm the repaint, then port it back to source."
+      },
+      {
+        "title": "Spot a needless repaint with the Rendering tab's Paint flashing",
+        "html": "<button id=\"like\" class=\"like\">♥ Like</button>\n<div class=\"feed\">\n  <!-- many cards below -->\n</div>",
+        "css": ".like { transition: background 150ms; }\n.like:hover { background: #ffe3ec; }\n\n/* Suppose a JS handler also does: feed.style.boxShadow = ... on hover,\n   repainting the whole feed instead of just the button. */",
+        "explanation": "Open the **Drawer -> Rendering**, enable **Paint flashing**, and hover the button. If only the button flashes green, paint is scoped correctly. If the *entire feed* flashes green on every hover, a paint-only property (here a stray `box-shadow` write) is invalidating a huge region every frame. The fix is to isolate the changing element (give it `contain: paint` or its own layer, or stop mutating the parent). This is the fastest way to catch overdraw: the green rectangles are the engine's real repaint regions, so a large flash on a small interaction is an immediate red flag, and you can confirm in the Performance panel that the Paint bar shrinks after the fix."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Reading the Styles pane to find the 'final' value, then being confused that the value the element renders isn't there.",
+        "fix": "Styles shows declared rules (with losers struck through); the resolved winner lives in the Computed pane. Debug Computed-first, then jump to Styles to see who set it."
+      },
+      {
+        "mistake": "Trying to inspect a hover/focus-only element (tooltip, dropdown) and losing it the moment you move the mouse toward the panel.",
+        "fix": "Use the :hov toggle in the Styles pane to force :hover/:focus/:focus-within so the element stays visible while you inspect and edit it; or set a DOM breakpoint to freeze it."
+      },
+      {
+        "mistake": "Editing values in the Styles pane and assuming they saved to your stylesheet, then losing all the work on reload.",
+        "fix": "Styles edits mutate the in-memory CSSOM only. Copy them into source, or set up a Sources Workspace / Local Overrides so DevTools persists the changes to disk."
+      },
+      {
+        "mistake": "Trusting a Coverage report's 'unused' CSS after only loading one page and deleting rules that other routes/states need.",
+        "fix": "Coverage is per-session and per-interaction. Exercise every route, breakpoint, and interactive state before trusting it; treat unused as a lead to verify, not a delete list."
+      },
+      {
+        "mistake": "Profiling animation jank without the Network/CPU throttling that real users have, so everything looks smooth on a fast dev machine.",
+        "fix": "Use the Performance panel's CPU throttling (4x/6x) and the Network throttling presets to emulate mid-tier devices; jank that hides at 1x CPU appears immediately under throttling."
+      },
+      {
+        "mistake": "Forgetting DevTools is open while measuring performance — the protocol overhead and recording inflate numbers and can hide or create jank.",
+        "fix": "Take final measurements in a clean profile with DevTools closed (or via Lighthouse / field data). Use DevTools to find causes, not to certify absolute timings."
+      }
+    ],
+    "performance": "DevTools is both how you *measure* CSS performance and, used carelessly, a source of noise — so use it deliberately.\n\n- **Map the symptom to the stage.** In the **Performance** panel, a frame's work decomposes into **Recalculate Style** (purple), **Layout/Reflow** (purple), **Paint** (green), and **Composite** (compositor track). Big Layout bars = geometric changes or forced reflow; big Paint = overdraw; quiet main thread but dropped frames = compositing/layer pressure. The stage that dominates tells you which CSS to change.\n- **Catch forced reflow / layout thrashing.** The panel flags **\"Forced reflow\"** with a stack trace when JS reads a layout property after a write. Batch reads then writes; the warning disappears when you fix it.\n- **Spot overdraw with Paint flashing.** The **Rendering** tab paints green over repainted regions in real time — a large flash on a small interaction means a paint-only property is invalidating too much area; scope it with `contain` or a layer.\n- **Audit layers.** The **Layers** panel shows the compositor layer tree with each layer's size and memory and *why* it was promoted. Too many or too-large layers waste GPU memory; `will-change` and `transform: translateZ(0)` create layers — use sparingly.\n- **Trim the CSSOM with Coverage.** Unused CSS inflates download, parse, and recalc cost; the **Coverage** tab quantifies it per file.\n- **Throttle to be honest.** Apply **CPU throttling (4x/6x)** and **Network throttling** so you profile something like a real device, not your workstation.\n- **Measure clean.** DevTools' own recording overhead skews absolute timings; find causes with DevTools open, then verify final numbers with it closed or via Lighthouse/field data (CrUX, web-vitals).",
+    "browserCompat": "DevTools is browser tooling, not a web platform feature, so 'compatibility' means which inspector ships where and how the features map.\n\n- **Chromium DevTools** (Chrome, Edge, Brave, Arc, Opera) is the reference UI this lesson describes; all major panels — Elements/Styles/Computed, Flex & Grid overlays, Performance, Rendering, Coverage, Layers, Local Overrides — are present and current as of 2026. Chrome and Edge devtools are essentially the same engine with minor branding/feature differences.\n- **Firefox** ships its own **Inspector** with equivalent Rules/Computed panes, a **Changes** view (a built-in diff of your live edits — very handy), and notably strong **Flexbox** and **Grid** panels (per-line numbering, area names). Naming differs (Rules vs Styles) but concepts transfer directly. Firefox's profiler is separate from the layout tools.\n- **Safari Web Inspector** covers the same ground (Elements, Styles, Computed, Layers, Timelines) with WebKit-specific naming; essential when debugging iOS Safari, which you do by attaching a device to a Mac.\n- **The DevTools Protocol (CDP)** that Chromium DevTools speaks is also what Puppeteer/Playwright (Chromium) and Lighthouse drive; Firefox/WebKit expose their own remote-debug protocols (Playwright abstracts over them).\n- **Console utilities** like `$0`, `$()`, `$$()`, `inspect()`, `monitorEvents()` are DevTools-only helpers — they exist in the Console, not in page scripts, and exact sets differ slightly per browser. Treat them as debugging conveniences, never as page APIs. Always re-verify a specific niche panel feature in your target browser's current docs rather than assuming parity.",
+    "bestPractices": [
+      "Debug Computed-first: confirm the actual rendered value and its trace, then jump to Styles to find which rule set it and why.",
+      "Use the :hov / .cls toggles to force pseudo-classes and class state instead of fighting to keep hover/focus elements visible.",
+      "Persist real experiments with a Sources Workspace or Local Overrides so live edits survive reloads and can be diffed against source.",
+      "Profile with CPU and Network throttling on, and take final/absolute measurements with DevTools closed or via Lighthouse to avoid recording overhead.",
+      "Map jank to a pipeline stage in the Performance panel (Style/Layout/Paint/Composite) before changing CSS, and act on the 'Forced reflow' warnings.",
+      "Use Paint flashing (Rendering tab) on every interaction to catch overdraw early; a large flash on a small change is a red flag.",
+      "Lean on the flex/grid overlays and the Layout pane's alignment controls to understand layout before editing — they show the engine's real geometry.",
+      "Treat Coverage's 'unused CSS' as a lead, not a delete list: exercise all routes and states first, then trim and re-verify."
+    ],
+    "relatedConcepts": ["cssom", "render-tree", "reflow", "paint", "composite", "gpu-acceleration", "performance-optimization", "specificity", "cascade", "box-model", "animation-performance", "dom"],
+    "exercises": [
+      "Inspect any element, open the Computed pane, expand `color`, and identify the winning rule plus one struck-through loser; explain why the winner won (specificity / order / layer / !important).",
+      "Force :hover with the :hov toggle on a button that has a hover style, then edit the hover background live and watch it persist while your mouse is away.",
+      "Turn on a flexbox or grid overlay, then use the Layout pane to switch justify-content / align-items live and observe the overlay update without touching source.",
+      "Open Rendering -> Paint flashing and interact with the page; find one interaction that repaints more area than it should and describe how you'd scope it.",
+      "Record a Performance trace of a scroll or animation with 4x CPU throttling; locate a Recalculate Style, a Layout, and a Paint entry, and find any 'Forced reflow' warning.",
+      "Set up Local Overrides on a site you don't own, change one CSS value, hard-refresh, and confirm the change persists; then disable overrides to restore the original."
+    ],
+    "miniChallenge": {
+      "prompt": "Given the markup and CSS below, the .cta button renders gray instead of the intended brand green. Using DevTools, determine which rule wins and why, then fix it so .cta is green WITHOUT using !important. Describe the exact panels/steps you'd use, and provide the corrected CSS.",
+      "starterHtml": "<nav class=\"nav\">\n  <a class=\"btn cta\" href=\"#\">Get started</a>\n</nav>",
+      "starterCss": "/* buttons.css */\n.cta { background: #16a34a; color: #fff; }\n\n/* nav.css (loaded after buttons.css) */\n.nav a { background: #6b7280; color: #fff; }\n\n/* .cta should be green, but it's gray. */",
+      "solution": "/* DevTools steps:\n   1. Inspect the .cta link ($0).\n   2. Computed pane -> expand `background-color`: winner is #6b7280\n      from `.nav a`; `.cta`'s #16a34a is listed below, struck through.\n   3. Hover both in Styles to read specificity:\n        .nav a  = (0,0,1,1)  one class + one type selector\n        .cta    = (0,0,1,0)  one class\n      `.nav a` is MORE specific, so it wins despite .cta being a\n      'component' rule. (Source order is a red herring here — even\n      reordering wouldn't help because specificity is higher.)\n   4. Fix by giving .cta enough specificity to win, no !important: */\n\n/* buttons.css (or a component layer) */\n.nav a.cta { background: #16a34a; color: #fff; }\n\n/* Better long-term fix: put component and nav styles in\n   cascade layers so component wins by layer order regardless\n   of selector specificity:\n   @layer nav, components;\n   @layer nav        { .nav a { background:#6b7280; } }\n   @layer components { .cta   { background:#16a34a; } }\n*/",
+      "hint": "Don't trust source order — open Computed, expand background-color, and compare the SPECIFICITY shown on each rule in Styles. A type+class selector outranks a lone class."
+    },
+    "cheatSheet": [
+      {"item": "F12 / Cmd+Opt+I / Ctrl+Shift+I", "note": "Open DevTools; right-click -> Inspect jumps to a node."},
+      {"item": "Cmd/Ctrl+Shift+P", "note": "Command Menu — run any DevTools action by name (Show Rendering, Capture screenshot, emulate media)."},
+      {"item": "$0 / $1 ...", "note": "Console reference to the selected element (and history); $() = querySelector, $$() = querySelectorAll."},
+      {"item": "Styles pane", "note": "Declared matched rules, cascade order, losers struck through, editable, source-linked."},
+      {"item": "Computed pane", "note": "Final resolved values (px, rgb()) = getComputedStyle(); expand to trace the winner."},
+      {"item": ":hov toggle", "note": "Force :hover/:focus/:focus-within/:active/:visited so transient UI stays inspectable."},
+      {"item": ".cls toggle / + button", "note": "Add or remove classes live; add a new rule scoped to the current selector."},
+      {"item": "Flex / Grid badge", "note": "Toggle an overlay of the engine's real tracks, gaps, and alignment; edit via the Layout pane."},
+      {"item": "Box-model diagram", "note": "Computed pane (and hover overlay): content/padding/border/margin in computed px, click to edit."},
+      {"item": "Rendering tab", "note": "Paint flashing, Layout Shift regions, Layer borders, FPS meter, emulate prefers-color-scheme / reduced-motion."},
+      {"item": "Performance panel", "note": "Record to see Recalc Style / Layout / Paint / Composite per frame and Forced-reflow warnings; throttle CPU."},
+      {"item": "Coverage tab", "note": "Per-file used/unused CSS+JS bytes; find dead rules bloating the CSSOM (per-session caveat)."},
+      {"item": "Layers panel", "note": "Compositor layer tree with size/memory and promotion reason; spot layer bloat from will-change."},
+      {"item": "Local Overrides", "note": "Persist live edits to a folder and serve them on any site across reloads — prototype fixes on production."}
+    ],
+    "summary": "- **DevTools = the live inspector**: it reads and edits the engine's actual DOM and CSSOM over the DevTools Protocol, so everything is bidirectional and nothing touches your source unless you wire up a Workspace/Overrides.\n- **Styles vs Computed**: Styles shows declared matched rules in cascade order (losers struck); Computed shows the resolved winner (`getComputedStyle`). Debug **Computed-first**, then trace back to the rule.\n- **Force what you can't hover**: `:hov` pins pseudo-classes, `.cls` toggles classes, and flex/grid overlays draw the engine's real geometry for layout debugging.\n- **Find the slow stage**: the Performance panel splits work into Recalc Style / Layout / Paint / Composite; Paint flashing catches overdraw; act on Forced-reflow warnings; profile with throttling, measure clean.\n- **Power tools**: Coverage trims dead CSS, the Layers panel exposes compositor pressure, and Local Overrides let you prototype fixes on any site persistently."
+  },
+  "demos": []
+}

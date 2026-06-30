@@ -1,0 +1,183 @@
+{
+  "id": "backgrounds",
+  "category": "styling",
+  "title": "Backgrounds",
+  "icon": "🌅",
+  "level": "beginner",
+  "summary": "Paint colors, images, gradients, and patterns behind an element's content using layered, independently controllable background properties.",
+  "tags": ["background", "gradient", "background-image", "background-size", "background-clip", "patterns"],
+  "sections": {
+    "definition": "A **background** is everything painted behind an element's content, padding, and (optionally) border — the bottom layer of the element's own box. CSS lets you fill that area with a solid color, one or more images, gradients, or any combination of these stacked on top of each other.\n\nThe key mental model is *layers*. A single element can have many background layers (multiple images/gradients) plus exactly one background color at the very bottom. Each image layer has its own position, size, repeat, origin, clip, and attachment. The `background` shorthand sets all of them at once, but in real code you'll often reach for the longhands when you need to animate or override a single facet.\n\nBackgrounds are purely *decorative* and *do not affect layout*. They never change an element's size or push siblings around — they paint inside a box whose dimensions were already decided by the box model. That separation is what makes them cheap to change and safe to animate."
+  ,
+    "whyItExists": "Before reliable CSS backgrounds, designers faked decorative fills with `<table>` cells, spacer GIFs, and stacks of absolutely positioned `<img>` tags — markup that mixed presentation with content and was a nightmare to maintain. CSS backgrounds moved that decoration out of HTML and into the stylesheet, where it belongs.\n\nThe feature also solved the *image sprite* and *theming* problems: one element could show different artwork by swapping a single property, and a whole site's look could change from one stylesheet. Later additions — CSS gradients (no image request at all), multiple backgrounds, and `background-clip: text` — replaced entire categories of image hacks (rounded-corner slices, faux columns, gradient PNGs) with declarative, resolution-independent, cacheable CSS."
+  ,
+    "howItWorks": "When the browser paints an element it builds a **stacking** of background layers, painted back-to-front:\n\n1. The **background color** is painted first (bottommost), filling the area defined by `background-clip`.\n2. Then each **background image** layer is painted *on top*, but in *reverse list order* — the **first** image in the comma-separated list ends up **on top**, the last one is nearest the color.\n3. For each image layer the browser resolves, in order: the **positioning area** (`background-origin`: border/padding/content box), the **painting area** (`background-clip`), the intrinsic or specified **size** (`background-size`), the **position** of the (first) tile within the positioning area, then **repeat** to tile across the painting area.\n4. `background-attachment` decides whether the positioning area is the element's box (`scroll`/`local`) or the viewport (`fixed`).\n\nBackgrounds participate in the *paint* phase only — they don't trigger layout/reflow. Because the longhand lists are matched up by index, a layer with fewer values than there are images will have its values *repeated* to fill the missing slots. The color always applies to the **last** layer only."
+  ,
+    "syntax": [
+      {
+        "caption": "The background shorthand, layer by layer (last layer carries the color)",
+        "lang": "css",
+        "code": "/* one layer: image + position / size, repeat, attachment, origin/clip, color */\n.box {\n  background:\n    url('hero.avif') center / cover no-repeat,\n    linear-gradient(180deg, #0000, #000a),\n    #1a1a1a; /* color only allowed on the FINAL layer */\n}\n\n/* shorthand resets every background longhand it doesn't mention */\n.reset {\n  background: #fff; /* image, position, size, repeat... all back to defaults */\n}"
+      },
+      {
+        "caption": "Equivalent using longhands (use these to override or animate one facet)",
+        "lang": "css",
+        "code": ".box {\n  background-color: #1a1a1a;\n  background-image:\n    url('hero.avif'),\n    linear-gradient(180deg, transparent, rgba(0,0,0,.67));\n  background-position: center, top left;\n  background-size: cover, auto;\n  background-repeat: no-repeat, no-repeat;\n  background-origin: padding-box, padding-box;\n  background-clip: border-box, border-box;\n  background-attachment: scroll, scroll;\n}"
+      },
+      {
+        "caption": "Gradients: linear, radial, conic, and repeating patterns",
+        "lang": "css",
+        "code": ".linear { background: linear-gradient(135deg, #f06, #4a90d9); }\n.radial { background: radial-gradient(circle at 30% 30%, #fff, #06c); }\n.conic  { background: conic-gradient(from 0deg, red, gold, lime, red); }\n.stripes {\n  background: repeating-linear-gradient(\n    45deg, #222 0 10px, #333 10px 20px\n  );\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "background-color",
+        "values": "<color> | transparent | currentColor",
+        "description": "Single solid fill painted at the bottom, beneath all images. Only ever one; in the shorthand it belongs to the final layer."
+      },
+      {
+        "name": "background-image",
+        "values": "none | <image>#  (url(), linear/radial/conic-gradient(), image-set(), cross-fade())",
+        "description": "Comma-separated list of layers. First listed paints on top. Accepts URLs and generated images (gradients)."
+      },
+      {
+        "name": "background-size",
+        "values": "auto | cover | contain | <length-percentage>{1,2}",
+        "description": "Sizes each layer. cover fills/overflows, contain fits entirely. Two values = width height. Percentages are relative to the positioning area."
+      },
+      {
+        "name": "background-position",
+        "values": "[ left|center|right|top|bottom | <length-percentage> ]{1,2} | edge offsets (e.g. right 10px bottom 20px)",
+        "description": "Anchors the (first) tile inside the positioning area. Percentages align like-percent points of image and box (50% = centered)."
+      },
+      {
+        "name": "background-repeat",
+        "values": "repeat | no-repeat | repeat-x | repeat-y | space | round  (1 or 2 values)",
+        "description": "How the image tiles. space inserts gaps so no clipping; round scales tiles to fit a whole number across."
+      },
+      {
+        "name": "background-clip",
+        "values": "border-box | padding-box | content-box | text",
+        "description": "Limits where the background paints. text clips the layers to the glyph shapes (for gradient text)."
+      },
+      {
+        "name": "background-origin",
+        "values": "border-box | padding-box | content-box",
+        "description": "Defines the positioning area that position/size are measured against. Ignored when attachment is fixed."
+      },
+      {
+        "name": "background-attachment",
+        "values": "scroll | local | fixed",
+        "description": "scroll = fixed to the box, scrolls with page; local = scrolls with the element's own content; fixed = fixed to the viewport."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Layer painting order: first image in the list ends up on top",
+        "ascii": "background:\n  imgA,      <- top    .---------------------.\n  imgB,               | imgA  (painted last,|\n  gradC,              | so it sits ON TOP)  |\n  #color;    <- last  |---------------------|\n                      | imgB                |\n                      |---------------------|\n                      | gradC               |\n                      |---------------------|\n                      | #color (bottom)     |\n                      '---------------------'\nPaint phase fills bottom->top, list is read top->bottom."
+      },
+      {
+        "caption": "origin vs clip: where the image is positioned vs where it shows",
+        "ascii": "border-box .......... outer edge\n  +=============================+   = border\n  |  padding-box                |\n  |  +-----------------------+  |\n  |  |  content-box          |  |\n  |  |   [text/content]      |  |\n  |  +-----------------------+  |\n  +=============================+\norigin = which box (0,0) anchors to\nclip   = which box the paint is cut to\ndefaults: origin=padding-box, clip=border-box"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between background-size: cover and contain?",
+        "a": "Both scale the image preserving aspect ratio. **`cover`** scales until the image *completely covers* the positioning area — the image may overflow and be clipped on one axis. **`contain`** scales until the image *fits entirely* inside the area — you may see empty space (the background color) on one axis, and `background-repeat` could tile to fill it. Rule of thumb: `cover` for hero/photo fills where you never want gaps; `contain` for logos/icons where the whole image must be visible.",
+        "level": "junior"
+      },
+      {
+        "q": "You have `background: url(x.png), url(y.png), red;`. Which image is on top, and where does the red go?",
+        "a": "**`x.png` is on top.** Background image layers paint back-to-front, but the list is authored front-to-back: the *first* image in the comma list is the *topmost* layer, the last image sits just above the color. The color (`red`) is painted at the very bottom and is only valid on the **final** layer of the shorthand — writing it anywhere but last is a syntax error that invalidates the whole declaration. This index-matching also applies to position/size/repeat: value lists are matched to image layers by position and repeat if shorter.",
+        "level": "mid"
+      },
+      {
+        "q": "How do you create gradient-colored text, and what are the gotchas?",
+        "a": "Apply the gradient as a `background-image`, then clip the background to the text shapes and make the text fill transparent so the background shows through:\n\n```css\n.gradient-text {\n  background: linear-gradient(90deg, #f06, #4a90d9);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent; /* or -webkit-text-fill-color: transparent */\n}\n```\n\nGotchas: (1) you still need the `-webkit-` prefixed `background-clip: text` for broad coverage even in 2026; (2) because the actual text color is transparent, you lose it for accessibility tools and `::selection` — provide a sensible fallback color first so non-supporting/forced-colors environments stay readable; (3) the gradient sizes to the element box, not the glyphs, so a wide container stretches the gradient — set `width: fit-content` if you want the gradient to track the text; (4) in Windows High Contrast / `forced-colors` mode the clip is dropped, which is actually desirable.",
+        "level": "senior"
+      },
+      {
+        "q": "Why can `background-attachment: fixed` tank scroll performance, and what would you use instead?",
+        "a": "`fixed` attaches the background's positioning area to the **viewport**, so as the user scrolls the browser must repaint that background against new pixels every frame. On many engines this defeats scroll compositing — the layer can't simply be translated on the GPU, forcing main-thread repaints (notoriously janky, and effectively broken/ignored on iOS Safari for non-body elements). For parallax/fixed-feel effects prefer a `position: fixed` (or `sticky`) element behind the content, CSS scroll-driven animations (`animation-timeline: scroll()/view()`), or a separate compositor-friendly layer. If you must use `fixed`, keep the painted area small, avoid it on large scrolling regions, and test on real mobile devices. Profile with the browser's Performance panel and watch for long Paint records correlated with scroll.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Layered hero: photo + dark gradient scrim for legible text",
+        "html": "<section class=\"hero\">\n  <h1>Summit 2026</h1>\n  <p>Backgrounds done right.</p>\n</section>",
+        "css": ".hero {\n  min-height: 240px;\n  display: grid;\n  place-content: center;\n  text-align: center;\n  color: #fff;\n  padding: 2rem;\n  background:\n    linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.65)),\n    radial-gradient(circle at 70% 20%, #5b8cff, #16264a);\n  background-size: cover;\n  border-radius: 16px;\n}\n.hero h1 { margin: 0 0 .25rem; font-size: 2rem; }\n.hero p { margin: 0; opacity: .9; }",
+        "explanation": "Two layers: a **scrim** gradient (top of the list = on top) darkens whatever is below so white text stays readable, and a colorful radial gradient stands in for a photo. Notice the scrim is listed *first* so it sits above the colorful layer. Swap the radial gradient for `url(photo.jpg)` and the scrim still works unchanged — that's the power of independent layers."
+      },
+      {
+        "title": "Pure-CSS patterns with gradients (no image requests)",
+        "html": "<div class=\"grid\">\n  <div class=\"checker\">checker</div>\n  <div class=\"dots\">dots</div>\n  <div class=\"stripes\">stripes</div>\n</div>",
+        "css": ".grid { display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); }\n.grid > div {\n  height: 120px; border-radius: 10px; color: #fff;\n  display: grid; place-content: center; font: 600 14px sans-serif;\n  text-shadow: 0 1px 2px #0008;\n}\n.checker {\n  background-color: #4a90d9;\n  background-image:\n    linear-gradient(45deg, #0003 25%, transparent 25% 75%, #0003 75%),\n    linear-gradient(45deg, #0003 25%, transparent 25% 75%, #0003 75%);\n  background-size: 24px 24px;\n  background-position: 0 0, 12px 12px;\n}\n.dots {\n  background-color: #e0556a;\n  background-image: radial-gradient(#fff5 2px, transparent 2.5px);\n  background-size: 16px 16px;\n}\n.stripes {\n  background: repeating-linear-gradient(\n    45deg, #2f9e6f 0 12px, #267d59 12px 24px);\n}",
+        "explanation": "Three classic patterns, zero network requests, infinitely scalable. The **checker** uses two offset diagonal gradients tiled at a fixed `background-size`. The **dots** are a single radial gradient repeated via `background-size`. The **stripes** use `repeating-linear-gradient` so you don't even need to set a size. These are crisp at any zoom/DPR and trivially themeable with custom properties."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting `background-color` anywhere but the last layer in the shorthand (e.g. `background: red, url(x.png);`).",
+        "fix": "Color is only valid on the final layer: `background: url(x.png), red;`. Anywhere else invalidates the entire declaration. If you need color behind a specific layer, set `background-color` separately or use a solid gradient as a layer."
+      },
+      {
+        "mistake": "Using the `background` shorthand to set one thing and silently wiping the others (e.g. later writing `background: blue;` and losing your image).",
+        "fix": "The shorthand resets every unmentioned background longhand to its initial value. To change just one facet, use the longhand (`background-color: blue;`) so the existing `background-image`, `background-size`, etc. survive."
+      },
+      {
+        "mistake": "Relying on a background image to convey meaning (icons, charts, content) — screen readers can't see it and it may fail to load.",
+        "fix": "Backgrounds are decorative only. Use a real `<img alt>` or inline SVG with a label for meaningful imagery; reserve backgrounds for decoration. Also always set a `background-color` fallback so text stays legible if the image fails."
+      },
+      {
+        "mistake": "Forgetting the `-webkit-background-clip: text` prefix (or the transparent text fill) for gradient text, so it renders as a solid block.",
+        "fix": "Include both `-webkit-background-clip: text;` and `background-clip: text;`, and set `color: transparent` (or `-webkit-text-fill-color: transparent`). Provide a solid `color` fallback first for non-supporting/forced-colors contexts."
+      }
+    ],
+    "performance": "Backgrounds are a **paint-time** feature: changing them triggers *repaint* but never *reflow/layout*, since they don't affect box size. That makes color and image swaps relatively cheap.\n\nWhere cost shows up: (1) **`background-attachment: fixed`** can break scroll compositing and force per-frame main-thread repaints — the single biggest background perf footgun, especially on mobile. (2) **Large/decoded images** consume memory proportional to pixel dimensions, not file size; a 4000x3000 JPEG still decodes to ~48MB in RAM. Serve right-sized images via `image-set()` and modern formats (AVIF/WebP). (3) **Many gradient layers or huge `repeating-*` tiles** add rasterization work; complex conic gradients are the most expensive to rasterize. (4) **Animating** `background-position`/`background-size` repaints each frame — prefer transforming a pseudo-element with `transform`/`opacity` (compositor-only) for smooth 60fps. Measure with the Performance panel: look for Paint and Rasterize records; use the Rendering tab's 'Paint flashing' and 'Layer borders' to see what's repainting on scroll."
+  ,
+    "browserCompat": "Core backgrounds (color, image, size, position, repeat, multiple backgrounds, linear/radial gradients) are **Baseline: widely available** across all modern browsers and have been for years. **Conic gradients** and **`background-clip` keywords** are Baseline as well. `image-set()` is broadly supported (drop the legacy `-webkit-` prefix only if you target very old engines).\n\nNotable caveats as of 2026: **`background-clip: text`** still commonly needs the `-webkit-background-clip: text` prefix to be safe; ship both. **`background-attachment: fixed`** is effectively ignored on iOS/Safari for non-`body` elements (and historically Android Chrome) — don't rely on it for mobile parallax. In **`forced-colors` (Windows High Contrast)** mode, background images are removed and `background-clip: text` is dropped — design a readable fallback. When unsure about a niche value, check caniuse / the MDN Baseline badge rather than assuming."
+  ,
+    "bestPractices": [
+      "Always pair a `background-image` with a `background-color` fallback so layout/text stay legible if the image fails or is slow.",
+      "Use longhands (`background-color`, `background-image`...) when overriding or animating one facet; use the shorthand for a fresh, complete declaration.",
+      "Reach for CSS gradients over image files for solid fills, scrims, and geometric patterns — they're resolution-independent, cacheable, and themeable with custom properties.",
+      "Keep meaningful imagery in `<img alt>`/SVG; backgrounds are for decoration only (a11y + SEO).",
+      "Serve responsive, modern-format backgrounds with `image-set()` and `cover`/`no-repeat`; never ship a desktop-sized hero to phones.",
+      "Avoid `background-attachment: fixed` on scrolling containers; use `position: fixed`/`sticky` or scroll-driven animations for parallax.",
+      "Animate `transform`/`opacity` on a background pseudo-element instead of `background-position`/`background-size` for compositor-smooth motion.",
+      "Set `background-clip`/`background-origin` deliberately when you have borders/padding — defaults (origin=padding-box, clip=border-box) often surprise people with translucent borders."
+    ],
+    "relatedConcepts": ["gradients", "box-model", "colors", "border-radius", "pseudo-elements", "custom-properties"],
+    "exercises": [
+      "Recreate a card with a 1px translucent border where the background does NOT bleed under the border — toggle `background-clip` between `border-box` and `padding-box` and observe the difference.",
+      "Build a 'duotone' image effect by layering a `linear-gradient` with semi-transparent brand colors over a `url()` photo using a blend (try `background-blend-mode`).",
+      "Make a responsive hero that uses `image-set()` to serve AVIF at 1x and 2x, falls back to a JPEG, and shows a gradient placeholder color while loading.",
+      "Create a seamless diagonal-stripe loading bar with `repeating-linear-gradient` and animate it by translating a pseudo-element (NOT by animating background-position).",
+      "Implement gradient text for a heading with a proper solid-color fallback and verify it remains readable under `forced-colors: active` (emulate in DevTools Rendering tab).",
+      "Given `background: url(a.png), url(b.png), url(c.png);`, write `background-position` and `background-size` value lists so each layer is positioned differently, and confirm the index-matching rules."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'ticket stub' card: a colored card whose left and right edges have evenly spaced semicircular notches (like a perforated event ticket), with a subtle top-to-bottom gradient fill — using ONLY backgrounds (no extra elements, no clip-path).",
+      "starterHtml": "<div class=\"ticket\">\n  <h3>ADMIT ONE</h3>\n  <p>Row C, Seat 14</p>\n</div>",
+      "starterCss": ".ticket {\n  width: 260px;\n  padding: 24px 28px;\n  color: #fff;\n  font-family: system-ui, sans-serif;\n  /* TODO: gradient fill */\n  /* TODO: notches on left & right via radial-gradient layers */\n}",
+      "solution": ".ticket {\n  width: 260px;\n  padding: 24px 28px;\n  color: #fff;\n  font-family: system-ui, sans-serif;\n  border-radius: 10px;\n  background-color: #6a3df0;\n  background-image:\n    /* left notches: white circles peeking from the left edge */\n    radial-gradient(circle at left, #fff 8px, transparent 9px),\n    /* right notches: white circles from the right edge */\n    radial-gradient(circle at right, #fff 8px, transparent 9px),\n    /* gradient fill on the bottom layer */\n    linear-gradient(180deg, #8a63ff, #5a2fd0);\n  background-repeat: repeat-y, repeat-y, no-repeat;\n  background-size: 16px 28px, 16px 28px, auto;\n  background-position: left center, right center, center;\n}\n.ticket h3 { margin: 0 0 4px; letter-spacing: 2px; }\n.ticket p { margin: 0; opacity: .85; }",
+      "hint": "Tile two `radial-gradient` layers vertically (`repeat-y`) with a fixed `background-size` height that sets the notch spacing; anchor one to `left center`, the other to `right center`, and keep the gradient fill on the bottom layer."
+    },
+    "cheatSheet": [
+      { "item": "background: #color image position/size repeat;", "note": "Shorthand; color only on the LAST layer; resets unmentioned longhands." },
+      { "item": "background-size: cover | contain", "note": "cover = fill+clip, contain = fit+gaps. Preserve aspect ratio." },
+      { "item": "background: url(a), url(b), color;", "note": "First listed = on top. Color sits at the very bottom." },
+      { "item": "background-clip: text; -webkit-background-clip: text; color: transparent;", "note": "Gradient text. Keep the -webkit- prefix + a solid fallback." },
+      { "item": "background-repeat: space | round", "note": "space = gaps, no clipping; round = scale tiles to fit whole count." },
+      { "item": "background-position: right 12px bottom 12px;", "note": "Edge-offset syntax: anchor relative to a named edge." },
+      { "item": "repeating-linear-gradient(45deg, a 0 10px, b 10px 20px)", "note": "Stripes/patterns with no image file, crisp at any DPR." },
+      { "item": "background: image-set('x.avif' type('image/avif') 1x, 'x.jpg' 1x);", "note": "Serve modern formats / DPR variants for backgrounds." },
+      { "item": "Avoid background-attachment: fixed on scroll containers", "note": "Breaks compositing; ignored on iOS Safari. Use sticky/fixed elements." }
+    ],
+    "summary": "- A background is layered: **one color at the bottom**, any number of image/gradient layers above it; in the list the **first image is on top**.\n- `background` shorthand sets everything and **resets unmentioned longhands** — use longhands to tweak one facet; color is only valid on the **last** layer.\n- Know `cover` vs `contain`, and `background-origin` (where position is measured) vs `background-clip` (where paint shows, including `text`).\n- Prefer **gradients** over image files for fills/patterns; serve responsive bitmaps with `image-set()`; always provide a `background-color` fallback.\n- Backgrounds are **paint-only** (no reflow); avoid `attachment: fixed` and animating `background-position`/`size` — animate a pseudo-element's `transform` instead."
+  },
+  "demos": ["live-editor"]
+}

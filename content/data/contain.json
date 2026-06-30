@@ -1,0 +1,197 @@
+{
+  "id": "contain",
+  "category": "advanced",
+  "title": "contain",
+  "icon": "🧰",
+  "level": "advanced",
+  "summary": "A performance contract telling the browser a subtree is independent, so it can scope style, layout, paint, and size work to that box.",
+  "tags": ["contain", "containment", "performance", "rendering", "reflow", "paint", "container-queries"],
+  "sections": {
+    "definition": "`contain` is a CSS property that lets you make a promise to the browser: \"nothing inside this element will affect the rest of the page, and the rest of the page won't reach inside it.\" Armed with that guarantee, the rendering engine is allowed to scope expensive work — style recalculation, layout/reflow, painting, and sizing — to that one subtree instead of re-running it across the whole document.\n\nThink of it as drawing a box around a component and signing a contract that says \"this subtree is self-contained, optimize around it.\" The browser trusts the contract and does less work. If you break the contract — for example you claim `size` containment but the element genuinely needs to grow to fit its children — you get *visual* bugs (collapsed boxes, clipped content), never crashes. That is the deal: cheap performance in exchange for honesty.\n\nThe property is a set of independent flags — `style`, `layout`, `paint`, `size`, and `inline-size` — plus two shorthand keywords, `content` (= `layout paint style`) and `strict` (= `layout paint style size`). Each flag enables a different optimization and a different set of deterministic side effects (new containing block, new stacking context, new formatting context, clipping). You opt into exactly the containment you can honestly promise.\n\nIn 2026 most engineers meet `contain` indirectly. `content-visibility: auto` implicitly applies layout/style/paint/size containment to off-screen subtrees, and container queries require `container-type`, which is built directly on top of `contain`'s size/inline-size machinery. Understanding raw `contain` is what lets you reason about both of those features instead of cargo-culting them."
+  ,
+    "whyItExists": "The browser historically treats the DOM as one giant interdependent tree. Because CSS lets content push, wrap, float, and resize across boundaries, changing one element's height can in the worst case force the layout engine to re-flow its ancestors, its siblings, and their descendants. On a 10,000-node dashboard, a tiny widget updating its text could trigger a full-document reflow followed by a full-document repaint. That cascade is the root cause of jank in feeds, chat apps, spreadsheets, and design tools.\n\n**Before `contain`,** developers faked isolation with side-effect hacks. `overflow: hidden` was used not to clip but to spin up a new block formatting context. `transform: translateZ(0)` and `will-change: transform` were used to force a compositor layer and isolate paint. JavaScript virtualization libraries unmounted off-screen rows entirely. Each hack worked partially, but they conflated unrelated concerns (clipping vs. layout isolation vs. compositing vs. memory) and the engine could not *rely* on them, so it still had to defensively re-check the rest of the page.\n\n**After `contain`,** there is a first-class, explicit way to declare an isolation boundary the engine can trust. The CSS Containment spec separated the *promise* (\"my subtree is independent\") from the *mechanism* (which optimization the browser actually chooses). That separation is the unlock: engines can optimize aggressively because the developer has formally constrained the dependency graph. `contain` then became the substrate for the two big modern features — `content-visibility` (skip rendering off-screen subtrees) and `@container` queries (which need a defined containment context to measure against). The before/after is: from imprecise, memory-hungry hacks that the engine couldn't trust, to a declarative contract the engine optimizes against by design."
+  ,
+    "howItWorks": "Containment is best understood through the **pixel pipeline**: `JavaScript → Style (recalc) → Layout (reflow) → Paint (record) → Composite (raster + GPU)`. Each `contain` flag scopes one or more of those stages to the element's subtree so a change inside the box does not invalidate the rest of the tree.\n\n- **`style` containment.** Scopes effects that would otherwise escape the subtree — specifically CSS counters (`counter-increment`/`counter-reset`) and `quotes`. With style containment, the engine knows a style change inside the box cannot change counter values elsewhere, so it can limit *style recalc* scope. It is the weakest, lowest-side-effect flag.\n- **`layout` containment.** The internal layout cannot influence outside geometry and vice versa. The box becomes a **new containing block** for `position: absolute`/`fixed` descendants, establishes an **independent formatting context** (margins do not collapse through it), becomes a **stacking context**, and its contribution to the outside (baseline, intrinsic size) is fixed. Result: a *reflow* triggered inside the box stops at its boundary instead of bubbling up to ancestors.\n- **`paint` containment.** Descendants are clipped to the padding box (effectively `overflow: clip`); nothing paints outside. The box also becomes a stacking context and containing block. The engine can entirely skip the *paint* stage for the subtree when the box is scrolled off-screen, and it isolates paint invalidation so a repaint inside does not dirty outside pixels.\n- **`size` containment.** The element's size is computed **without consulting its descendants** — its intrinsic content size is treated as empty (effectively 0 in both axes) unless you give it a definite size or `aspect-ratio`. This lets the engine lay out and size the box *before* it knows what is inside. Misuse collapses the element to nothing, which is the most common `contain` bug.\n- **`inline-size` containment.** `size` on the inline axis only (usually width): the inline dimension is computed without looking at contents, but the block dimension still grows to fit. This is the safe building block for container queries — the width is established by the layout, the height grows with content, so the box does not collapse.\n\n**Resolution & determinism.** `contain` is applied during box generation. The flags are independent and additive; the engine ANDs together the optimizations it can legally apply. `content` and `strict` are pure aliases resolved to their component flags. Critically, whenever a flag *would* create a new containing block, stacking context, or formatting context, that side effect happens **deterministically** — it does not depend on whether the browser actually performed the speedup. So you can reason about the layout/stacking consequences precisely, even though the performance win itself is best-effort. Note also that `size`, `layout`, and `paint` containment do **not** apply to elements whose `display` is `inline`, `table`-internal boxes, or `contents` — they have no principal box that can be a containment box."
+  ,
+    "syntax": [
+      {
+        "caption": "All valid values: the two keywords and the five independent flags",
+        "lang": "css",
+        "code": "/* keyword forms (each is mutually exclusive with the flag list) */\n.a { contain: none; }     /* default: no containment              */\n.b { contain: strict; }   /* = size layout paint style            */\n.c { contain: content; }  /* = layout paint style  (NOTE: no size) */\n\n/* individual flags, space-separated, any combination/order */\n.d { contain: style; }\n.e { contain: layout; }\n.f { contain: paint; }\n.g { contain: size; }\n.h { contain: inline-size; }        /* size on the inline axis only */\n.i { contain: layout paint; }        /* combine flags                */\n.j { contain: size layout paint; }   /* = strict minus style         */\n\n/* INVALID: size and inline-size are mutually exclusive (one axis\n   model). The whole declaration is dropped if you combine them. */\n/* .x { contain: size inline-size; }  <-- ignored */"
+      },
+      {
+        "caption": "The two patterns you will actually write in 2026",
+        "lang": "css",
+        "code": "/* 1) Isolate an independent, frequently-updating component so its\n      reflows/repaints can't dirty the rest of the page. */\n.widget {\n  contain: content;            /* layout + paint + style */\n}\n\n/* 2) Establish a query container — built on inline-size containment. */\n.card {\n  container-type: inline-size; /* implies contain: inline-size + more */\n  container-name: card;\n}\n@container card (min-width: 400px) {\n  .card__title { font-size: 1.5rem; }\n}"
+      },
+      {
+        "caption": "Feature-detect, and the safe way to add size containment",
+        "lang": "js",
+        "code": "// Feature-detect before branching behavior.\nif (CSS.supports('contain', 'content')) {\n  document.documentElement.classList.add('has-contain');\n}\n\n// size containment collapses the box unless YOU give it a size.\n// In JS you might measure then pin a height before applying it:\nconst el = document.querySelector('.row');\nel.style.height = el.offsetHeight + 'px'; // pin the real height\nel.style.contain = 'strict';              // now safe: size won't collapse"
+      }
+    ],
+    "properties": [
+      {
+        "name": "contain: style",
+        "values": "style",
+        "description": "Scopes CSS counters and quotes to the subtree so they can't leak out. Weakest flag, minimal side effects. Limits style-recalc scope; no new containing block or stacking context."
+      },
+      {
+        "name": "contain: layout",
+        "values": "layout",
+        "description": "Internal layout can't affect outside geometry. Creates a new containing block (for abs/fixed descendants), a new BFC (no margin collapse through), and a stacking context. Stops reflow at the box boundary."
+      },
+      {
+        "name": "contain: paint",
+        "values": "paint",
+        "description": "Clips descendants to the padding box (like overflow: clip), creates a stacking context + containing block, and lets the browser skip painting the subtree when off-screen and isolate paint invalidation."
+      },
+      {
+        "name": "contain: size",
+        "values": "size",
+        "description": "Box sizes itself WITHOUT looking at contents — intrinsic size becomes 0 unless you set an explicit size/aspect-ratio. Enables sizing the box before its children are laid out. Collapses the box if misused."
+      },
+      {
+        "name": "contain: inline-size",
+        "values": "inline-size",
+        "description": "Size containment on the inline (width) axis only; block axis still grows to content. The safe size variant and the foundation of container queries. Mutually exclusive with `size`."
+      },
+      {
+        "name": "contain: content",
+        "values": "layout paint style (alias)",
+        "description": "The pragmatic everyday shorthand. Isolates layout, paint, and style but NOT size, so the box still grows to fit its children — safe to drop on most independent components."
+      },
+      {
+        "name": "contain: strict",
+        "values": "size layout paint style (alias)",
+        "description": "The maximum: everything including size containment. Most powerful and most dangerous — only use when you give the element an explicit size (or content-visibility manages it)."
+      },
+      {
+        "name": "container-type / content-visibility (consumers)",
+        "values": "inline-size | size; auto | hidden",
+        "description": "Higher-level features built on contain. `container-type` applies inline-size/size containment to create query containers; `content-visibility: auto` implies layout/paint/style + size containment for off-screen skipping."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How each flag scopes a stage of the pixel pipeline",
+        "ascii": "  Pixel pipeline:  Style -> Layout -> Paint -> Composite\n\n  contain flag      scopes / what it isolates\n  ------------      --------------------------------------\n  style       ----> Style   (counters & quotes can't leak)\n  layout      ----> Layout  (reflow stops at the box edge)\n  size        ----> Layout  (size box without its children)\n  inline-size ----> Layout  (size inline axis only)\n  paint       ----> Paint   (clip subtree; skip if off-screen)\n\n  content = layout + paint + style    (NO size)\n  strict  = layout + paint + style + size"
+      },
+      {
+        "caption": "Reflow blast radius: without vs with layout containment",
+        "ascii": "  WITHOUT contain                WITH contain: layout\n  (change inside .item)          (change inside .item)\n\n   <body>  RE-FLOW                <body>  ok\n    +-- header  RE-FLOW            +-- header  ok\n    +-- main    RE-FLOW           +-- main    ok\n    |    +-- list  RE-FLOW         |    +-- list  ok\n    |         +-- .item *EDIT*     |         +-- .item [contain]\n    |              RE-FLOW         |              *EDIT* RE-FLOW\n    +-- footer  RE-FLOW           +-- footer  ok\n\n  cost: whole document          cost: just the contained box"
+      },
+      {
+        "caption": "Chrome DevTools: spotting containment + its effects",
+        "ascii": "  Elements > Styles pane\n  +--------------------------------------------------+\n  | element.style { }                                |\n  | .widget {                                        |\n  |     contain: content;    [contain badge shows]   |\n  |     container-type: inline-size;                 |\n  | }                                                |\n  +--------------------------------------------------+\n  | Computed                                         |\n  |   contain............ layout paint style         |\n  |   (filter: 'contain' to confirm resolved flags)  |\n  +--------------------------------------------------+\n\n  Rendering tab (Cmd/Ctrl+Shift+P > 'Show Rendering')\n   [x] Paint flashing   <- green flashes = repaint region;\n                           with paint containment the flash\n                           stays inside the contained box."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does the `contain` property do, and why would you use it?",
+        "a": "`contain` lets you tell the browser that an element's subtree is independent — changes inside it won't affect the rest of the page and the page won't reach inside. With that guarantee the engine can scope expensive work (style recalc, layout/reflow, paint, sizing) to just that box instead of the whole document. You use it on independent, frequently-updating components (a chat message, a feed card, a dashboard widget) so their updates don't trigger document-wide reflows and repaints, which keeps the page at 60fps. The most common everyday value is `contain: content` (layout + paint + style), which is safe because it does not include size containment.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the difference between `contain: content` and `contain: strict`. Why is `strict` dangerous?",
+        "a": "`content` is an alias for `layout paint style`; `strict` is an alias for `layout paint style size` — strict adds **size containment**. Size containment is the dangerous part: it tells the browser to compute the element's size *without looking at its contents*, so the intrinsic content size is treated as 0. If you don't give the element an explicit size (or `aspect-ratio`, or let `content-visibility` manage it), the box **collapses to zero height/width** and its content overflows or disappears. `content` deliberately omits size, so the box still grows to fit its children — that's why it's the safe everyday choice. Reach for `strict` only when the element already has a fixed, known size (e.g. a fixed-height row, a media tile with `aspect-ratio`, or a virtualized item whose height you set), because then size containment is a free additional optimization rather than a footgun.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk through the pixel pipeline and explain precisely which stage each `contain` flag optimizes, including the deterministic side effects.",
+        "a": "The pipeline is **Style recalc → Layout (reflow) → Paint (record display list) → Composite (raster + GPU layers)**.\n\n- **`style`** scopes the *Style* stage: counters and quotes can't escape the subtree, so a style change inside can't alter counter values elsewhere, narrowing recalc scope. Minimal side effects.\n- **`layout`** scopes the *Layout* stage: an internal reflow can't propagate outward and outside geometry can't reach in. Deterministic side effects: the box becomes a new **containing block** (anchors `position: absolute/fixed` descendants), a new **independent formatting context** (margins don't collapse through it), and a new **stacking context**.\n- **`size`** also affects *Layout*: the box is sized **ignoring its descendants**, so the engine can place and size it before laying out children; intrinsic size is treated as 0 unless you give it a definite size.\n- **`inline-size`** is `size` restricted to the inline axis — width is computed without contents, block axis still grows. Foundation of container queries.\n- **`paint`** scopes the *Paint* (and effectively *Composite*) stage: descendants are **clipped to the box** (like `overflow: clip`), the box becomes a stacking context + containing block, and the engine can **skip painting the subtree entirely when it's off-screen** and isolate paint invalidation.\n\nThe key subtlety: the containing-block / stacking-context / formatting-context side effects are **deterministic** — they happen because the flag is set, regardless of whether the browser actually performs the speedup. So you can reason about layout and z-index consequences precisely. The performance win itself is best-effort.",
+        "level": "senior"
+      },
+      {
+        "q": "A teammate added `contain: strict` to fix a jank issue and now an absolutely-positioned tooltip is clipped, the element collapsed to 0px tall, and a `position: fixed` modal inside it is positioned relative to the box instead of the viewport. Diagnose each symptom and propose fixes.",
+        "a": "All three are *expected* side effects of containment, not bugs in the browser — the teammate over-committed.\n\n1. **Element collapsed to 0px tall.** `strict` includes **size containment**, which sizes the box without its contents. The fix: either drop down to `contain: content` (which omits size), or, if size containment is actually wanted, give the element a definite size — explicit `height`, an `aspect-ratio`, or let `content-visibility` + `contain-intrinsic-size` supply a placeholder.\n\n2. **Tooltip clipped.** `paint` containment clips descendants to the box like `overflow: clip`, so an overflowing tooltip is cut off. Fixes: render the tooltip in a portal/`<dialog>` at the document root (outside the contained box), or remove `paint` from the containment for this element (e.g. use `contain: layout style`), or design the tooltip to stay within bounds.\n\n3. **`position: fixed` modal positioned relative to the box.** Both `layout` and `paint` containment make the element a **containing block for fixed/absolute descendants** — so a `fixed` child is now anchored to the contained box, not the viewport. Fix: move the modal out of the contained subtree (portal it to `<body>`), which is the standard pattern for overlays anyway.\n\nThe meta-lesson: `contain: strict` bundles four behaviors; when it breaks something, decompose it into individual flags (`layout`, `paint`, `style`, `size`) and keep only the ones whose side effects you can live with. Overlays and tooltips should be portaled regardless.",
+        "level": "senior"
+      },
+      {
+        "q": "How is `contain` related to container queries and `content-visibility`, and why can't you query a container that uses plain `contain: size`?",
+        "a": "Both higher-level features are *built on* containment. `container-type: inline-size` applies **inline-size containment** (plus style/layout) to establish a query container; `@container` rules then measure that container's inline size. `content-visibility: auto` implicitly applies **layout, paint, style, and size** containment to off-screen subtrees so the browser can skip rendering them, pairing with `contain-intrinsic-size` for a placeholder.\n\nYou generally use `container-type` rather than raw `contain` for queries because `container-type: size` (full size containment) collapses the box unless you give it a height — exactly the size-containment footgun — so the common, safe choice is `container-type: inline-size`, which only contains width and lets height grow with content. Plain `contain: size`/`inline-size` does *not* by itself register the element as a query container; `container-type` does additional bookkeeping (and `container-name` gives it a name). So while container queries depend on the same size-containment mechanics, you opt in through `container-type`, not `contain`, and you almost always want the inline-size variant to avoid collapse.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Isolating a live-updating widget so its reflows don't jank the page",
+        "html": "<main class=\"dashboard\">\n  <aside class=\"sidebar\">Nav that should NOT reflow when the ticker updates.</aside>\n  <section class=\"feed\">\n    <article class=\"widget\">\n      <h3>Live ticker</h3>\n      <p class=\"price\">$128.40</p>\n      <p class=\"note\">Updates every 250ms via JS textContent.</p>\n    </article>\n    <article class=\"widget\"><h3>Card B</h3><p>Static content.</p></article>\n    <article class=\"widget\"><h3>Card C</h3><p>Static content.</p></article>\n  </section>\n</main>",
+        "css": ".dashboard { display: flex; gap: 1rem; font: 16px/1.5 system-ui, sans-serif; }\n.sidebar { flex: 0 0 200px; }\n.feed { flex: 1; display: grid; gap: 1rem; }\n.widget {\n  /* The contract: each card is independent. A reflow/repaint inside\n     one widget cannot dirty the sidebar or the other cards. */\n  contain: content;        /* layout + paint + style (no size = safe) */\n  border: 1px solid #d0d7de;\n  border-radius: 8px;\n  padding: 1rem;\n}\n.price { font-size: 1.75rem; font-weight: 700; margin: .25rem 0; }",
+        "explanation": "When JS swaps the ticker's text every 250ms, the text may change width and trigger layout. Without containment that reflow can bubble up through `.feed`, `.dashboard`, and re-check the sidebar. With `contain: content`, the engine knows the change is sealed inside `.widget`, so it scopes the reflow and repaint to that one card. In Chrome DevTools' Rendering tab, enable **Paint flashing** and watch the green repaint rectangle stay inside the contained widget instead of flashing across the layout. `content` (not `strict`) is used so the card still grows to fit its content — no collapse."
+      },
+      {
+        "title": "A safe responsive component using inline-size containment (container query)",
+        "html": "<div class=\"card-grid\">\n  <article class=\"media-card\">\n    <img class=\"media-card__img\" alt=\"\" src=\"#\">\n    <div class=\"media-card__body\">\n      <h3 class=\"media-card__title\">Adapts to its own width</h3>\n      <p>Wide container -> horizontal layout. Narrow -> stacked.</p>\n    </div>\n  </article>\n</div>",
+        "css": ".card-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));\n  gap: 1rem;\n}\n.media-card {\n  /* Establishes a query container via INLINE-SIZE containment.\n     Width is contained (queryable); height still grows to content,\n     so the card never collapses. */\n  container-type: inline-size;\n  container-name: media;\n  border: 1px solid #d0d7de; border-radius: 10px; overflow: hidden;\n}\n.media-card__img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background:#eef; }\n.media-card__body { padding: 1rem; }\n@container media (min-width: 420px) {\n  .media-card { display: grid; grid-template-columns: 160px 1fr; }\n  .media-card__img { aspect-ratio: 1; height: 100%; }\n}",
+        "explanation": "`container-type: inline-size` applies inline-size containment so the card's *width* is established by the grid and becomes queryable, while its *height* still grows to fit content (avoiding the size-containment collapse you'd get from `container-type: size`). The `@container media (min-width: 420px)` rule then re-lays the card based on its own width, not the viewport — so the same component adapts whether it's in a wide hero slot or a narrow sidebar. This is the canonical, safe way containment shows up in modern layout code."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `contain: strict` (or `contain: size`) on an auto-height element, which collapses it to 0px because size containment ignores the contents.",
+        "fix": "Use `contain: content` for most components (it omits size). Only add size/strict when the element has a definite size — an explicit `height`, an `aspect-ratio`, or sizing managed by `content-visibility` + `contain-intrinsic-size`."
+      },
+      {
+        "mistake": "Putting `contain: paint` (or `content`/`strict`) on a card that has an overflowing tooltip, dropdown, or focus ring, then being surprised it's clipped.",
+        "fix": "Paint containment clips like `overflow: clip`. Portal overlays (tooltips, menus, modals) to the document root with `<dialog>`/a portal, or use a containment set without `paint` (e.g. `contain: layout style`) for that element."
+      },
+      {
+        "mistake": "Forgetting that `layout`/`paint` containment makes the element a containing block, so a descendant `position: fixed` modal anchors to the box instead of the viewport.",
+        "fix": "Render `position: fixed` overlays outside the contained subtree (portal to `<body>`). This is the recommended overlay pattern anyway and sidesteps the containing-block surprise entirely."
+      },
+      {
+        "mistake": "Sprinkling `contain` on hundreds of tiny elements (every list item, every span) as a blanket 'performance' move.",
+        "fix": "Containment is coarse-grained; the bookkeeping (new stacking contexts, formatting contexts, clip boxes) can cost more than it saves on trivial elements. Apply it to large, independent, frequently-updating subtrees and measure before/after in the Performance panel."
+      },
+      {
+        "mistake": "Assuming `contain: style` will scope all style effects or sandbox a component's CSS like Shadow DOM.",
+        "fix": "`style` containment only scopes counters and quotes — it is NOT style encapsulation. For true style isolation use Shadow DOM, CSS Modules, or scoped/cascade-layer strategies."
+      }
+    ],
+    "performance": "**The cost model.** `contain` is a pure performance hint with no visual output of its own (aside from the deterministic clipping/containing-block/stacking side effects). Its value is *negative work*: it shrinks the blast radius of the rendering pipeline. A change inside a contained subtree can be confined to that subtree's style recalc, layout, and paint, instead of cascading to ancestors and siblings. On big, dynamic pages this turns document-wide reflows into local ones and can be the difference between dropped frames and 60fps.\n\n**Which stage each flag saves.** `style` narrows *style recalc* scope; `layout` and `size`/`inline-size` confine *reflow*; `paint` confines *paint invalidation* and lets the browser skip painting off-screen subtrees entirely. Combine the flags you can honestly promise — usually `content` for general components, `inline-size` (via `container-type`) for query containers, and `strict` only for fixed-size items.\n\n**There is overhead.** Every containment box can create new stacking/formatting contexts and a clip; on tiny or numerous elements that bookkeeping can outweigh the savings. Containment is coarse-grained — best applied to a handful of large, independent, churny subtrees, not to every node.\n\n**How to measure in Chrome DevTools.** Open the **Performance** panel, record while the page updates, and inspect the flame chart: look at total time in the purple **Layout** (Recalculate Layout) and green **Paint** tracks before vs. after adding `contain`. Watch for **'Forced reflow'** warnings and long *Recalculate Style* / *Layout* events. Use the **Rendering** drawer (Cmd/Ctrl+Shift+P → 'Show Rendering') and toggle **Paint flashing** — the green repaint rectangles should shrink to the contained box once paint containment is applied. **Layer borders** and the **Layers** panel show whether containment promoted the element to its own compositor layer. In Firefox, the Performance profiler's *Reflow* and *Styles* markers tell the same story. Always validate that you actually reduced Layout/Paint time and didn't just add stacking-context overhead."
+  ,
+    "browserCompat": "CSS Containment Level 1 (`contain: none | strict | content | size | layout | style | paint`) is **Baseline: Widely available** — supported across Chrome/Edge (since 52), Firefox (since 69), and Safari (since 15.4 / 2022), so plain `contain` is safe to use unprefixed in 2026.\n\n`inline-size` containment (Containment Level 2) is also broadly supported in current Chromium, Firefox, and Safari and is the value that powers container queries; verify exact versions on MDN/caniuse if you must support very old Safari. `container-type`/`container-name` and `@container` are Baseline newly-to-widely available (Chrome/Edge 105, Safari 16, Firefox 110) — effectively safe across up-to-date browsers in 2026, with graceful degradation possible via fallbacks.\n\n**Graceful degradation.** `contain` is a hint: a browser that ignores it simply renders correctly (just without the optimization), so there is no visual breakage and no vendor prefix is needed. The risky part is never *support* but *misuse* — the size-containment collapse and paint clipping behave identically everywhere, so test those. Use `CSS.supports('contain', 'content')` / `CSS.supports('container-type', 'inline-size')` if you need to branch behavior in JS. Be mindful that the deterministic side effects (containing block for fixed/abs, stacking context, clip) are part of the spec and consistent across engines — design around them rather than expecting browser-specific behavior."
+  ,
+    "bestPractices": [
+      "Default to `contain: content` for independent, frequently-updating components — it isolates layout/paint/style without the size-collapse risk.",
+      "Only use `contain: strict` or `size` when the element already has a definite size (explicit height, `aspect-ratio`, or `content-visibility` + `contain-intrinsic-size`).",
+      "Prefer `container-type: inline-size` over `contain: size` for query containers so the block axis grows and the box never collapses.",
+      "Portal overlays (tooltips, dropdowns, modals, `position: fixed`) outside contained subtrees — paint containment clips and layout/paint containment becomes their containing block.",
+      "Apply containment to a few large, churny subtrees, not to hundreds of tiny nodes; the stacking/formatting/clip bookkeeping has a cost.",
+      "Measure before and after in the Performance panel (Layout + Paint time) and with Rendering > Paint flashing; never assume a hint helped.",
+      "Decompose `strict`/`content` into individual flags (`layout`, `paint`, `style`, `size`) when one of their side effects breaks something, keeping only the flags you can honestly promise.",
+      "Remember `contain: style` only scopes counters/quotes — reach for Shadow DOM / CSS Modules for real style encapsulation."
+    ],
+    "relatedConcepts": ["content-visibility", "reflow", "paint", "composite", "render-tree", "container-queries", "performance-optimization", "gpu-acceleration", "stacking-context", "devtools"],
+    "exercises": [
+      "Build a 3-card dashboard where one card updates its text every 250ms with JS. Record the Performance panel with and without `contain: content` on the cards and compare total Layout + Paint time.",
+      "Reproduce the size-containment collapse: apply `contain: strict` to an auto-height element, watch it collapse to 0px, then fix it three different ways (drop to `content`, add an explicit height, add `aspect-ratio`).",
+      "Add `contain: paint` to a card with an overflowing tooltip, observe the clipping, then fix it by portaling the tooltip to the document root.",
+      "Convert a viewport media-query component to a container-query component using `container-type: inline-size`, and prove it adapts to a narrow sidebar vs a wide main column.",
+      "Enable Rendering > Paint flashing in DevTools and confirm the repaint rectangle shrinks to the contained box once paint containment is applied.",
+      "Place a `position: fixed` modal inside an element with `contain: layout`, observe it anchoring to the box instead of the viewport, then portal it out to fix it."
+    ],
+    "miniChallenge": {
+      "prompt": "You have a notifications panel whose items update independently and sometimes show an overflowing 'unread' badge that escapes the item. Make each item an isolated containment box so an update to one item can't reflow the others, BUT keep the badge visible (not clipped) and make sure the item still grows to fit its text (no collapse). The starter CSS has the wrong containment.",
+      "starterHtml": "<ul class=\"notifs\">\n  <li class=\"notif\">\n    <span class=\"badge\">12</span>\n    <p class=\"notif__text\">Your build finished. This line can wrap to multiple lines and the item must grow to fit it.</p>\n  </li>\n  <li class=\"notif\"><span class=\"badge\">3</span><p class=\"notif__text\">New comment on your PR.</p></li>\n</ul>",
+      "starterCss": ".notifs { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; font: 15px/1.45 system-ui, sans-serif; }\n.notif {\n  position: relative;\n  border: 1px solid #d0d7de; border-radius: 8px; padding: .75rem 1rem;\n  /* WRONG: this collapses the item AND clips the badge */\n  contain: strict;\n}\n.badge {\n  position: absolute; top: -8px; left: -8px;\n  background: #cf222e; color: #fff; border-radius: 999px;\n  padding: 2px 7px; font-size: 12px; font-weight: 700;\n}",
+      "solution": ".notifs { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; font: 15px/1.45 system-ui, sans-serif; }\n.notif {\n  position: relative;\n  border: 1px solid #d0d7de; border-radius: 8px; padding: .75rem 1rem;\n  /* layout + style isolation, but NO paint (so the badge isn't\n     clipped) and NO size (so the item grows to fit its text). */\n  contain: layout style;\n}\n.badge {\n  position: absolute; top: -8px; left: -8px;\n  background: #cf222e; color: #fff; border-radius: 999px;\n  padding: 2px 7px; font-size: 12px; font-weight: 700;\n}",
+      "hint": "`strict` = size + layout + paint + style. `size` collapses the auto-height item; `paint` clips the overflowing badge. Drop both and keep only `layout style` to isolate reflows while letting the box grow and the badge overflow."
+    },
+    "cheatSheet": [
+      { "item": "contain: content;", "note": "= layout paint style (NO size). Safe everyday isolation for independent components." },
+      { "item": "contain: strict;", "note": "= size layout paint style. Max optimization; collapses the box unless it has a definite size." },
+      { "item": "contain: layout;", "note": "Reflow stops at the box. Makes it a containing block + BFC + stacking context." },
+      { "item": "contain: paint;", "note": "Clips to box (like overflow: clip), skips off-screen paint. Watch out: clips tooltips." },
+      { "item": "contain: size;", "note": "Sizes box ignoring contents -> intrinsic size 0. Needs explicit size or it collapses." },
+      { "item": "contain: inline-size;", "note": "Width contained, height grows. Basis of container queries; never collapses on its own." },
+      { "item": "container-type: inline-size;", "note": "Preferred way to opt into size containment for @container — safe, no collapse." },
+      { "item": "content-visibility: auto;", "note": "Implies layout/paint/style + size containment to skip off-screen rendering." },
+      { "item": "CSS.supports('contain','content')", "note": "Feature-detect before branching JS behavior (degrades gracefully anyway)." },
+      { "item": "DevTools > Rendering > Paint flashing", "note": "Confirm paint containment shrinks the repaint rectangle to the contained box." }
+    ],
+    "summary": "- `contain` is a performance contract: you promise a subtree is independent, and the browser scopes style/layout/paint/size work to that box, shrinking the blast radius of reflows and repaints.\n- Five flags — `style`, `layout`, `paint`, `size`, `inline-size` — plus aliases `content` (layout+paint+style) and `strict` (adds size). Default to `content`; it's the safe choice.\n- `size`/`strict` collapse the box because they ignore contents; only use them with a definite size. `paint` clips overflow; `layout`/`paint` make the element a containing block for fixed/abs descendants.\n- It's the foundation of modern features: `container-type: inline-size` (container queries) and `content-visibility: auto` (skip off-screen rendering) are both built on containment.\n- Apply it to a few large, churny subtrees, portal overlays out of them, and always measure Layout/Paint deltas in the Performance panel and Rendering > Paint flashing.\n- `contain` is Baseline widely-available in 2026, needs no prefix, and degrades gracefully (ignored = still correct, just unoptimized)."
+  },
+  "demos": ["live-editor"]
+}

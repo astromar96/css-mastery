@@ -1,0 +1,171 @@
+{
+  "id": "flex-sizing",
+  "category": "flexbox",
+  "title": "Flex Sizing",
+  "icon": "📊",
+  "level": "advanced",
+  "summary": "Master how flex-grow, flex-shrink, and flex-basis resolve final item sizes along the main axis.",
+  "tags": ["flexbox", "flex-grow", "flex-shrink", "flex-basis", "sizing", "main-axis", "layout"],
+  "sections": {
+    "definition": "Flex sizing is the set of rules that decide how much space each flex item takes along the **main axis** (the row/column direction of a flex container). It is controlled by three properties on the items — `flex-grow`, `flex-shrink`, `flex-basis` — usually written together with the `flex` shorthand.\n\nThe mental model: every item starts at a **base size** (its `flex-basis`). The container adds up those base sizes and compares the total to the available space. If there's leftover space, items **grow** to fill it (weighted by `flex-grow`). If items overflow, they **shrink** to fit (weighted by `flex-shrink` *and* their base size).\n\nSo `flex-basis` is the starting point, `flex-grow` is the \"claim leftover space\" weight, and `flex-shrink` is the \"give back overflow\" weight. The final rendered size is a negotiation between these three, bounded by `min-width`/`max-width` (or the inline equivalents on the cross axis).\n\nThis is the single most-tested Flexbox topic in senior interviews because the resolution algorithm is non-obvious — especially that shrinking is weighted by basis, and that `min-width: auto` silently blocks shrinking.",
+    "whyItExists": "Before Flexbox, distributing space among a row of boxes meant `float` hacks, `display: table-cell`, or JavaScript that measured elements and set pixel widths on resize. None of these could say \"these three boxes should share the leftover space, 2:1:1\" without manual math, and none handled overflow gracefully.\n\nThe deeper problem is that classic CSS sizing was **content-out or fixed**: a box was as wide as its content or a width you hard-coded. There was no first-class way to express *relative, space-aware* sizing — \"take a third of whatever's left after the sidebar.\" Designers wanted fluid layouts; developers wanted to stop writing resize handlers.\n\nFlex sizing introduced a constraint-solving model baked into layout: declare each item's *appetite* for extra space and *willingness* to shrink, and the browser solves the system on every layout pass. It made fluid, content-aware, responsive rows trivial — and later, CSS Grid borrowed the same `fr`-unit idea for track sizing.",
+    "howItWorks": "The flex layout algorithm resolves main-axis sizes in a defined order (per CSS Flexible Box Layout Module Level 1, §9.7 \"Resolving Flexible Lengths\"):\n\n1. **Determine the base size.** For each item, resolve `flex-basis`. If it's `auto`, use the item's main-size property (`width`/`height`) if set, otherwise its `content` / max-content size. If `flex-basis: content`, always use the content size.\n2. **Determine the hypothetical main size.** Clamp the base size by the item's `min`/`max` main-size constraints. This clamped value is the item's starting point.\n3. **Determine free space.** Sum all hypothetical main sizes (plus margins/gaps) and subtract from the container's inner main size. Positive = free space (grow); negative = overflow (shrink).\n4. **Distribute.**\n   - *Growing* (free space > 0): each flexible item gets `freeSpace × (item.grow / sumOfGrows)`. If all grows are 0, nothing grows and free space stays as gap after the items.\n   - *Shrinking* (free space < 0): distribution is weighted by **`flex-shrink × flex-basis`** (the *scaled* shrink factor), so larger items give up more. This is the part people forget.\n5. **Clamp and freeze.** After distribution, clamp each item to its `min`/`max`. Any item that hit a constraint is \"frozen\" and removed from the pool; the remaining free space is redistributed among unfrozen items. This loop repeats until everything is frozen or no free space remains.\n\nTwo gotchas baked into the algorithm: (a) the default `min-width`/`min-height` of a flex item is **`auto`**, not `0`, which means an item won't shrink below its content's min-content size unless you override it; (b) `flex-basis` takes priority over `width` when both are set and basis isn't `auto`.",
+    "syntax": [
+      {
+        "caption": "The flex shorthand and its three longhands",
+        "lang": "css",
+        "code": ".item {\n  /* longhand */\n  flex-grow: 1;      /* claim leftover space, weight */\n  flex-shrink: 1;    /* give back overflow, weight */\n  flex-basis: 0%;    /* starting size before grow/shrink */\n\n  /* equivalent shorthand: grow shrink basis */\n  flex: 1 1 0%;\n}\n\n/* Common shorthand keywords */\n.a { flex: initial; }  /* 0 1 auto  — default; size to content, can shrink */\n.b { flex: auto;    }  /* 1 1 auto  — size to content, grow & shrink */\n.c { flex: none;    }  /* 0 0 auto  — fully inflexible, size to content */\n.d { flex: 1;       }  /* 1 1 0%    — equal shares of the row */"
+      },
+      {
+        "caption": "Single-number flex resets basis to 0% (a frequent surprise)",
+        "lang": "css",
+        "code": ".container { display: flex; }\n\n/* flex: 1  ===  flex: 1 1 0%  */\n.equal > * { flex: 1; }          /* truly equal columns */\n\n/* vs. keeping content as the base size */\n.content > * { flex: 1 1 auto; } /* bigger content -> bigger column */\n\n/* a two-value form: grow + basis (shrink defaults to 1) */\n.sidebar { flex: 0 240px; }      /* === flex: 0 1 240px */\n\n/* allow shrink-to-content but never grow */\n.tag { flex: 0 0 auto; }         /* === flex: none */"
+      },
+      {
+        "caption": "Unblocking shrink with min-width/min-inline-size",
+        "lang": "css",
+        "code": ".row { display: flex; gap: 12px; }\n\n/* By default min-width:auto stops items shrinking below content. */\n.row > .truncating {\n  flex: 1 1 0%;\n  min-width: 0;            /* let it shrink so overflow can clip */\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* Logical equivalent (preferred in 2026, RTL-safe) */\n.row > .truncating { min-inline-size: 0; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "flex-grow",
+        "values": "<number ≥ 0> (default 0)",
+        "description": "Unitless weight for distributing positive free space. 0 = never grow. Two items with grow 2 and 1 split leftover space 2:1, not their sizes 2:1."
+      },
+      {
+        "name": "flex-shrink",
+        "values": "<number ≥ 0> (default 1)",
+        "description": "Unitless weight for absorbing overflow. 0 = never shrink (item keeps basis and may overflow). Distribution is scaled by basis: effective weight = shrink × basis."
+      },
+      {
+        "name": "flex-basis",
+        "values": "auto | content | <length> | <percentage> (default auto)",
+        "description": "Starting main size before grow/shrink. auto defers to width/height; a length/% sets it directly and overrides width. Percentages resolve against the container's inner main size."
+      },
+      {
+        "name": "flex (shorthand)",
+        "values": "none | [ <grow> <shrink>? || <basis> ]",
+        "description": "Sets all three. A lone <number> sets grow and resets basis to 0. Keywords: initial=0 1 auto, auto=1 1 auto, none=0 0 auto."
+      },
+      {
+        "name": "min-width / min-inline-size",
+        "values": "auto | 0 | <length> | min-content | max-content",
+        "description": "Flex items default to auto, which floors shrinking at content min-size. Set 0 to allow full shrink (essential for text truncation and nested flex overflow)."
+      },
+      {
+        "name": "max-width / max-inline-size",
+        "values": "none | <length> | <percentage>",
+        "description": "Caps how far an item can grow. When hit, the item freezes and its share of free space is redistributed to other growing items."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Grow distributes leftover space by weight; shrink by scaled basis",
+        "ascii": "Container width = 600px,  3 items,  gap = 0\n\n--- GROW: bases 100+100+100=300, free=300 ---\nitem A flex:1   item B flex:2   item C flex:1   (weights 1:2:1)\n300px of free space split 75 / 150 / 75\n+----------+--------------+----------+\n| A 175px  |  B 250px     | C 175px  |\n+----------+--------------+----------+\n\n--- SHRINK: bases 400+200+200=800, overflow=200 ---\nall flex-shrink:1, scaled weight = shrink x basis\nweights 400:200:200 -> shrink 100 / 50 / 50\n+--------------+--------+--------+\n| A 300px      | B 150  | C 150  |   total = 600px\n+--------------+--------+--------+"
+      },
+      {
+        "caption": "Resolution pipeline for one layout pass",
+        "ascii": "flex-basis ──► base size\n                 │\n                 ▼\n        clamp by min/max ──► hypothetical main size\n                 │\n                 ▼\n  sum sizes, compare to container ──► free space (+/-)\n                 │\n        ┌────────┴────────┐\n        ▼                 ▼\n   free > 0           free < 0\n   GROW by            SHRINK by\n   grow weight        (shrink x basis)\n        │                 │\n        └────────┬────────┘\n                 ▼\n   clamp + freeze hit items, redistribute, repeat\n                 ▼\n            final size"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `flex: 1` expand to, and why does it make columns equal width even when their content differs?",
+        "a": "`flex: 1` is shorthand for `flex: 1 1 0%` — grow 1, shrink 1, **basis 0%**. The key is that single-number form resets the basis to `0%`, not `auto`.\n\nWith basis `0`, every item's starting size is effectively zero, so *all* of the container's space becomes free space. That free space is then distributed by grow weight. Since every item has grow 1, each gets an equal share — producing equal columns regardless of content.\n\nContrast with `flex: 1 1 auto` (or `flex: auto`): basis `auto` means each item starts at its content size, and only the *leftover* space after content is distributed equally. That makes columns with more content wider. So `flex: 1` = equal columns; `flex: auto` = content-weighted columns.",
+        "level": "junior"
+      },
+      {
+        "q": "Why won't my flex item shrink below its content, and how do I fix it?",
+        "a": "Because the initial `min-width` (or `min-height` in a column) of a flex item is **`auto`**, not `0`. The spec defines this automatic minimum size as roughly the item's `min-content` size — for a text run that's often the longest unbreakable word; for a flex item containing another flex/grid, it can be its content's intrinsic size.\n\nWhen the algorithm tries to shrink the item, it clamps at this automatic minimum, so the item refuses to go smaller and instead overflows its container (a classic cause of horizontal scrollbars in nested flex layouts).\n\nThe fix is to override it: `min-width: 0` (or the logical `min-inline-size: 0`). For text you usually pair it with `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`. In a `flex-direction: column`, set `min-height: 0` instead. This is one of the most common real-world Flexbox bugs, so being able to explain the *why* (automatic minimum size = auto) signals senior-level understanding.",
+        "level": "mid"
+      },
+      {
+        "q": "Two items both have `flex: 1 1 200px`, but one renders much wider than the other when the container is too small. Walk me through why.",
+        "a": "This is shrink weighting. When there's overflow, distribution is *not* equal even with equal `flex-shrink` — it's scaled by `flex-shrink × flex-basis`. With identical basis (200px) and shrink (1), the scaled weights are equal, so they'd shrink equally... unless something differs.\n\nThe usual culprit is a **min-size floor**. If one item contains a long unbreakable word or a fixed-width child, its automatic `min-width: auto` clamps it before it reaches its fair share. The algorithm freezes that item at its minimum, removes it from the pool, and redistributes the remaining overflow to the *other* item — which then shrinks far more. The result: one stays large, the other collapses.\n\nThe second possibility: different content gives different `min-content` sizes even with equal basis. Diagnosing this means: (1) check each item's min-content size, (2) set `min-width: 0` to confirm the floor is the cause, (3) if you genuinely need a minimum, set an explicit one. A staff-level answer mentions the freeze-and-redistribute loop in the resolution algorithm — items hitting constraints drop out and the remaining space is recomputed.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you use `flex-basis` over `width`, and what happens when both are set? How do percentages and `box-sizing` interact here?",
+        "a": "Prefer `flex-basis` when the size is the item's *main-axis* starting point in a flex context — it's axis-aware (it means width in a row, height in a column) and it's what the flex algorithm actually reads. Use `width` when you want a size that also applies outside flex contexts or for the cross axis.\n\nIf both `flex-basis` (non-`auto`) and `width` are set, **`flex-basis` wins** for the main size; `width` is ignored along the main axis (though `min-width`/`max-width` still clamp). If `flex-basis: auto`, the algorithm falls back to `width`/`height`.\n\nPercentage `flex-basis` resolves against the container's **inner** main size (content box). A subtle trap: if the container's main size is indefinite (e.g. height in a not-fully-sized column), percentage basis behaves like `auto`/content.\n\n`box-sizing` matters: `flex-basis` sets the size of the box per the item's `box-sizing`. With the common `box-sizing: border-box`, padding and border are *included* in the basis. With `content-box`, they're *added on top*, so `flex-basis: 100px` plus 20px padding yields a 120px item — a frequent source of \"my columns don't add up\" bugs. Senior tip: set `box-sizing: border-box` globally and reason about basis as the final box size.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Holy-grail-ish row: fixed sidebar + fluid main + capped aside",
+        "html": "<div class=\"app\">\n  <nav class=\"side\">Sidebar 240px</nav>\n  <main class=\"main\">Fluid main — grows to fill, shrinks with min-width:0</main>\n  <aside class=\"aside\">Aside (max 320)</aside>\n</div>",
+        "css": ".app {\n  display: flex;\n  gap: 16px;\n  box-sizing: border-box;\n  padding: 12px;\n  font: 14px/1.4 system-ui, sans-serif;\n}\n.app * { box-sizing: border-box; }\n\n.side {\n  flex: 0 0 240px;        /* never grow/shrink, fixed 240 */\n  background: #1e293b; color: #fff; padding: 12px; border-radius: 8px;\n}\n.main {\n  flex: 1 1 0%;           /* take all leftover space */\n  min-width: 0;           /* allow shrink + truncation */\n  background: #0ea5e9; color: #fff; padding: 12px; border-radius: 8px;\n}\n.aside {\n  flex: 1 1 240px;        /* grow, but... */\n  max-width: 320px;       /* ...freeze at 320 then give space back to main */\n  background: #6366f1; color: #fff; padding: 12px; border-radius: 8px;\n}",
+        "explanation": "Notice three different sizing intents in one row. The sidebar is `flex: 0 0 240px` — fully inflexible. The main column uses `flex: 1 1 0%` with `min-width: 0` so it both fills leftover space *and* can shrink without overflowing. The aside grows but its `max-width: 320px` makes it freeze once it hits the cap; the algorithm then redistributes the remaining free space to `.main`. Resize the frame: main absorbs the change, sidebar stays put, aside stops at 320."
+      },
+      {
+        "title": "Grow weights vs. basis-0 vs. content basis",
+        "html": "<p>flex: 1  (basis 0 — equal regardless of content)</p>\n<div class=\"row eq\">\n  <div>short</div>\n  <div>a much much much longer label here</div>\n  <div>mid</div>\n</div>\n<p>flex: auto  (basis auto — content-weighted)</p>\n<div class=\"row au\">\n  <div>short</div>\n  <div>a much much much longer label here</div>\n  <div>mid</div>\n</div>\n<p>weights 3:1:1</p>\n<div class=\"row w\">\n  <div class=\"g3\">grow 3</div>\n  <div>grow 1</div>\n  <div>grow 1</div>\n</div>",
+        "css": ".row {\n  display: flex; gap: 8px; margin-bottom: 14px;\n  font: 13px system-ui, sans-serif;\n}\n.row > div {\n  background: #14b8a6; color: #04201c; padding: 8px;\n  border-radius: 6px; white-space: nowrap; overflow: hidden;\n  text-overflow: ellipsis; min-width: 0;\n}\np { font: 12px monospace; margin: 6px 0; color: #475569; }\n\n.eq > div { flex: 1; }          /* 1 1 0%  -> equal thirds */\n.au > div { flex: auto; }       /* 1 1 auto -> wider = more content */\n.w  > div { flex: 1 1 0%; }\n.w .g3 { flex: 3 1 0%; }        /* gets 3/5 of the row */",
+        "explanation": "Three rows, same markup pattern, three behaviors. Row 1 (`flex: 1`) ignores content length and makes equal thirds because basis is 0. Row 2 (`flex: auto`) keeps content as the base size, so the long label gets a wider column. Row 3 shows pure grow weighting: the first item gets 3/5 of the available width, the others 1/5 each. The `min-width: 0` on every item lets the equal-thirds columns truncate cleanly instead of pushing the row wider than its container."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting `flex-grow` ratios to set item *sizes* in that ratio (e.g. thinking grow 2:1 makes items twice as wide).",
+        "fix": "Grow distributes only the *leftover* free space in that ratio, not total size. To make sizes 2:1, set `flex: 2 1 0%` vs `flex: 1 1 0%` (basis 0 so all space is free), or use explicit basis values. Account for the base sizes in your mental math."
+      },
+      {
+        "mistake": "Assuming `flex-shrink: 1` shrinks all items equally, then being surprised one item collapses while another stays large.",
+        "fix": "Shrink is scaled by `flex-shrink × flex-basis`, and items hitting their automatic `min-width: auto` freeze and redistribute overflow to others. Set `min-width: 0` where you need real shrinking, and remember larger-basis items give up more."
+      },
+      {
+        "mistake": "Writing `flex: 1` expecting columns to keep their content widths, then wondering why all columns became equal.",
+        "fix": "`flex: 1` resolves to `flex: 1 1 0%` — it zeroes the basis. If you want content-aware widths that still fill leftover space, use `flex: 1 1 auto` (or `flex: auto`). Use the explicit three-value form whenever intent matters."
+      },
+      {
+        "mistake": "Setting `flex-basis: 100px` on a `content-box` item with padding and getting a 100px+padding box that breaks the math.",
+        "fix": "Use `box-sizing: border-box` so `flex-basis` is the final box size including padding/border. Apply `*, *::before, *::after { box-sizing: border-box; }` and reason about basis as the rendered width."
+      }
+    ],
+    "performance": "Flex sizing is cheap per item but the resolution algorithm is iterative: the freeze-and-redistribute loop can run multiple passes when many items hit min/max constraints. For typical UIs (tens of items) this is negligible. For very large flex containers (hundreds to thousands of items, e.g. an un-virtualized list), each layout pass costs more than a simpler `block`/`grid` track layout, and any width change forces a full reflow of all items along the main axis.\n\nThe expensive trigger is **reflow**: changing any flex item's content, basis, grow/shrink, the container size, or adding/removing items re-runs the whole main-axis solve. Animating `flex-basis`/`flex-grow` animates layout — it runs on the main thread every frame and is not compositor-accelerated, so prefer animating `transform`/`opacity` for motion, and reserve flex changes for discrete state transitions.\n\nMeasure with DevTools Performance panel: look for long \"Layout\" (a.k.a. reflow) entries and the \"Layout Shift\" track. Chrome's Layout flame entries will show flex layout time. To reduce cost: virtualize huge lists, avoid `flex-wrap` recalculation churn during resize (debounce JS-driven size changes), and avoid percentage `flex-basis` chains that force repeated intrinsic-size computation. Honest takeaway: for 99% of layouts, flex sizing performance is a non-issue — optimize correctness and readability first.",
+    "browserCompat": "Flexbox sizing (`flex-grow`, `flex-shrink`, `flex-basis`, the `flex` shorthand) is **Baseline: Widely available** — supported in every modern engine for many years (Chrome, Edge, Firefox, Safari, and their mobile counterparts). You can use it without prefixes in 2026.\n\nThings to still know: very old WebKit/iOS Safari (pre-2017) used `-webkit-flex` and the legacy `box-flex` syntax — only relevant if you must support ancient devices; otherwise drop prefixes. The `min-width: auto` automatic minimum behavior shipped consistently years ago, but some pre-2015 builds defaulted differently — not a concern today.\n\nMobile Safari quirks worth remembering: percentage `flex-basis` against an indefinite main size (a column without a definite height) behaves like `auto`, and older iOS had bugs sizing flex items with `min-height` inside nested column flexes — modern iOS is fine. Logical properties (`min-inline-size`, `flex-basis` resolving on the inline axis) are widely supported. When in doubt about a specific edge, check caniuse.com rather than assuming; the core feature is rock-solid.",
+    "bestPractices": [
+      "Default to `box-sizing: border-box` everywhere so `flex-basis` equals the final rendered box size and your column math adds up.",
+      "Use the explicit three-value `flex: <grow> <shrink> <basis>` form in shared code — `flex: 1 1 0%` vs `flex: 1 1 auto` makes intent reviewable instead of relying on shorthand defaults.",
+      "Add `min-width: 0` (or `min-inline-size: 0` / `min-height: 0` in columns) to any flex item that must shrink or truncate text, since the default `min: auto` blocks shrinking.",
+      "Prefer `flex-basis` over `width` for an item's main-axis size in flex layouts; it's axis-aware and is what the algorithm actually reads.",
+      "Don't animate `flex-grow`/`flex-basis` for motion — animate `transform`/`opacity` instead; reserve flex changes for discrete layout state.",
+      "Reach for `flex: none` (`0 0 auto`) on truly fixed elements like icons, avatars, and fixed-width sidebars so they never grow or collapse.",
+      "Reason about grow as 'share of leftover space' and shrink as 'weighted by basis' — write a quick comment with the intended ratio when it isn't obvious.",
+      "For complex two-dimensional layouts, consider CSS Grid instead; use flex sizing for one-dimensional rows/columns where item appetite for space is the model you want."
+    ],
+    "relatedConcepts": ["flex-container", "flex-direction", "flex-wrap", "flex-alignment", "box-model", "grid-sizing", "min-max-clamp", "logical-properties"],
+    "exercises": [
+      "Build a 3-column row where the middle column is fixed at 200px and the outer two share the rest equally. Then swap so the outer two share it 2:1. Verify with the DevTools box overlay.",
+      "Create a header with a logo (fixed), a nav (content-sized, never shrinks), and a search box that fills all remaining space and truncates its placeholder when the window narrows. Use `min-width: 0` correctly.",
+      "Take three items with `flex: 1 1 200px` in a 500px container. Predict each final width before running it, then confirm. Now give one item a 180px-wide unbreakable word and re-predict, explaining the freeze/redistribute.",
+      "Demonstrate the `flex: 1` vs `flex: 1 1 auto` difference: build two identical rows with very different content lengths per item and explain why one is equal-width and the other is content-weighted.",
+      "Cap a growing item with `max-width` and add a sibling with `flex-grow: 1`. Resize the container and observe the capped item freeze while the sibling absorbs the rest. Then remove the cap and compare.",
+      "Convert a `float`-based 4-column card row (no Flexbox) into flex sizing that stays equal-width and wraps gracefully with `flex-wrap` and `flex: 1 1 220px`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a media-object toolbar: a fixed 48px avatar on the left, a flexible title in the middle that truncates with an ellipsis when space runs out, and a fixed 'Follow' button on the right that never shrinks. The avatar and button must keep their sizes; only the title should give way.",
+      "starterHtml": "<div class=\"bar\">\n  <img class=\"avatar\" alt=\"\" src=\"https://placehold.co/48\" />\n  <div class=\"title\">A really really really long display name that should truncate</div>\n  <button class=\"follow\">Follow</button>\n</div>",
+      "starterCss": ".bar {\n  display: flex;\n  gap: 12px;\n  align-items: center;\n  width: 320px;\n  padding: 10px;\n  border: 1px solid #cbd5e1;\n  border-radius: 10px;\n  font: 14px system-ui, sans-serif;\n}\n.avatar { /* TODO: fixed 48px, never flex */ }\n.title  { /* TODO: fill space but truncate */ }\n.follow { /* TODO: never shrink */ }",
+      "solution": ".bar {\n  display: flex;\n  gap: 12px;\n  align-items: center;\n  width: 320px;\n  padding: 10px;\n  border: 1px solid #cbd5e1;\n  border-radius: 10px;\n  font: 14px system-ui, sans-serif;\n  box-sizing: border-box;\n}\n.avatar {\n  flex: 0 0 48px;\n  width: 48px;\n  height: 48px;\n  border-radius: 50%;\n}\n.title {\n  flex: 1 1 0%;\n  min-width: 0;            /* the key: unblock shrinking */\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n.follow {\n  flex: none;              /* 0 0 auto — fixed to content */\n  padding: 8px 14px;\n  border: 0;\n  border-radius: 8px;\n  background: #2563eb;\n  color: #fff;\n}",
+      "hint": "The title won't truncate until you defeat its automatic minimum size — add `min-width: 0` alongside the overflow/ellipsis trio."
+    },
+    "cheatSheet": [
+      { "item": "flex: 1", "note": "= 1 1 0% — equal columns, content ignored" },
+      { "item": "flex: auto", "note": "= 1 1 auto — grow & shrink, base = content size" },
+      { "item": "flex: initial", "note": "= 0 1 auto — default; size to content, can shrink, won't grow" },
+      { "item": "flex: none", "note": "= 0 0 auto — fully rigid; use for icons/fixed sidebars" },
+      { "item": "flex: 0 0 240px", "note": "fixed-width item that never grows or shrinks" },
+      { "item": "flex: 1 1 0%", "note": "fill leftover space; with min-width:0, truncates" },
+      { "item": "min-width: 0", "note": "unblocks shrink/truncation (default is auto, not 0)" },
+      { "item": "grow weight", "note": "shares of *leftover* free space, not total size" },
+      { "item": "shrink weight", "note": "scaled by flex-shrink × flex-basis (bigger gives more)" },
+      { "item": "flex-basis vs width", "note": "non-auto basis wins on main axis; basis is axis-aware" },
+      { "item": "box-sizing: border-box", "note": "make flex-basis include padding/border for clean math" },
+      { "item": "% flex-basis", "note": "resolves vs container inner main size; acts like auto if indefinite" }
+    ],
+    "summary": "- **Three knobs:** `flex-basis` is the starting size, `flex-grow` claims leftover space (by weight), `flex-shrink` absorbs overflow (weighted by basis). The `flex` shorthand sets all three.\n- **`flex: 1` = `1 1 0%`** (equal columns); **`flex: auto` = `1 1 auto`** (content-weighted). Know the difference cold.\n- **Grow distributes only leftover space**, not total size; **shrink is scaled by `shrink × basis`**, so larger items give up more.\n- **`min-width: auto` is the default** and silently blocks shrinking/truncation — set `min-width: 0` (or the logical/column equivalent) to fix the #1 real-world flex bug.\n- **`flex-basis` beats `width`** on the main axis and is axis-aware; pair with `box-sizing: border-box` so the math adds up.\n- The algorithm **clamps to min/max, freezes constrained items, and redistributes** — that loop explains most 'why is this size weird' puzzles."
+  },
+  "demos": ["flexbox-playground"]
+}

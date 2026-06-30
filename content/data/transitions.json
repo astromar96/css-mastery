@@ -1,0 +1,176 @@
+{
+  "id": "transitions",
+  "category": "animation",
+  "title": "Transitions",
+  "icon": "🎚️",
+  "level": "intermediate",
+  "summary": "Animate a property smoothly between two states over time when its value changes — no keyframes required.",
+  "tags": ["transition", "animation", "easing", "timing-function", "interpolation", "hover", "performance"],
+  "sections": {
+    "definition": "A CSS **transition** tells the browser: \"when this property's value changes, don't snap to the new value instantly — interpolate from the old value to the new value over a span of time.\" You declare the transition once on the element, and it fires automatically every time the property changes (via `:hover`, a toggled class, a media query, an inline-style update from JS, etc.).\n\nThink of it as the browser tweening between two static states. Unlike `@keyframes` animations, a transition has no timeline of its own — it has exactly two endpoints (the value *before* the change and the value *after*) and the browser fills in the frames in between.\n\nThe four knobs are: **which** property to animate (`transition-property`), **how long** it takes (`transition-duration`), **the speed curve** (`transition-timing-function`), and **how long to wait first** (`transition-delay`). The `transition` shorthand bundles all four.\n\nCrucially, a transition only animates when something changes the property *and* the property is one the browser knows how to interpolate (a number, length, color, transform, etc.). It cannot animate to/from `auto`, `display`, or other discrete values — at least not without the modern `allow-discrete` opt-in.",
+    "whyItExists": "Before transitions (CSS2 era), any state change was instantaneous. A button changing color on hover *snapped*. To get smooth motion you had to animate with JavaScript: a `setInterval`/`requestAnimationFrame` loop nudging a style value by a few pixels each frame, plus hand-rolled easing math. This was verbose, easy to get wrong (janky timing, dropped frames, memory leaks from un-cleared intervals), and ran on the main thread.\n\nCSS Transitions (shipped in browsers around 2009-2011, prefixed at first) moved the tweening into the browser's rendering engine. You declare intent declaratively; the engine handles frame scheduling, easing interpolation, and — for compositable properties like `transform` and `opacity` — can run the whole thing off the main thread on the compositor. The result is less code, fewer bugs, and smoother motion.\n\nThey exist to cover the most common 90% case: animating *between two states*. When you need multiple intermediate steps, looping, or fine-grained control, you reach for `@keyframes` animations instead. Transitions are the right tool whenever a change has a clear \"from\" and \"to\".",
+    "howItWorks": "When a style change occurs, the browser runs the **transition start algorithm** for each property listed in `transition-property`:\n\n1. **Compute before/after values.** The engine has the property's *computed value* before the change (the \"before-change style\") and after (the \"after-change style\").\n2. **Check interpolability.** If the two values can be interpolated (same type, both numeric/length/color/transform list of compatible shape) and the property is animatable, a transition is created. Otherwise the value jumps instantly (unless `transition-behavior: allow-discrete` is set, which makes discrete properties flip at the 50% mark).\n3. **Build a transition.** It records start value, end value, duration, delay, and timing function, then advances a per-frame interpolation. The timing function maps elapsed-time fraction `t∈[0,1]` to an output progress, which indexes between start and end.\n4. **Frame loop.** Each display frame, the browser samples the timing function at the current time, computes the interpolated value, and applies it. For `transform`/`opacity`/`filter` on a composited layer, this can happen on the compositor thread without layout/paint.\n5. **Interruption (reversing).** If the property changes again mid-transition, the running transition is *replaced*: the current interpolated value becomes the new start value, so motion reverses smoothly rather than jumping. This is the killer feature versus naive JS.\n\nDelay can be negative, which starts the transition as if it had already been running for that long. `transition-property: all` watches every animatable property, which is convenient but can cause surprise transitions and extra work — prefer naming properties explicitly.",
+    "syntax": [
+      {
+        "caption": "Longhand: all four properties spelled out",
+        "lang": "css",
+        "code": ".box {\n  transition-property: transform, background-color;\n  transition-duration: 300ms, 150ms;\n  transition-timing-function: ease-out, linear;\n  transition-delay: 0s, 100ms;\n}\n\n/* The lists pair up by index:\n   transform   -> 300ms ease-out, no delay\n   background  -> 150ms linear,  100ms delay */"
+      },
+      {
+        "caption": "Shorthand: property duration timing-function delay, comma-separated per property",
+        "lang": "css",
+        "code": "/* Single property */\n.btn {\n  transition: background-color 200ms ease-in-out;\n}\n\n/* Multiple properties, each its own track */\n.card {\n  transition:\n    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),\n    box-shadow 300ms ease-out 50ms;\n}\n\n/* Order rule: the FIRST time value is duration,\n   the SECOND time value is delay. */"
+      },
+      {
+        "caption": "Animating from display:none with allow-discrete (modern, 2024+)",
+        "lang": "css",
+        "code": ".popover {\n  opacity: 0;\n  transition: opacity 200ms, display 200ms allow-discrete;\n}\n\n.popover.open {\n  display: block;\n  opacity: 1;\n}\n\n/* @starting-style provides the \"before-open\" values\n   so the element can transition IN on first render. */\n@starting-style {\n  .popover.open { opacity: 0; }\n}"
+      },
+      {
+        "caption": "Triggering a transition from JavaScript by toggling a class",
+        "lang": "js",
+        "code": "const card = document.querySelector('.card');\n\n// CSS defines `.card { transition: transform 300ms ease; }`\n// Toggling the class changes transform -> transition fires.\nbutton.addEventListener('click', () => {\n  card.classList.toggle('is-flipped');\n});\n\n// Listen for completion (fires once per property):\ncard.addEventListener('transitionend', (e) => {\n  if (e.propertyName === 'transform') console.log('flip done');\n});"
+      }
+    ],
+    "properties": [
+      {
+        "name": "transition-property",
+        "values": "none | all | <custom-ident>#  (e.g. opacity, transform)",
+        "description": "Which property/properties to watch and animate. `all` watches everything animatable; naming properties is faster and avoids surprises. Custom properties (`--x`) need `@property` with a type to be interpolated."
+      },
+      {
+        "name": "transition-duration",
+        "values": "<time>#  (s or ms, must be >= 0)",
+        "description": "How long each transition runs. 0s (the default) means no transition. A list pairs by index with transition-property."
+      },
+      {
+        "name": "transition-timing-function",
+        "values": "ease | linear | ease-in | ease-out | ease-in-out | step-start | step-end | steps(n[,pos]) | cubic-bezier(x1,y1,x2,y2) | linear(...)",
+        "description": "The easing curve mapping elapsed time to progress. `cubic-bezier` allows custom curves (y may overshoot >1 for bounce). `linear()` (2023+) approximates arbitrary curves with control points."
+      },
+      {
+        "name": "transition-delay",
+        "values": "<time>#  (s or ms, may be negative)",
+        "description": "Wait before starting. Negative delay starts mid-curve (as if already running). Useful for staggering lists."
+      },
+      {
+        "name": "transition-behavior",
+        "values": "normal | allow-discrete",
+        "description": "When `allow-discrete`, lets discrete properties (display, content-visibility, overlay) participate — they flip at the appropriate end so visibility animations work with @starting-style. Baseline 2024."
+      },
+      {
+        "name": "transition (shorthand)",
+        "values": "[ <property> || <duration> || <timing-function> || <delay> ]#",
+        "description": "Bundles all of the above. First <time> = duration, second <time> = delay. Resets unspecified longhands to initial."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Anatomy of the transition shorthand value",
+        "ascii": "transition: transform  300ms  ease-out  100ms ;\n            ─────────  ─────  ───────  ─────\n               │         │       │        │\n          property   duration  timing   delay\n                     (1st time)         (2nd time)\n\nMultiple tracks are comma-separated:\n  transition: opacity 200ms linear,\n              transform 300ms ease-out 50ms;"
+      },
+      {
+        "caption": "Timing functions: progress (y) vs elapsed time (x)",
+        "ascii": "progress\n  1 |        linear      ease-out     ease-in\n    |        /          ____         |\n    |       /          /             |\n    |      /          /             /\n    |     /          /            _/\n    |    /          /          __/\n  0 |___/__________/_________/________ time\n    0            t                  1\n\n linear  : constant speed\n ease-out: fast start, slow finish (good for UI enters)\n ease-in : slow start, fast finish (good for UI exits)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between a CSS transition and a CSS animation (@keyframes)?",
+        "a": "A **transition** interpolates between exactly two states — the value before a change and the value after — and only fires *in response to* a change (hover, class toggle, JS style update). It has no concept of intermediate keyframes, can't loop, and can't run on its own.\n\nA **`@keyframes` animation** has its own timeline with any number of stops (0%, 50%, 100%, …), can iterate (`infinite`), alternate direction, pause, run on page load without a trigger, and play multiple property tracks within one timeline. \n\nRule of thumb: use a transition when there's a clear from/to driven by a state change; use an animation when you need multiple steps, looping, or autonomous playback. Both share the same timing-function vocabulary and both can be GPU-composited for `transform`/`opacity`.",
+        "level": "junior"
+      },
+      {
+        "q": "Which CSS properties are cheap to transition, and why? Name properties to avoid animating.",
+        "a": "The cheapest are **`transform`** and **`opacity`**, and to a degree **`filter`**. These can be handled by the **compositor thread**: the browser promotes the element to its own layer and the GPU re-composites it each frame without re-running layout or paint. So a `transform: translateX()` slide stays at 60/120fps even when the main thread is busy.\n\nAvoid transitioning **layout-triggering** properties: `width`, `height`, `top`/`left`/`right`/`bottom`, `margin`, `padding`, `font-size`. Each frame forces a **reflow** (recalculate geometry of this element and often its siblings/descendants), which is expensive and main-thread-bound. `color`, `background-color`, `box-shadow`, `border-color` skip layout but still trigger **paint** every frame — cheaper than reflow but not free; `box-shadow` in particular is a costly paint.\n\nTo move/resize without layout cost, animate `transform: translate()`/`scale()` instead of position/size. Use the **FLIP** technique (measure First/Last, invert with a transform, Play by transitioning to identity) when you must animate layout changes smoothly.",
+        "level": "mid"
+      },
+      {
+        "q": "Why can't you transition `height: auto`, and how do you smoothly expand a collapsible to its natural height?",
+        "a": "Transitions interpolate between two *resolved, computed* values. `auto` is not a length — the browser can't compute a numeric midpoint between `0px` and `auto`, so the change is discrete (it snaps).\n\nModern options:\n\n- **`interpolate-size: allow-keywords`** (2024+, Chromium first): set it on a container and you can transition `height: 0` ↔ `height: auto` directly. Check support; it's not Baseline-wide yet.\n- **`grid-template-rows: 0fr → 1fr`**: wrap content in a grid row and transition the `fr` track. Robust and broadly supported. The child needs `min-height: 0` and `overflow: hidden`.\n- **`max-height` hack**: transition `max-height` from `0` to a value larger than the content. Works everywhere but easing feels off (the curve runs against the overshoot) and a too-large max-height delays the visible start.\n- **`transform: scaleY()`**: cheapest (compositor) but distorts content; pair with a counter-scale on children or accept the squash. \n- **FLIP via JS**: measure target height, set explicit pixel height, transition to it, then reset to `auto` on `transitionend`.\n\nThe grid `0fr→1fr` trick is the best general-purpose answer today; mention `interpolate-size` as the emerging native fix.",
+        "level": "senior"
+      },
+      {
+        "q": "How do you animate an element in *and* out of `display: none`? Walk through `allow-discrete` and `@starting-style`.",
+        "a": "Historically impossible with pure CSS: `display: none` removes the element from the box tree, so there's nothing to transition, and on *appearance* the element's first rendered style *is* the final style, so there's no \"from\" to animate. People used JS (toggle a class one frame after un-hiding) or `visibility`+`opacity` (which keeps the element in layout).\n\nThe modern, JS-free approach uses two features:\n\n1. **`transition-behavior: allow-discrete`** lets discrete properties like `display` (and `overlay` for popovers/dialogs) participate. When hiding, `display` flips to `none` only *after* the other transitions finish (it's held at the visible value until the end). When showing, it flips to the visible value at the start.\n\n2. **`@starting-style`** provides the initial values to animate *from* the first time the element is rendered (or when it goes from `display:none` to displayed). Without it, the enter transition has no starting point and won't run.\n\n```css\n.menu {\n  opacity: 0;\n  transition: opacity 200ms, display 200ms allow-discrete;\n}\n.menu.open { display: block; opacity: 1; }\n@starting-style { .menu.open { opacity: 0; } }\n```\n\nThis is Baseline 2024 (Chromium, Safari, Firefox all shipped). For older browsers, fall back to the JS class-toggle pattern. Bonus senior detail: for top-layer elements (`<dialog>`, popover), also transition `overlay` with `allow-discrete` so the element stays in the top layer during its exit animation.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Button hover lift (compositor-friendly)",
+        "html": "<button class=\"lift\">Hover me</button>",
+        "css": ".lift {\n  padding: 12px 24px;\n  border: 0;\n  border-radius: 8px;\n  background: #4f46e5;\n  color: #fff;\n  font: 600 16px system-ui, sans-serif;\n  cursor: pointer;\n  /* Animate only compositor-friendly properties */\n  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),\n              box-shadow 180ms ease-out;\n  box-shadow: 0 1px 2px rgba(0,0,0,.2);\n}\n.lift:hover,\n.lift:focus-visible {\n  transform: translateY(-3px);\n  box-shadow: 0 8px 20px rgba(79,70,229,.4);\n}\n.lift:active {\n  transform: translateY(-1px);\n  transition-duration: 60ms; /* snappier press */\n}",
+        "explanation": "Notice the transition is declared on the **base** state, not the `:hover` — so it applies both entering *and* leaving hover. Animating `transform`/`box-shadow` keeps it off the layout path. The `:active` rule shortens the duration so the press feels immediate, while the release still uses the longer ease. `:focus-visible` gives keyboard users the same motion."
+      },
+      {
+        "title": "Smooth accordion using grid 0fr → 1fr",
+        "html": "<details class=\"acc\" open>\n  <summary>What is a transition?</summary>\n  <div class=\"acc__inner\">\n    <p>A transition interpolates a property between two states\n    when the value changes. This panel expands by animating a\n    grid row from 0fr to 1fr — no fixed height needed.</p>\n  </div>\n</details>",
+        "css": ".acc {\n  width: 320px;\n  border: 1px solid #ddd;\n  border-radius: 8px;\n  font: 15px system-ui, sans-serif;\n}\n.acc summary {\n  padding: 12px;\n  cursor: pointer;\n  font-weight: 600;\n  list-style: none;\n}\n/* The animated wrapper: a single collapsing grid row */\n.acc__inner {\n  display: grid;\n  grid-template-rows: 1fr;\n  transition: grid-template-rows 300ms ease;\n}\n.acc:not([open]) .acc__inner {\n  grid-template-rows: 0fr;\n}\n/* The grid child MUST clip and allow shrinking to 0 */\n.acc__inner > p {\n  overflow: hidden;\n  min-height: 0;\n  margin: 0;\n  padding: 0 12px 12px;\n}",
+        "explanation": "Transitioning `grid-template-rows` between `1fr` and `0fr` animates to natural content height without knowing it in advance — the thing `height: auto` can't do. The two non-negotiables: the child needs `overflow: hidden` (so text clips while shrinking) and `min-height: 0` (grid items default to `min-height: auto`, which refuses to go below content size). Toggle `[open]` to see it expand/collapse smoothly."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting the `transition` declaration on the `:hover` (or target) state instead of the base state, so it only animates on enter and snaps on leave.",
+        "fix": "Declare `transition` on the **base** selector. The browser uses the transition defined on the element *being changed to*; keeping it on the resting state means both directions animate. Put it on `:hover` only if you deliberately want a different curve entering vs leaving."
+      },
+      {
+        "mistake": "Using `transition: all` everywhere, causing unexpected animations (e.g. a layout shift on focus animates `width`) and extra work watching every property.",
+        "fix": "Name the exact properties: `transition: opacity 200ms, transform 200ms;`. It's faster, self-documenting, and prevents accidental tweens when unrelated properties change."
+      },
+      {
+        "mistake": "Trying to transition `height: auto`, `width: auto`, `display`, or to/from `none`/`auto` and being confused that nothing animates.",
+        "fix": "These are discrete or unresolved values. Animate `transform`/`max-height`/`grid-template-rows` instead, or opt into the modern primitives: `interpolate-size: allow-keywords` for `auto`, and `transition-behavior: allow-discrete` + `@starting-style` for `display`/visibility."
+      },
+      {
+        "mistake": "Animating `width`/`height`/`top`/`left` for movement, then wondering why it's janky under load.",
+        "fix": "Use `transform: translate()`/`scale()` instead. These run on the compositor and skip layout/paint. Reserve geometry properties for cases where compositor properties genuinely can't express the change, and consider FLIP."
+      }
+    ],
+    "performance": "The cost of a transition depends entirely on *which* property you animate, because that decides how much of the rendering pipeline re-runs each frame:\n\n- **Composite-only** (`transform`, `opacity`, and on most engines `filter`): the cheapest. The element gets its own GPU layer and frames are re-composited without layout or paint — often off the main thread, so they stay smooth even during JS work. This is the target you want.\n- **Paint** (`color`, `background-color`, `border-color`, `box-shadow`, `background-position`): no layout, but the element's layer is repainted every frame. Fine for small areas; `box-shadow` and large gradients are notably expensive to paint.\n- **Layout** (`width`, `height`, `margin`, `padding`, `top/left/right/bottom`, `font-size`, `line-height`): the worst. Each frame triggers a **reflow** that can cascade to ancestors/siblings, all on the main thread.\n\nMeasure with **DevTools → Performance**: record an interaction and look for purple **Layout** and green **Paint** bars during the transition; a clean composited transition shows mostly compositing on a separate track. The **Rendering** panel's *Paint flashing* and *Layer borders* overlays reveal what's repainting and what's promoted.\n\nUse `will-change: transform` *sparingly* to hint layer promotion before an animation, and remove it after — leaving it on permanently wastes GPU memory. Don't promote hundreds of elements. Finally, respect `prefers-reduced-motion: reduce` and cut or shorten transitions for users who ask for it.",
+    "browserCompat": "Core transitions (`transition`, all four longhands, `cubic-bezier`, `steps`) are **Baseline / universally supported** — no prefixes needed for years. You can drop `-webkit-`/`-moz-` prefixes entirely for modern targets.\n\nNewer pieces to check before relying on them:\n\n- **`transition-behavior: allow-discrete`** and **`@starting-style`** — Baseline 2024 (Chrome/Edge 117+, Safari 17.4+, Firefox 129+). Great support now; provide a JS fallback only if you must serve older browsers.\n- **`interpolate-size: allow-keywords`** (transition to/from `auto`) — shipped in Chromium (2024) but **not yet** in Safari/Firefox as of 2026; treat as progressive enhancement and keep the grid `0fr→1fr` fallback.\n- **`linear()` timing function** — Baseline 2023; widely available.\n- **`@property`-typed custom properties** so `--x` can be transitioned — broadly supported in Chromium and Safari; Firefox shipped it more recently. Verify on caniuse for your matrix.\n\nMobile Safari quirks: it has historically needed an explicit layer-promotion trigger (`transform: translateZ(0)` or `will-change`) for buttery `transform` transitions, and it sometimes flickers without `backface-visibility: hidden` during 3D transforms. Also, on iOS a transition can be interrupted by scroll momentum. When in doubt, check caniuse.com rather than guessing.",
+    "bestPractices": [
+      "Declare `transition` on the element's resting/base state, not on `:hover`/`.active`, so both directions animate.",
+      "Name specific properties instead of `transition: all` — faster and avoids accidental tweens.",
+      "Prefer `transform` and `opacity` for motion; they composite on the GPU and skip layout/paint.",
+      "Keep durations short for UI feedback (120-300ms); longer reads as sluggish. Use `ease-out` for things entering, `ease-in` for things leaving.",
+      "Honor `@media (prefers-reduced-motion: reduce)` by disabling or shortening non-essential transitions.",
+      "Use `will-change` only right before an animation and remove it after; never leave it on globally.",
+      "For expand/collapse to natural size, use `grid-template-rows: 0fr↔1fr` (with `min-height:0; overflow:hidden`) rather than animating `height: auto`.",
+      "Use `transitionend` (checking `e.propertyName`) to sequence follow-up logic, but guard for transitions that may be interrupted or never fire."
+    ],
+    "relatedConcepts": ["keyframe-animations", "transforms", "timing-functions", "will-change", "prefers-reduced-motion", "pseudo-classes", "custom-properties"],
+    "exercises": [
+      "Make a link whose underline grows from the center on hover using `transform: scaleX()` on a pseudo-element, transitioning over 200ms with `ease-out`. Ensure it shrinks back on leave.",
+      "Build a toggle switch: a 50px pill with a circular knob that slides left↔right via `transform: translateX()` and changes track color, all driven by a checkbox's `:checked` state.",
+      "Create a staggered list reveal: 5 items that fade+slide up on load, each delayed 80ms more than the previous using `transition-delay` (set per item with `--i` and `calc()`).",
+      "Convert a `max-height` accordion to the `grid-template-rows: 0fr→1fr` technique and compare the easing feel between the two.",
+      "Animate a `<dialog>` (or popover) in and out of `display:none` using `transition-behavior: allow-discrete`, `@starting-style`, and `overlay` — with no JavaScript beyond `showModal()`.",
+      "Add `@media (prefers-reduced-motion: reduce)` to one of the above and verify in DevTools' rendering emulation that motion is removed while state changes still apply instantly."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a card that flips 180° on hover to reveal a 'back' face. The flip must be smooth (animate the rotation), use 3D perspective, and only animate compositor-friendly properties. Both faces should be the same size and the back must be hidden until flipped.",
+      "starterHtml": "<div class=\"scene\">\n  <div class=\"card\">\n    <div class=\"face front\">Front</div>\n    <div class=\"face back\">Back</div>\n  </div>\n</div>",
+      "starterCss": ".scene {\n  width: 200px;\n  height: 260px;\n}\n.card {\n  width: 100%;\n  height: 100%;\n  position: relative;\n  /* TODO: enable 3D + transition the rotation */\n}\n.face {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  border-radius: 12px;\n  font: 600 20px system-ui, sans-serif;\n  /* TODO: hide the back of each face */\n}\n.front { background: #4f46e5; color: #fff; }\n.back  { background: #10b981; color: #fff; }",
+      "solution": ".scene {\n  width: 200px;\n  height: 260px;\n  perspective: 800px;\n}\n.card {\n  width: 100%;\n  height: 100%;\n  position: relative;\n  transform-style: preserve-3d;\n  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);\n}\n.scene:hover .card {\n  transform: rotateY(180deg);\n}\n.face {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  border-radius: 12px;\n  font: 600 20px system-ui, sans-serif;\n  backface-visibility: hidden;\n}\n.front { background: #4f46e5; color: #fff; }\n.back  {\n  background: #10b981;\n  color: #fff;\n  transform: rotateY(180deg);\n}",
+      "hint": "The container needs `perspective`, the rotating element needs `transform-style: preserve-3d` and the transition, and each face needs `backface-visibility: hidden`. Pre-rotate the back face 180° so it's correct once the card flips."
+    },
+    "cheatSheet": [
+      {"item": "transition: opacity 200ms ease;", "note": "Most common single-property shorthand. First time = duration."},
+      {"item": "transition: t 300ms ease 100ms;", "note": "Second time value is the DELAY."},
+      {"item": "transition: a 200ms, b 400ms;", "note": "Comma-separate independent tracks per property."},
+      {"item": "Put transition on the BASE state", "note": "Animates both enter and leave."},
+      {"item": "Animate transform / opacity", "note": "Compositor-only = smooth, no reflow."},
+      {"item": "Avoid width/height/top/left", "note": "These reflow every frame; use transform instead."},
+      {"item": "grid-template-rows: 0fr → 1fr", "note": "Animate to natural height (child needs overflow:hidden; min-height:0)."},
+      {"item": "transition-behavior: allow-discrete", "note": "+ @starting-style to animate display:none in/out."},
+      {"item": "cubic-bezier(0.22,1,0.36,1)", "note": "Nice springy ease-out for UI enters."},
+      {"item": "transitionend + e.propertyName", "note": "Run code after a specific property finishes."},
+      {"item": "@media (prefers-reduced-motion: reduce)", "note": "Disable/shorten motion for accessibility."},
+      {"item": "will-change: transform;", "note": "Promote a layer before animating; remove after."}
+    ],
+    "summary": "- A **transition** tweens a property between its before and after values when something changes it — two states only, no keyframes.\n- The shorthand order is **property duration timing-function delay**; the **first** time is duration, the **second** is delay; comma-separate per-property tracks.\n- Put the transition on the **base** state so both enter and leave animate, and **name properties** instead of using `all`.\n- For smooth, jank-free motion animate **`transform`/`opacity`** (compositor) and avoid layout-triggering geometry properties.\n- You can't transition `height:auto` or `display` directly — use **grid `0fr→1fr`**, or the modern **`interpolate-size`** / **`transition-behavior: allow-discrete` + `@starting-style`**.\n- Always respect **`prefers-reduced-motion`** and measure with DevTools Performance/Rendering panels."
+  },
+  "demos": ["transition-demo"]
+}

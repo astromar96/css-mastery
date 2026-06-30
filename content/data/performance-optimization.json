@@ -1,0 +1,265 @@
+{
+  "id": "performance-optimization",
+  "category": "rendering",
+  "title": "Performance Optimization",
+  "icon": "⚡",
+  "level": "advanced",
+  "summary": "Make CSS cheap: shrink critical bytes, avoid layout thrash, and keep per-frame work on the compositor.",
+  "tags": [
+    "performance",
+    "rendering",
+    "reflow",
+    "paint",
+    "composite",
+    "critical-css",
+    "devtools"
+  ],
+  "sections": {
+    "definition": "Performance optimization in CSS is the discipline of making the browser do *less work, later, and off the critical path*. It is not one trick — it spans the bytes you ship, the order you ship them in, and the per-frame cost of changing them at runtime.\n\nThree budgets matter. **Load budget**: how fast the first meaningful pixels appear (driven by critical CSS size, render-blocking requests, and font/image strategy). **Interaction budget**: how fast the page responds to input (driven by long main-thread tasks and forced synchronous layout). **Frame budget**: ~16.7ms at 60Hz, ~8.3ms at 120Hz, for *everything* — style, layout, paint, composite, plus your JS.\n\nThe mental model is the **pixel pipeline**: `JS → Style → Layout → Paint → Composite`. Every CSS change re-enters this pipeline at some stage. The whole game is to (a) re-enter as *late* as possible (composite-only is the dream), (b) make the region affected as *small* as possible (containment), and (c) avoid re-entering *synchronously* in the middle of a JS task (layout thrash).\n\nGood CSS performance is mostly about *what you avoid*: avoid animating layout-triggering properties, avoid reading geometry right after writing styles, avoid huge unscoped selectors that re-style the world, and avoid shipping CSS the first screen never uses.",
+    "whyItExists": "Render-blocking CSS and unbounded layout were the two original sins of slow pages. CSS is render-blocking by default: the browser will not paint until it has constructed the CSSOM, because painting before styles are known would cause a flash of unstyled content. So a single 200KB stylesheet on a 3G connection could delay *first paint* by seconds even though the first screen used 5% of it.\n\nThe second problem was runtime cost. Early sites animated `top`/`left`/`width` with timers; each tick forced **layout** (recomputing the geometry of potentially the whole document) then **paint** then **composite**, 30–60 times a second, on the same single thread that handles clicks and scroll. The result was jank and unresponsive pages.\n\n**Before:** one giant render-blocking stylesheet, animations that thrash layout, JS that reads `offsetHeight` in a loop right after mutating styles (forced synchronous layout, a.k.a. “layout thrashing”), and selectors so broad that a single class toggle re-styles thousands of nodes.\n\n**After:** inline the ~14KB of critical CSS for the first screen and lazy-load the rest; animate only `transform`/`opacity` so the work stays on the compositor; batch DOM reads then writes; scope expensive subtrees with `contain` and skip offscreen ones with `content-visibility`. The platform now also gives you Core Web Vitals (LCP, INP, CLS) as the shared scoreboard these techniques move.",
+    "howItWorks": "**The pixel pipeline, stage by stage — and the CSS that triggers each:**\n\n1. **Style (recalc):** the browser matches selectors against the DOM and computes the final value of every property for every affected element, producing computed styles. Triggered by adding/removing classes, changing inline styles, inserting nodes, or invalidating custom properties. Cost scales with `(elements affected) × (selector matching work)`. Complex descendant/sibling selectors and large custom-property dependency trees raise the per-element cost.\n\n2. **Layout (reflow):** using computed styles, the browser computes geometry — box sizes and positions — in document order, resolving the box model and flex/grid tracks. Triggered by any **geometric** property: `width`, `height`, `top/left`, `margin`, `padding`, `font-size`, `display`, adding text, etc. Layout is global by nature: changing one box can move its siblings, parents, and descendants. This is the most expensive stage to hit repeatedly.\n\n3. **Paint:** the browser fills in pixels into *paint records* / layers — text, colors, borders, shadows, images. Triggered by visual but non-geometric properties: `color`, `background`, `box-shadow`, `border-radius`, `outline`, `visibility`. Paint is rasterization cost; large paint areas and expensive effects (blurs, shadows) dominate.\n\n4. **Composite:** the GPU assembles the painted layers into the final frame, applying each layer’s `transform` and `opacity`. Triggered by `transform`, `opacity`, and scrolling. This is the *only* stage a `transform`/`opacity` change needs — no style-for-geometry, no layout, no repaint of content — which is why those two are the “free” animation properties.\n\n**Forced synchronous layout (the killer):** layout is normally *batched* — the browser invalidates and flushes once per frame. But if JS *reads* a geometry value (`offsetWidth`, `getBoundingClientRect()`, `getComputedStyle().height`, `scrollTop`) while the layout is dirty, the browser must flush layout *immediately, synchronously*, in the middle of your task. Do that in a loop interleaved with writes and you get O(n²) “layout thrashing.”\n\n**Loading mechanics:** `<link rel=\"stylesheet\">` is render-blocking; the browser also has a *preload scanner* that finds resources early. `@import` inside CSS is the slow path — it serializes requests (the importing sheet must download and parse before the imported one is even discovered). Inlining critical CSS removes a round-trip for the first paint; `media`-scoped or `print` links download non-render-blocking.",
+    "syntax": [
+      {
+        "caption": "Inline critical CSS, load the rest non-render-blocking",
+        "lang": "html",
+        "code": "<head>\n  <!-- ~14KB of above-the-fold CSS, no round trip -->\n  <style>/* critical: header, hero, layout shell */</style>\n\n  <!-- Rest loads without blocking first paint, then applies -->\n  <link rel=\"preload\" href=\"/main.css\" as=\"style\"\n        onload=\"this.rel='stylesheet'\">\n  <noscript><link rel=\"stylesheet\" href=\"/main.css\"></noscript>\n</head>"
+      },
+      {
+        "caption": "Composite-only animation vs the expensive equivalent",
+        "lang": "css",
+        "code": "/* GOOD: composite-only, runs on GPU, no layout/paint */\n.card { transition: transform .2s ease, opacity .2s ease; }\n.card:hover { transform: translateY(-4px) scale(1.02); }\n\n/* BAD: each frame re-runs layout (top) + paint (box-shadow) */\n.card-bad { transition: top .2s, box-shadow .2s; position: relative; }\n.card-bad:hover { top: -4px; box-shadow: 0 12px 24px rgba(0,0,0,.3); }"
+      },
+      {
+        "caption": "Scope work with containment and skip offscreen subtrees",
+        "lang": "css",
+        "code": "/* Isolate a widget so its internal changes can't reflow the page */\n.widget { contain: layout paint style; }\n\n/* Don't render/lay out offscreen list items until near viewport */\n.feed-item {\n  content-visibility: auto;\n  contain-intrinsic-size: auto 320px; /* placeholder size, avoids CLS */\n}"
+      },
+      {
+        "caption": "Batch reads then writes to avoid forced synchronous layout",
+        "lang": "js",
+        "code": "// BAD: read-write-read-write thrashes layout O(n^2)\nfor (const el of items) {\n  el.style.width = el.offsetWidth + 10 + 'px'; // read forces layout flush\n}\n\n// GOOD: read all, then write all (one layout flush)\nconst widths = items.map(el => el.offsetWidth);   // batch reads\nitems.forEach((el, i) => el.style.width = widths[i] + 10 + 'px'); // batch writes"
+      }
+    ],
+    "properties": [
+      {
+        "name": "will-change",
+        "values": "auto | <property> (e.g. transform, opacity, scroll-position)",
+        "description": "Hints the browser to promote an element to its own layer *before* an animation starts, avoiding a first-frame hitch. Use sparingly and remove after — every layer costs GPU memory and too many tanks performance. Never apply to many elements or leave on permanently."
+      },
+      {
+        "name": "contain",
+        "values": "none | strict | content | size | layout | paint | style (space-separated)",
+        "description": "Promises the browser that an element’s subtree is independent, so style/layout/paint can be scoped to it instead of the whole document. `contain: layout paint` is the practical default for self-contained widgets; `strict` adds `size` (you must then size the box yourself)."
+      },
+      {
+        "name": "content-visibility",
+        "values": "visible | auto | hidden",
+        "description": "`auto` skips rendering work (layout, paint) for offscreen subtrees entirely — the single biggest lever for long pages. Pair with `contain-intrinsic-size` so the browser reserves space and you don’t get CLS or scrollbar jumps when content renders."
+      },
+      {
+        "name": "transform / opacity",
+        "values": "any transform function / 0–1",
+        "description": "The two compositor-only animatable properties. Changing them re-enters the pipeline at **composite** only — no layout, no paint of content. Always prefer `transform: translate()` over `top/left` and `transform: scale()` over `width/height` for animation."
+      },
+      {
+        "name": "content-visibility: hidden",
+        "values": "skips rendering, preserves layout state",
+        "description": "Like `display:none` but keeps the rendered subtree cached so showing it again is cheaper than re-rendering. Good for tabs/accordions you toggle repeatedly, where re-rendering from scratch each time is the bottleneck."
+      },
+      {
+        "name": "@import (avoid in critical path)",
+        "values": "url() statement at top of CSS",
+        "description": "Not a perf feature — a perf hazard. It serializes downloads: the parent sheet must arrive and parse before the imported sheet is even requested, adding round-trips on the render-blocking path. Prefer multiple `<link>`s or a bundler."
+      },
+      {
+        "name": "rel=preload / rel=preconnect",
+        "values": "as=style|font|image; crossorigin",
+        "description": "Resource hints. `preload` fetches a critical asset early at high priority (fonts, the async stylesheet); `preconnect` warms the TCP+TLS handshake to a third-party origin (CDN, font host) so the real request is faster."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The pixel pipeline — where each CSS change re-enters",
+        "ascii": "  JS/CSS    STYLE       LAYOUT      PAINT       COMPOSITE\n change    (recalc)    (reflow)   (raster)    (GPU layers)\n   |          |           |          |            |\n   v          v           v          v            v\n +----+    +------+    +------+    +------+    +---------+\n |edit|--->|match |--->|geo-  |--->|fill  |--->|assemble |--> screen\n |    |    |+calc |    |metry |    |pixels|    |+xform/op|\n +----+    +------+    +------+    +------+    +---------+\n\n width/height/top  -> enters at LAYOUT (full pipeline below)\n color/background  -> enters at PAINT  (skips layout)\n transform/opacity -> enters at COMPOSITE (skips layout+paint)"
+      },
+      {
+        "caption": "Chrome DevTools → Performance panel (recorded trace)",
+        "ascii": "+----------------------------------------------------------+\n| Performance  [Rec][Reload]  CPU: 4x  Net: Fast 3G        |\n+----------------------------------------------------------+\n| FPS |### ___## __ jank __###|  <- red bars = dropped     |\n| CPU |######################|                           |\n| NET |==main.css===| =font= |                             |\n+----------------------------------------------------------+\n| Main thread (flame chart):                               |\n|  [Task...............................] 82ms LONG TASK    |\n|   [Recalc 6ms][Layout 41ms][Paint 9ms][Composite 2ms]    |\n|   purple=Style/Layout  green=Paint  yellow=Scripting     |\n+----------------------------------------------------------+\n| Summary: Layout 41ms | 'Layout' -> 'Forced reflow' warn  |\n+----------------------------------------------------------+"
+      },
+      {
+        "caption": "Coverage tab — finding unused CSS to split out",
+        "ascii": "+----------------------------------------------------------+\n| Coverage  [Rec] [Reload to capture]   Type: [CSS v]      |\n+----------------------------------------------------------+\n| URL            | Bytes  | Unused | Usage bar             |\n|----------------|--------|--------|-----------------------|\n| main.css       | 210 KB |  78 %  | ##......... 22% used  |\n| vendor.css     |  95 KB |  91 %  | #..........  9% used  |\n+----------------------------------------------------------+\n| red = unused (defer candidate)  blue = used on load      |\n+----------------------------------------------------------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "Why is CSS render-blocking, and what does that mean for first paint?",
+        "a": "The browser builds the **CSSOM** before it paints, because it can’t know an element’s final appearance until all relevant rules are known — painting early would cause a flash of wrong/unstyled content. So a `<link rel=\"stylesheet\">` blocks rendering until that sheet is downloaded *and* parsed into the CSSOM.\n\nPractically: every render-blocking stylesheet on the critical path delays **First Contentful Paint** and **Largest Contentful Paint**. The fixes are to (1) ship less CSS on the critical path (inline ~14KB of critical CSS), (2) load the rest non-blocking (`preload` + `onload` swap, or `media` scoping), and (3) avoid `@import`, which serializes downloads. Note JS is different: `<script>` without `async`/`defer` is *parser*-blocking; CSS is *render*-blocking.",
+        "level": "junior"
+      },
+      {
+        "q": "Walk me through the browser’s rendering pipeline and name which CSS properties trigger each stage.",
+        "a": "The pipeline is **Style → Layout → Paint → Composite** (preceded by JS).\n\n- **Style/recalc:** selector matching + computing final values. Triggered by class/attribute/inline-style changes and DOM insertion.\n- **Layout/reflow:** geometry. Triggered by `width`, `height`, `top/left`, `margin`, `padding`, `display`, `font-size`, text changes — anything that changes box size/position. It’s global: one change can move many boxes.\n- **Paint:** rasterizing pixels into layers. Triggered by `color`, `background`, `box-shadow`, `border-radius`, `outline`, `visibility` — visual but non-geometric.\n- **Composite:** GPU assembles layers, applying `transform`/`opacity`. Triggered by `transform`, `opacity`, scrolling.\n\nThe key insight: changing a property re-enters the pipeline at its stage *and runs every stage after it*. So `transform` (composite-only) is dramatically cheaper than `top` (layout → paint → composite). For animation you want composite-only. You can verify a property’s cost on csstriggers.com or by recording in the Performance panel and reading the flame chart.",
+        "level": "mid"
+      },
+      {
+        "q": "What is forced synchronous layout (layout thrashing), how do you detect it, and how do you fix it?",
+        "a": "Layout is normally **batched**: the browser collects style/DOM changes and flushes layout once, before the next paint. **Forced synchronous layout** happens when JS *reads* a layout-dependent value — `offsetWidth/Height`, `getBoundingClientRect()`, `scrollTop`, `getComputedStyle()` for geometric props — while layout is dirty. The browser must flush layout *immediately, synchronously*, in the middle of your task.\n\n**Thrashing** is doing this in a loop interleaved with writes: write → read (flush) → write → read (flush)… turning an O(n) loop into O(n²) layouts.\n\n**Detect:** Chrome DevTools Performance panel flags it with a red triangle and the warning “Forced reflow is a likely performance bottleneck”; the Console can also log `[Violation] Forced reflow`. In the flame chart you see purple Layout bars *inside* a yellow Scripting task.\n\n**Fix:** batch — do all reads first, then all writes (read/write phases). Use `requestAnimationFrame` to schedule writes for the next frame, or libraries like FastDOM that auto-batch. Cache geometry values instead of re-reading. Where possible, avoid reading geometry mid-task entirely (use `ResizeObserver`/`IntersectionObserver`, which deliver measurements asynchronously without forcing a flush).",
+        "level": "senior"
+      },
+      {
+        "q": "You promoted an element with will-change and it got faster, then you added it to 500 list items and the page got slower. Why?",
+        "a": "`will-change` (and `transform: translateZ(0)` hacks) force the browser to put the element on its **own compositor layer**. One extra layer is cheap and lets the GPU animate `transform`/`opacity` without repainting — a real win. But each layer consumes **GPU memory** and adds **compositing overhead**: the compositor must track, store, and blend every layer each frame, and texture upload/management isn’t free.\n\nApplied to 500 elements you create 500 layers → huge GPU memory pressure, possible layer-explosion, and on memory-constrained devices the browser may even fall back or thrash. This is **over-promotion**.\n\nThe rules: (1) `will-change` is a *just-in-time* hint — add it right before the animation (e.g. on `:hover` or via JS on interaction start) and **remove it when done**; (2) never leave it on statically across many elements; (3) promote the few elements that actually animate, not their containers or siblings. Verify layer count in DevTools → **Layers** panel or the **Rendering** drawer’s “Layer borders” overlay; check GPU memory in the Performance panel’s memory track.",
+        "level": "senior"
+      },
+      {
+        "q": "How do content-visibility and contain improve performance, and what’s the trade-off with each?",
+        "a": "Both work by **scoping** rendering work.\n\n**`contain`** tells the browser a subtree is independent so style/layout/paint can be confined to it. `contain: layout` means changes inside can’t affect outside geometry (and vice-versa), so a reflow stays local instead of going global. `contain: paint` clips painting to the box (offscreen contents are skipped) and creates a new stacking/containing context. Trade-off: `contain` changes some semantics — `paint`/`layout` establish a new containing block and BFC-like behavior, `size` requires you to size the element yourself (its children no longer contribute size), which can break layouts if applied blindly.\n\n**`content-visibility: auto`** goes further: offscreen subtrees skip *layout and paint entirely* until they scroll near the viewport — it implicitly applies `contain` and is the biggest win for long pages/feeds. Trade-off: the browser doesn’t know the size of un-rendered content, so without `contain-intrinsic-size` you get scrollbar jumps and **CLS**; in-page find (Ctrl+F) and anchor scrolling still work but rendering happens on demand. Also accessibility/SEO: `content-visibility: auto` content *is* in the accessibility tree and findable, unlike `display:none` — that’s a feature, but it means you can’t use it to hide content.",
+        "level": "senior"
+      },
+      {
+        "q": "Which Core Web Vitals do CSS choices move, and how?",
+        "a": "**LCP (Largest Contentful Paint)** — render-blocking CSS delays it directly; the LCP element is often a hero image or heading. Shrink critical CSS, preload the LCP image and its fonts, avoid `@import`, and don’t hide the hero behind a CSS animation that delays its paint.\n\n**CLS (Cumulative Layout Shift)** — caused by content that loads/resizes and pushes other content. CSS fixes: set `width`/`height` or `aspect-ratio` on media to reserve space, use `contain-intrinsic-size` with `content-visibility`, reserve space for ads/embeds, and use `font-display: optional`/`swap` carefully (FOUT can shift text). Animate with `transform`, never with layout properties, so motion doesn’t shift surroundings.\n\n**INP (Interaction to Next Paint)** — driven by main-thread responsiveness. CSS contributes via expensive style recalc on interaction (huge selector sets, deep custom-property trees), forced synchronous layout in event handlers, and heavy paint on hover/focus. Keep interaction-time work composite-only, scope recalcs with `contain`, and avoid reading geometry in handlers.\n\nMeasure with the DevTools **Performance** panel (with the Web Vitals lane), the **Lighthouse** panel, and field data from the CrUX report / `web-vitals` library.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Defer non-critical CSS so first paint isn’t blocked",
+        "html": "<header class=\"hero\">\n  <h1>Fast first paint</h1>\n  <p>This screen is styled by inline critical CSS only.</p>\n</header>\n<section class=\"below-fold\">Lazy-styled content below.</section>\n\n<!-- Critical CSS inlined in <head> by the build; rest deferred -->\n<link rel=\"preload\" href=\"full.css\" as=\"style\"\n      onload=\"this.onload=null;this.rel='stylesheet'\">\n<noscript><link rel=\"stylesheet\" href=\"full.css\"></noscript>",
+        "css": "/* Pretend this <style> block is the inlined critical CSS */\n.hero { padding: 4rem 1rem; background: #0f172a; color: #fff; }\n.hero h1 { font-size: clamp(2rem, 6vw, 4rem); margin: 0; }\n.hero p { opacity: .85; }\n/* .below-fold styles live in full.css and load non-blocking */",
+        "explanation": "The first screen renders from a tiny inline `<style>` with zero extra network round-trips. `full.css` is fetched via `rel=preload` (high priority, not render-blocking) and swapped to a real stylesheet on `onload`. The `<noscript>` fallback keeps it working without JS. Net effect: **FCP/LCP drop** because the browser paints the hero without waiting on the big sheet. Verify in DevTools → Network (full.css is not 'render-blocking') and Coverage (inline CSS shows ~100% usage)."
+      },
+      {
+        "title": "Turn a janky layout animation into a composite-only one",
+        "html": "<button id=\"toggle\">Toggle panel</button>\n<aside id=\"panel\" class=\"panel\">Slide-in panel content</aside>",
+        "css": ".panel {\n  position: fixed; top: 0; right: 0; width: 320px; height: 100vh;\n  background: #1e293b; color: #fff; padding: 1.5rem;\n  /* Animate transform, not 'right' -> compositor only */\n  transform: translateX(100%);\n  transition: transform .25s ease;\n}\n.panel.open { transform: translateX(0); }\n/* JIT promote only while it can move, then drop it (set via JS ideally) */\n.panel { will-change: transform; }",
+        "explanation": "The naive version animates `right: -320px -> 0`, which re-runs **layout** every frame (and can shift other fixed elements). Animating `transform: translateX()` re-enters the pipeline at **composite** only — the GPU just re-positions an already-painted layer, hitting 60/120fps with near-zero main-thread cost. In DevTools → Rendering, enable **'Paint flashing'**: the transform version shows *no* green repaint rectangles during the slide; the `right` version repaints constantly."
+      },
+      {
+        "title": "Long feed: skip offscreen work with content-visibility",
+        "html": "<ul class=\"feed\">\n  <li class=\"feed-item\">... card 1 (rich content) ...</li>\n  <li class=\"feed-item\">... card 2 ...</li>\n  <!-- imagine 2,000 of these -->\n</ul>",
+        "css": ".feed-item {\n  content-visibility: auto;          /* skip offscreen layout+paint */\n  contain-intrinsic-size: auto 280px; /* reserve height -> no CLS */\n  margin-bottom: 1rem;\n}",
+        "explanation": "Without this, the browser lays out and paints all 2,000 cards on load — a multi-hundred-millisecond Layout/Paint spike visible as one giant purple+green bar in the Performance flame chart. `content-visibility: auto` makes the browser render only the cards near the viewport and skip the rest until you scroll, slashing initial Layout/Paint time. `contain-intrinsic-size` supplies a placeholder height so the scrollbar and offsets are correct and you avoid layout shift when real content renders. This is often a 5–10× win on initial render for long lists."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Animating layout/paint properties (`width`, `height`, `top`, `left`, `margin`, `box-shadow`) for motion.",
+        "fix": "Animate `transform` (translate/scale/rotate) and `opacity` only — they’re composite-only. For 'grow' use `scale()`, for movement use `translate()`. Check a property’s cost on csstriggers.com or with Paint flashing in DevTools."
+      },
+      {
+        "mistake": "Reading geometry (`offsetWidth`, `getBoundingClientRect`) right after writing styles, inside a loop — forced synchronous layout.",
+        "fix": "Split into read phase then write phase. Cache measurements, schedule writes in `requestAnimationFrame`, or use `ResizeObserver`/`IntersectionObserver` which report async without forcing a flush."
+      },
+      {
+        "mistake": "Slapping `will-change: transform` (or `translateZ(0)`) on everything 'to make it GPU-accelerated'.",
+        "fix": "Promotion costs GPU memory per layer. Promote only the few elements that actually animate, add the hint just-in-time before the animation, and remove it after. Audit layer count in the DevTools Layers panel."
+      },
+      {
+        "mistake": "Shipping one giant render-blocking stylesheet (often pulling more sheets via `@import`).",
+        "fix": "Inline ~14KB of critical CSS, defer the rest with `preload`+`onload` swap or `media` scoping, and split bundles per route. Replace `@import` with multiple `<link>`s or bundler imports so downloads parallelize."
+      },
+      {
+        "mistake": "Using `content-visibility: auto` or huge `contain` without reserving size, causing scrollbar jumps and CLS.",
+        "fix": "Always pair `content-visibility: auto` with `contain-intrinsic-size`, and give media `aspect-ratio` or explicit dimensions. Test CLS in Lighthouse and watch the Layout Shift regions overlay in the Rendering drawer."
+      },
+      {
+        "mistake": "Over-broad / deeply nested selectors that re-style large subtrees on every class toggle.",
+        "fix": "Keep selectors flat and specific (a single class is ideal). Scope expensive subtrees with `contain: style layout` so a recalc stays local. Profile recalc cost in the Performance panel’s 'Recalculate Style' events."
+      }
+    ],
+    "performance": "**Bytes first.** The cheapest CSS is the CSS you don’t ship. Use the DevTools **Coverage** tab to find unused rules, split by route, tree-shake (PurgeCSS / framework-built tooling), and minify+compress (Brotli). Critical CSS for the first screen should be inlined and kept near ~14KB (the rough initial-congestion-window size) so it fits in the first round-trip.\n\n**Order on the critical path.** Render-blocking sheets delay FCP/LCP; defer everything the first screen doesn’t need. Avoid `@import` (serializes requests). Use `rel=preload` for fonts and the async stylesheet, `rel=preconnect` for third-party origins, and `font-display: swap`/`optional` to avoid invisible text and font-driven CLS.\n\n**Runtime: stay late in the pipeline.** Composite-only animations (`transform`/`opacity`) are the gold standard. Batch DOM reads/writes to avoid forced synchronous layout. Scope work with `contain` and skip offscreen subtrees with `content-visibility: auto`. Keep selector recalc cheap (flat selectors, bounded custom-property trees). Prefer `transform`-based scrolling effects and scroll-driven animations (which run off the main thread) over scroll-event JS.\n\n**Budget and measure.** Aim per frame: <16.7ms at 60Hz. Track Core Web Vitals: LCP < 2.5s, INP < 200ms, CLS < 0.1. Always measure with the **Performance** panel (CPU throttling on, e.g. 4–6×, and network throttling) rather than guessing — the flame chart tells you which stage is the bottleneck, and the Summary pie shows the Style/Layout/Paint/Scripting split.",
+    "browserCompat": "The pixel pipeline and compositor-accelerated `transform`/`opacity` are universal and have been for over a decade. `will-change` is Baseline / widely supported.\n\n`contain` (layout/paint/size/style) is Baseline and supported across Chrome, Edge, Firefox, and Safari. `content-visibility` and `contain-intrinsic-size` reached Safari support in Safari 18 (2024) and are now Baseline 'newly available' — treat them as broadly usable in 2026 but still apply progressive enhancement (the feature degrades gracefully: unsupported browsers simply render everything, which is correct, just slower).\n\nResource hints (`preload`, `preconnect`) are widely supported; `preload`’s `onload`-swap pattern needs the `<noscript>` fallback for the no-JS case. `font-display` is universal. Scroll-driven animations (`animation-timeline: scroll()/view()`) are supported in Chromium and Firefox and shipping in Safari — verify current Baseline status for your target matrix; they degrade to no animation where unsupported. Core Web Vitals tooling (Performance panel Web Vitals lane, Lighthouse, CrUX) is Chromium-centric; Firefox and Safari have their own profilers with equivalent (differently-named) views.",
+    "bestPractices": [
+      "Inline ~14KB of critical, above-the-fold CSS and defer the rest (`preload`+`onload` swap or `media` scoping); never block first paint on CSS the first screen doesn’t use.",
+      "Animate only `transform` and `opacity`. For everything else, ask 'does this trigger layout or paint?' before animating it — if yes, find a transform/opacity equivalent.",
+      "Batch DOM access: do all geometry *reads*, then all style *writes*; schedule writes in `requestAnimationFrame`; prefer `ResizeObserver`/`IntersectionObserver` over reading `offsetWidth` in handlers.",
+      "Use `content-visibility: auto` + `contain-intrinsic-size` for long lists/feeds, and `contain: layout paint` to isolate self-contained widgets so their changes can’t reflow the page.",
+      "Apply `will-change` just-in-time (right before an animation) and remove it after; never leave it on many elements — audit layer count in the DevTools Layers panel.",
+      "Keep selectors flat and specific (favor a single class); avoid deep descendant/universal selectors that force large style recalcs on class toggles.",
+      "Eliminate `@import` from the critical path; parallelize CSS with multiple `<link>`s or a bundler, and ship minified, Brotli-compressed, route-split bundles.",
+      "Measure before and after with the Performance panel (CPU + network throttling on) and Lighthouse; set and enforce budgets for LCP, INP, and CLS rather than optimizing by feel."
+    ],
+    "relatedConcepts": [
+      "render-tree",
+      "cssom",
+      "reflow",
+      "paint",
+      "composite",
+      "gpu-acceleration",
+      "animation-performance",
+      "contain",
+      "content-visibility",
+      "css-variables",
+      "devtools"
+    ],
+    "exercises": [
+      "Record a Performance trace of a page that animates `margin-left` on hover. Identify the Layout and Paint bars in the flame chart, then rewrite the animation with `transform: translateX()` and re-record — confirm Layout disappears and FPS climbs.",
+      "Open the Coverage tab, reload the page, and find your most-unused stylesheet. Split out the unused portion into a deferred bundle and re-measure FCP/LCP in Lighthouse.",
+      "Write a JS loop that reads `el.offsetHeight` and then sets `el.style.height` for 200 elements. Confirm the 'Forced reflow' warning in the Performance panel, then refactor into read-then-write phases and compare the scripting time.",
+      "Add `content-visibility: auto` + `contain-intrinsic-size` to a list of 1,000 items. Compare initial Layout+Paint time in a trace before and after, and verify CLS stays ~0 with the intrinsic size set vs removed.",
+      "Enable 'Paint flashing' and 'Layer borders' in the DevTools Rendering drawer. Find an element that repaints unnecessarily on scroll/hover and eliminate the repaint (e.g. by moving it to its own layer or switching to transform).",
+      "Take a component with `will-change: transform` left on permanently across many nodes; remove it, add it just-in-time on interaction in JS, and compare GPU memory in the Performance panel’s memory track."
+    ],
+    "miniChallenge": {
+      "prompt": "The card below 'lifts' on hover but the animation is janky and repaints constantly. The reveal panel also stutters as it opens. Make both animations composite-only (transform/opacity), reserve space so nothing shifts, and promote layers only while animating. Don’t change the visual result.",
+      "starterHtml": "<article class=\"card\">\n  <h3>Profile</h3>\n  <button class=\"card__more\">More</button>\n  <div class=\"card__panel\">Extra details revealed here.</div>\n</article>",
+      "starterCss": ".card {\n  position: relative; padding: 1rem; background: #fff;\n  border-radius: 12px; top: 0;\n  transition: top .2s, box-shadow .2s; /* layout + paint: janky */\n}\n.card:hover { top: -6px; box-shadow: 0 14px 30px rgba(0,0,0,.18); }\n\n.card__panel {\n  height: 0; overflow: hidden;\n  transition: height .2s; /* animating height = layout every frame */\n}\n.card.open .card__panel { height: 120px; }",
+      "solution": ".card {\n  position: relative; padding: 1rem; background: #fff;\n  border-radius: 12px;\n  /* Composite-only: move with transform, fade the shadow via a pseudo */\n  transition: transform .2s ease;\n}\n.card::after {\n  content: \"\"; position: absolute; inset: 0; border-radius: 12px;\n  box-shadow: 0 14px 30px rgba(0,0,0,.18);\n  opacity: 0; transition: opacity .2s ease; pointer-events: none;\n}\n.card:hover { transform: translateY(-6px); }\n.card:hover::after { opacity: 1; }      /* opacity = composite, no relayout */\n\n.card__panel {\n  /* Reserve the space, animate transform+opacity instead of height */\n  height: 120px; overflow: hidden;\n  transform: scaleY(0); transform-origin: top; opacity: 0;\n  transition: transform .2s ease, opacity .2s ease;\n}\n.card.open .card__panel { transform: scaleY(1); opacity: 1; }\n\n/* JIT layer promotion only while hovering/animating */\n.card:hover, .card.open .card__panel { will-change: transform; }",
+      "hint": "Replace `top` with `translateY`, animate the shadow’s *opacity* (put the shadow on a pseudo-element so you fade it, not recompute it), and swap height-animation for `transform: scaleY()` over a pre-reserved height so layout never changes mid-animation."
+    },
+    "cheatSheet": [
+      {
+        "item": "Pipeline",
+        "note": "JS -> Style -> Layout -> Paint -> Composite. Re-enter as late as possible."
+      },
+      {
+        "item": "Composite-only",
+        "note": "Animate `transform` + `opacity` only. Everything else costs layout or paint."
+      },
+      {
+        "item": "Layout triggers",
+        "note": "width, height, top/left, margin, padding, display, font-size, text changes."
+      },
+      {
+        "item": "Paint triggers",
+        "note": "color, background, box-shadow, border-radius, outline, visibility."
+      },
+      {
+        "item": "Forced reflow",
+        "note": "Reading offsetWidth/getBoundingClientRect after a write flushes layout sync — batch read->write."
+      },
+      {
+        "item": "will-change",
+        "note": "JIT before animation, remove after. One layer = GPU memory; don’t over-promote."
+      },
+      {
+        "item": "contain",
+        "note": "`layout paint` to isolate widgets; scopes recalc/reflow/paint to the subtree."
+      },
+      {
+        "item": "content-visibility:auto",
+        "note": "Skip offscreen layout+paint. Always add contain-intrinsic-size to avoid CLS."
+      },
+      {
+        "item": "Critical CSS",
+        "note": "Inline ~14KB above-the-fold; defer rest via preload+onload swap. No @import."
+      },
+      {
+        "item": "Core Web Vitals",
+        "note": "LCP <2.5s, INP <200ms, CLS <0.1. CSS moves all three."
+      },
+      {
+        "item": "DevTools",
+        "note": "Performance flame chart (purple=layout, green=paint), Coverage, Rendering: Paint flashing + Layer borders."
+      },
+      {
+        "item": "Hints",
+        "note": "preload (fetch early), preconnect (warm handshake), font-display: swap/optional."
+      }
+    ],
+    "summary": "- **Do less, later, off the critical path.** Ship minimal critical CSS (inline ~14KB, defer the rest), and avoid `@import` on the render path.\n- **Know the pipeline:** Style -> Layout -> Paint -> Composite. The property you change decides where you re-enter — and everything after re-runs.\n- **Animate `transform`/`opacity` only** so work stays on the GPU compositor; never animate layout/paint properties for motion.\n- **Avoid forced synchronous layout:** batch DOM reads then writes; don’t read geometry mid-task.\n- **Scope the work:** `contain` isolates widgets; `content-visibility: auto` (+ `contain-intrinsic-size`) skips offscreen subtrees — the biggest win on long pages.\n- **Measure, don’t guess:** profile in the Performance panel with throttling, use Coverage to cut bytes, and hold the line on LCP/INP/CLS budgets."
+  },
+  "demos": []
+}

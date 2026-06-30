@@ -1,0 +1,173 @@
+{
+  "id": "opacity",
+  "category": "styling",
+  "title": "Opacity",
+  "icon": "👻",
+  "level": "beginner",
+  "summary": "Control how see-through an element is with opacity, and learn why it flattens an element and its children into one composited layer.",
+  "tags": ["opacity", "transparency", "alpha", "stacking-context", "compositing", "fade"],
+  "sections": {
+    "definition": "`opacity` sets how transparent an element is, from `0` (fully invisible) to `1` (fully opaque). A value of `0.5` makes the element — and everything inside it — render at half strength, letting whatever is behind it show through.\n\nThe crucial, often-missed detail: `opacity` applies to the element *as a whole*, including all of its descendants, backgrounds, borders, and text, as a single unit. You cannot make a parent 50% transparent and have a child claw its way back to 100% opaque, because the parent's children are flattened into one group that is then made translucent.\n\nUnder the hood the browser renders the element and its subtree into an offscreen buffer at full opacity, then blends that whole buffer onto the page using the opacity value as a multiplier on its alpha channel. This is why `opacity` is a *group* operation, not a per-pixel color tweak.\n\nIf you only want a translucent background or text color while keeping children solid, you do *not* want `opacity` — you want an alpha-channel color such as `rgb(0 0 0 / 0.5)` or `hsl(...)` with an alpha. Knowing which tool to reach for is the heart of mastering this property."
+  ,
+    "whyItExists": "Early CSS only had fully opaque or fully hidden elements (`visibility`, `display`). Designers wanted fades, ghosted disabled states, watermarks, and crossfading layers, none of which were expressible. Before standard `opacity`, developers leaned on proprietary hacks: Internet Explorer's `filter: alpha(opacity=50)` and `-ms-filter`, Mozilla's `-moz-opacity`, plus transparent GIF/PNG overlays baked into images.\n\nThose approaches were brittle: different syntax per browser, no animation support, and image-based transparency couldn't adapt to live DOM. The CSS Color Module standardized `opacity` as a single, animatable, content-agnostic property that works on any element.\n\nSeparately, alpha *colors* (`rgba()`/`hsla()`, now the modern space-separated `rgb()`/`hsl()`/`oklch()` with a `/ alpha`) solved the narrower problem of making one color channel translucent without affecting children. `opacity` and alpha colors coexist deliberately: one fades a whole element-group, the other tints a single paint operation. Most real bugs come from using the group tool when you wanted the color tool."
+  ,
+    "howItWorks": "`opacity` is a *compositing* operation that runs late in the rendering pipeline, after layout and paint. The mechanics that matter:\n\n- **Group flattening.** When `opacity < 1`, the browser paints the element and its entire subtree into an isolated offscreen buffer at full opacity, then composites that buffer over the page multiplied by the opacity value. Children are blended *together first*, then faded as a unit. That's why a child can never exceed its parent's effective opacity.\n- **It creates a stacking context.** Any value less than `1` establishes a new stacking context, so descendants are z-ordered relative to that context and `z-index` on outside elements can no longer interleave with them. `opacity: 1` does *not* create one.\n- **No layout impact.** Changing `opacity` never reflows the page; the element keeps its box and still receives pointer events (unlike `visibility: hidden` or `display: none`). At `opacity: 0` the element is invisible but still clickable and still read by some assistive tech.\n- **Cheap to animate.** Because it only affects the composite stage, animating `opacity` (ideally alongside `transform`) can run on the GPU's compositor thread without triggering layout or, often, even repaint of the contents. This is why `opacity` + `transform` is the canonical performant-animation pair.\n- **Multiplicative nesting.** Nested opacities multiply: a `0.5` parent containing a `0.5` child yields an effective `0.25` for the child.\n- **Range clamping.** Values are clamped to `[0, 1]`; percentages (`50%`) are accepted in modern browsers and equal the `0–1` decimal."
+  ,
+    "syntax": [
+      {
+        "caption": "The opacity property: a number 0–1 (or a percentage)",
+        "lang": "css",
+        "code": "/* Fully opaque (default) */\n.box { opacity: 1; }\n\n/* Half transparent — element AND all children */\n.ghost { opacity: 0.5; }\n\n/* Percentages are valid in modern browsers */\n.faded { opacity: 50%; }\n\n/* Fully invisible but still in layout and clickable */\n.invisible { opacity: 0; }\n\n/* Values outside 0–1 are clamped */\n.clamped { opacity: 1.5; } /* behaves as 1 */"
+      },
+      {
+        "caption": "When you want translucency WITHOUT fading children: use alpha colors",
+        "lang": "css",
+        "code": "/* Modern space-separated syntax with a slash for alpha */\n.panel {\n  background: rgb(0 0 0 / 0.5);   /* 50% black bg, text stays solid */\n  color: hsl(210 100% 40% / 0.9);\n  border: 1px solid oklch(0.7 0.1 250 / 0.4);\n}\n\n/* Legacy comma syntax — still 100% valid, use if you prefer */\n.legacy {\n  background: rgba(0, 0, 0, 0.5);\n  color: hsla(210, 100%, 40%, 0.9);\n}"
+      },
+      {
+        "caption": "Animating opacity for an accessible, performant fade",
+        "lang": "css",
+        "code": ".toast {\n  opacity: 0;\n  transform: translateY(8px);\n  transition: opacity 200ms ease, transform 200ms ease;\n}\n.toast.is-visible {\n  opacity: 1;\n  transform: translateY(0);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .toast { transition-duration: 1ms; }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "opacity",
+        "values": "<number [0,1]> | <percentage [0%,100%]>",
+        "description": "Sets the whole-element (and subtree) opacity. Default 1. Values are clamped to the 0–1 range. Animatable and inherited-effect-only (the value itself does not inherit, but the visual effect compounds onto children)."
+      },
+      {
+        "name": "opacity: 0",
+        "values": "0",
+        "description": "Invisible but still laid out, still receives clicks/hover, and may still be announced by screen readers. Not a replacement for hiding."
+      },
+      {
+        "name": "rgb() / hsl() with / alpha",
+        "values": "rgb(R G B / A) | hsl(H S L / A) | oklch(L C H / A)",
+        "description": "Per-color alpha. Makes a single paint (bg, text, border) translucent without fading descendants or creating a stacking context."
+      },
+      {
+        "name": "rgba() / hsla()",
+        "values": "rgba(R, G, B, A) | hsla(H, S, L, A)",
+        "description": "Legacy comma-form alpha colors. Functionally identical to the slash syntax; kept for older codebases and still fully supported."
+      },
+      {
+        "name": "<color> with alpha (transparent, #RRGGBBAA)",
+        "values": "transparent | #rgba | #rrggbbaa | color-mix(...)",
+        "description": "Keyword transparent equals rgb(0 0 0 / 0). 8/4-digit hex carries alpha. color-mix(in srgb, red 40%, transparent) is another alpha route."
+      },
+      {
+        "name": "filter: opacity()",
+        "values": "filter: opacity(<number|%>)",
+        "description": "A filter-function equivalent of opacity. Composes with other filters and is GPU-friendly, but also creates a stacking context. Rarely needed alone."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "opacity flattens the subtree, then fades it as one group",
+        "ascii": "Source DOM:                Rendered with opacity:0.5\n+-----------------+        +-----------------+\n| .parent  o=0.5  |        | .parent (ghosted as one unit)\n|  +-----------+  |        |  ............... |\n|  | .child    |  |  ==>   |  : child fades  : |\n|  | (text)    |  |        |  : with parent  : |\n|  +-----------+  |        |  ............... |\n+-----------------+        +-----------------+\nChild CANNOT be more opaque than its parent."
+      },
+      {
+        "caption": "opacity vs alpha background: where transparency lands",
+        "ascii": "opacity: 0.5 on box        background: rgb(0 0 0 / 0.5)\n+-------------------+       +-------------------+\n| box + TEXT both   |       | box bg 50% see-   |\n| 50% transparent   |       | through, TEXT stays|\n| (text ghosted)    |       | 100% solid/crisp  |\n+-------------------+       +-------------------+\nUse alpha color when text/children must stay solid."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between `opacity: 0.5` and `background: rgba(0,0,0,0.5)`?",
+        "a": "`opacity: 0.5` fades the **entire element and all of its descendants** as a single flattened group — text, borders, images, child elements all become 50% transparent, and nothing inside can be more opaque than the parent.\n\n`background: rgba(0,0,0,0.5)` (or the modern `rgb(0 0 0 / 0.5)`) makes only the **background paint** translucent. The element's text and child elements stay fully opaque and crisp.\n\nA second important difference: `opacity < 1` creates a **new stacking context**, while an alpha background does not. So reach for alpha colors when you want a see-through surface with readable content on top (cards, scrims, frosted panels), and reach for `opacity` when you genuinely want to fade a whole component (a disabled control, a crossfade).",
+        "level": "junior"
+      },
+      {
+        "q": "Why can't a child element appear more opaque than its semi-transparent parent?",
+        "a": "Because `opacity` is a **group (isolation) operation**, not a per-element color adjustment. When the parent has `opacity: 0.5`, the browser first renders the parent and its whole subtree into an offscreen buffer at full opacity, *then* multiplies that finished buffer's alpha by `0.5` when compositing it onto the page.\n\nThe child is already baked into that buffer before the fade is applied, so there is no later stage at which the child could be 'un-faded.' Setting `opacity: 1` on the child only means it contributes fully *to the buffer* — it still gets multiplied down with everything else.\n\nIf you need the child to be solid, you must avoid putting the opacity on the parent at all. Use an alpha background/border on the parent (so children aren't part of a faded group), or move the child out of the faded subtree, or use a separate sibling overlay layer for the translucent part.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how `opacity` interacts with the rendering pipeline and stacking contexts, and why it's a 'cheap to animate' property.",
+        "a": "`opacity` lives in the **composite** stage, the last phase of the pixel pipeline (style → layout → paint → composite). Changing it never triggers **reflow/layout** (the box geometry is unchanged) and, when the element is promoted to its own compositor layer, often doesn't even trigger a **repaint** of the contents — the GPU simply re-blends an existing texture at a new alpha. That's why animating `opacity` (typically paired with `transform`, which is also composite-only) can run on the compositor thread at 60–120fps without jank, even while the main thread is busy.\n\nAny `opacity` value less than `1` **establishes a new stacking context**. Practically, that means descendants are painted and z-ordered as a self-contained group: an outside element with a higher `z-index` can no longer slot *between* the faded element's children, and `position: fixed` descendants still position against the viewport (unlike `transform`/`filter`, which also create containing blocks — `opacity` does not). It also means `mix-blend-mode` on a child blends only within the faded group, not against the page behind it.\n\nGotchas a senior should flag: (1) Promoting many elements to layers for opacity animation costs GPU memory; don't blanket `will-change: opacity`. (2) An animation from `opacity: 0` to `1` still has the element fully interactive at `0`, so guard pointer events / focus during the hidden phase. (3) Sub-pixel/banding artifacts can appear when stacking many translucent layers because each composite quantizes alpha.",
+        "level": "senior"
+      },
+      {
+        "q": "You need a fully hidden element that animates in. Why is `opacity` alone insufficient, and what's the robust pattern?",
+        "a": "`opacity: 0` only makes an element **visually** invisible. It is still in the layout flow, still receives mouse/touch events (you can click an invisible button), still focusable via keyboard/tab, and is often still announced by screen readers. So a menu faded to `opacity: 0` can trap focus and intercept clicks — a real accessibility and UX bug.\n\n`display: none` and `visibility: hidden` properly remove the element from interaction (and `display: none` from layout), but historically you couldn't transition *to/from* `display: none` because it's a discrete property.\n\nThe robust modern pattern combines them and uses 2026-era CSS:\n```css\n.panel {\n  opacity: 0;\n  visibility: hidden;            /* removes interaction + a11y */\n  transition: opacity 200ms ease, visibility 200ms;\n  /* Newer: allow-discrete lets display animate too */\n  transition: opacity 200ms ease, display 200ms allow-discrete;\n  display: none;\n}\n.panel.open {\n  opacity: 1;\n  visibility: visible;\n  display: block;\n}\n```\nWith `transition-behavior: allow-discrete` (or the `allow-discrete` keyword) plus `@starting-style`, you can now fade in *and* still toggle `display:none`, getting the performance of `opacity` and the correctness of `display`. Pre-2024 you'd manage the `display`/`visibility` swap with `transitionend` or a timeout. Also gate everything behind `prefers-reduced-motion`.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "opacity vs alpha background (the core distinction)",
+        "html": "<div class=\"demo\">\n  <div class=\"card opacity\">\n    <h3>opacity: 0.5</h3>\n    <p>Text is ghosted too — it inherits the group fade.</p>\n  </div>\n  <div class=\"card alpha\">\n    <h3>rgb(... / 0.5)</h3>\n    <p>Only the background fades. Text stays crisp.</p>\n  </div>\n</div>",
+        "css": ".demo {\n  display: flex;\n  gap: 16px;\n  background: repeating-linear-gradient(45deg, #ddd 0 10px, #fff 10px 20px);\n  padding: 24px;\n}\n.card {\n  flex: 1;\n  padding: 16px;\n  border-radius: 8px;\n  color: #fff;\n}\n.card h3 { margin: 0 0 8px; }\n.card.opacity {\n  background: #1e3a8a;\n  opacity: 0.5; /* fades bg + text together */\n}\n.card.alpha {\n  background: rgb(30 58 138 / 0.5); /* only bg fades */\n}",
+        "explanation": "Both cards sit over a checkerboard so you can see the see-through effect. Notice the **left** card's heading and paragraph are washed out — `opacity` faded the whole group. The **right** card's text stays solid white because only its `background` color carries the alpha. This single comparison resolves 90% of real-world opacity confusion."
+      },
+      {
+        "title": "Accessible image hover crossfade with opacity + transform",
+        "html": "<figure class=\"thumb\" tabindex=\"0\">\n  <div class=\"art\"></div>\n  <figcaption>Hover or focus me</figcaption>\n</figure>",
+        "css": ".thumb {\n  width: 220px;\n  border-radius: 12px;\n  overflow: hidden;\n  background: #111;\n  color: #fff;\n  font: 14px/1.4 system-ui, sans-serif;\n  cursor: pointer;\n}\n.art {\n  height: 140px;\n  background: linear-gradient(135deg, #f97316, #db2777);\n  opacity: 0.6;\n  transform: scale(1.05);\n  transition: opacity 250ms ease, transform 250ms ease;\n}\n.thumb:hover .art,\n.thumb:focus-visible .art {\n  opacity: 1;\n  transform: scale(1);\n}\nfigcaption { padding: 8px 12px; }\n\n@media (prefers-reduced-motion: reduce) {\n  .art { transition-duration: 1ms; }\n}",
+        "explanation": "The thumbnail brightens on hover **and keyboard focus** (`:focus-visible` plus `tabindex`), so it's not mouse-only. Animating `opacity` and `transform` together keeps the effect on the compositor thread — no layout, smooth at high refresh rates. The `prefers-reduced-motion` guard respects users who disable animations."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `opacity: 0.5` on a card to dim its background, then being surprised the text is also faded and hard to read.",
+        "fix": "Use an alpha background color instead: `background: rgb(0 0 0 / 0.5)`. That fades only the background paint and leaves text and child elements fully opaque."
+      },
+      {
+        "mistake": "Trying to make a child fully opaque inside a translucent parent with `opacity: 1` on the child.",
+        "fix": "Impossible — opacity is a group operation. Don't put opacity on the parent. Put an alpha color on the parent's background, or use a separate translucent overlay sibling layered behind solid content."
+      },
+      {
+        "mistake": "Hiding interactive UI with `opacity: 0` and assuming it's truly gone.",
+        "fix": "`opacity: 0` is still clickable, focusable, and often screen-reader-visible. Pair it with `visibility: hidden`/`display: none` (use `transition-behavior: allow-discrete` + `@starting-style` to still animate), or add `pointer-events: none` and `aria-hidden`/`inert`."
+      },
+      {
+        "mistake": "Forgetting that `opacity < 1` creates a stacking context, then fighting unexpected `z-index` behavior.",
+        "fix": "Remember any opacity below 1 isolates descendants into a new stacking context. If z-ordering breaks, check for a translucent ancestor; restructure so the layered elements share a stacking context, or set explicit z-index on the right ancestor."
+      }
+    ],
+    "performance": "`opacity` is one of the cheapest properties to animate. It is a **composite-stage** operation: changing it does not trigger **layout/reflow**, and when the element is on its own GPU layer it usually doesn't trigger a content **repaint** either — the compositor just re-blends an existing texture at a new alpha. That's why `opacity` + `transform` is the recommended pair for 60–120fps animations.\n\nCosts to be aware of: (1) Creating an offscreen buffer for a large or complex subtree (lots of text, nested elements, filters) costs memory and rasterization time the first time. (2) Stacking many translucent layers means many blend operations per frame; deep transparency stacks can become fill-rate bound, especially on low-end mobile GPUs. (3) `will-change: opacity` or promoting elements to layers preemptively trades GPU memory for smoother starts — use it sparingly and remove it after the animation, because too many layers regress performance.\n\nTo measure: open DevTools Performance panel, record the interaction, and confirm the opacity animation shows **only Composite Layers** work (no purple Layout, minimal green Paint). Chrome's 'Layer borders' and 'Paint flashing' rendering overlays reveal whether your animation is repainting unnecessarily. If you see Layout or Paint on every frame, something else (a sibling property, a non-promoted layer) is dragging it onto the main thread.",
+    "browserCompat": "`opacity` has been **Baseline / universally supported** for well over a decade — every modern and legacy-relevant browser handles `0–1` values; you do not need vendor prefixes (`-moz-opacity`, IE's `filter: alpha(opacity=...)`) anymore. **Percentage** values (`opacity: 50%`) are also widely supported in all current browsers.\n\nAlpha color syntaxes: `rgba()`/`hsla()` are ancient and universal. The modern space-separated slash forms (`rgb(0 0 0 / 0.5)`, `hsl(... / a)`, `oklch(... / a)`, 8-digit hex) are Baseline in all current evergreen browsers; if you must support very old browsers, fall back to the comma forms.\n\nFor the animate-and-hide pattern, `transition-behavior: allow-discrete`, `@starting-style`, and transitioning `display`/`overlay` are newer (rolled out across Chromium, Safari, and Firefox in the 2023–2024 window). They are Baseline-newly-available; treat them as progressive enhancement and provide a graceful fallback for older engines. Mobile Safari has no notable `opacity` quirks today, though heavy stacks of translucent layers can be more fill-rate sensitive on iOS GPUs. When in doubt, check caniuse for the exact feature rather than assuming.",
+    "bestPractices": [
+      "Use `opacity` to fade a whole element/component (disabled states, crossfades, ghosting); use alpha colors (`rgb(... / a)`) when only a background, border, or text should be translucent.",
+      "Animate `opacity` together with `transform` for GPU-accelerated, layout-free motion; avoid animating it alongside layout-affecting properties.",
+      "Never rely on `opacity: 0` alone to hide interactive elements — add `visibility: hidden`/`display: none`, `pointer-events: none`, and appropriate ARIA/`inert` so it's not clickable or announced.",
+      "Remember `opacity < 1` creates a stacking context; account for it when debugging `z-index` issues with translucent ancestors.",
+      "Prefer the modern slash alpha syntax (`rgb(R G B / A)`, `oklch(... / a)`) in new code; keep `rgba()` only where legacy consistency matters.",
+      "Always gate opacity-based animations behind `@media (prefers-reduced-motion: reduce)`.",
+      "Don't stack many translucent layers needlessly — each adds a blend pass and can hurt fill rate on low-end devices.",
+      "Use `will-change: opacity` only right before an animation and remove it after; don't leave it on permanently."
+    ],
+    "relatedConcepts": ["colors", "filters", "box-shadow", "positioning", "backgrounds"],
+    "exercises": [
+      "Create two side-by-side cards over a patterned background: one using `opacity: 0.5`, one using `background: rgb(0 0 0 / 0.5)`. Observe and write down which keeps its text readable, and explain why.",
+      "Build a parent with `opacity: 0.4` containing a child you want fully solid. First confirm `opacity: 1` on the child does nothing, then refactor (using alpha background on the parent) so the child renders at full opacity.",
+      "Make a tooltip that fades in on hover/focus using `opacity` + `transform`, and ensure it's not clickable while hidden (add `pointer-events`/`visibility`). Add a `prefers-reduced-motion` fallback.",
+      "Demonstrate the stacking-context trap: build a layout where giving an ancestor `opacity: 0.99` breaks a `z-index` you expected to work, then explain and fix it.",
+      "Recreate an iOS-style frosted overlay using a translucent alpha background plus `backdrop-filter: blur()`, and contrast it with naively using `opacity` on the overlay (which would fade its own content)."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'disabled with solid badge' card: the whole card should look dimmed/disabled EXCEPT a 'PRO' badge in the corner, which must stay fully vibrant and solid. The card sits over a colored page so transparency is visible.",
+      "starterHtml": "<div class=\"page\">\n  <div class=\"card\">\n    <span class=\"badge\">PRO</span>\n    <h3>Premium Feature</h3>\n    <p>Upgrade to unlock this card.</p>\n  </div>\n</div>",
+      "starterCss": ".page {\n  background: linear-gradient(135deg, #2563eb, #7c3aed);\n  padding: 40px;\n}\n.card {\n  /* TODO: make the card look disabled/dimmed... */\n  /* ...but the .badge must stay 100% solid */\n  background: #fff;\n  border-radius: 12px;\n  padding: 20px;\n  position: relative;\n}\n.badge {\n  position: absolute;\n  top: 12px; right: 12px;\n  background: #f59e0b;\n  color: #fff;\n  padding: 4px 10px;\n  border-radius: 999px;\n  font-weight: 700;\n}",
+      "solution": ".page {\n  background: linear-gradient(135deg, #2563eb, #7c3aed);\n  padding: 40px;\n}\n.card {\n  position: relative;\n  background: #fff;\n  border-radius: 12px;\n  padding: 20px;\n}\n/* Dim only the dimmable content, NOT via opacity on the card\n   (that would fade the badge too). Fade the inner content. */\n.card h3,\n.card p {\n  opacity: 0.45;\n}\n.card {\n  /* optional washed-out surface using an alpha overlay color */\n  background: rgb(255 255 255 / 0.85);\n}\n/* Badge is outside the faded text group, so it stays solid */\n.badge {\n  position: absolute;\n  top: 12px; right: 12px;\n  background: #f59e0b;\n  color: #fff;\n  padding: 4px 10px;\n  border-radius: 999px;\n  font-weight: 700;\n  opacity: 1;\n}",
+      "hint": "Putting `opacity` on `.card` fades EVERYTHING including the badge. Instead, fade only the parts that should be dimmed (the heading/paragraph) and leave the badge alone — or use an alpha color for the surface."
+    },
+    "cheatSheet": [
+      {"item": "opacity: 1 | 0.5 | 0", "note": "Whole-element + subtree fade. 1=solid, 0=invisible-but-present."},
+      {"item": "opacity: 50%", "note": "Percentage form, equals 0.5. Supported in modern browsers."},
+      {"item": "rgb(0 0 0 / 0.5)", "note": "Fade ONLY this color (bg/text/border). Children stay solid. No stacking context."},
+      {"item": "rgba(0,0,0,0.5)", "note": "Legacy comma alpha; identical effect, fine to keep in old code."},
+      {"item": "#RRGGBBAA / #RGBA", "note": "Hex with alpha, e.g. #00000080 = 50% black."},
+      {"item": "opacity < 1 ⇒ new stacking context", "note": "Watch out for z-index surprises under translucent ancestors."},
+      {"item": "child can't exceed parent opacity", "note": "Group flatten then fade; opacity:1 on child won't help."},
+      {"item": "opacity + transform", "note": "Best pair for GPU-accelerated, layout-free animation."},
+      {"item": "opacity:0 still clickable/focusable", "note": "Add visibility:hidden / display:none / pointer-events:none / inert."},
+      {"item": "transition: opacity .2s, display .2s allow-discrete", "note": "Fade AND remove from layout (modern; pair with @starting-style)."},
+      {"item": "will-change: opacity", "note": "Promote to a layer just before animating; remove after."},
+      {"item": "filter: opacity(0.5)", "note": "Filter-function alternative; composes with other filters."}
+    ],
+    "summary": "- `opacity` fades an element **and its whole subtree** as one flattened group; a child can never be more opaque than its parent.\n- To make only a background/border/text translucent (keeping children solid), use **alpha colors** like `rgb(0 0 0 / 0.5)`, not `opacity`.\n- Any `opacity` value **below 1 creates a new stacking context** — a classic source of `z-index` surprises.\n- `opacity` is **composite-only**: no reflow, often no repaint, so `opacity` + `transform` is the go-to for smooth GPU animations.\n- `opacity: 0` hides visually but the element is **still clickable, focusable, and announced** — combine with `visibility`/`display`/`inert` to truly hide.\n- Prefer modern slash alpha syntax, gate animations behind `prefers-reduced-motion`, and use `will-change` sparingly."
+  },
+  "demos": ["live-editor"]
+}

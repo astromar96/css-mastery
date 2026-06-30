@@ -1,0 +1,180 @@
+{
+  "id": "pe-before",
+  "category": "pseudo",
+  "title": "::before",
+  "icon": "⬅️",
+  "level": "intermediate",
+  "summary": "Generates a styleable pseudo-element as the first child of an element, driven by the content property.",
+  "tags": ["pseudo-element", "before", "content", "generated-content", "css", "decoration", "icons"],
+  "sections": {
+    "definition": "`::before` is a **pseudo-element**: it conjures a box that the browser inserts as the *first child* of the element you target, without you writing any markup for it. You style that box with normal CSS, and you populate it with the `content` property.\n\nThink of `div::before` as an invisible `<span>` magically placed at the very start of `div`'s content, before any real text or child elements. It only comes into existence if `content` is set to a value other than `none`. With `content: none` (or no `content` at all in most browsers) the box is never generated.\n\nThe double-colon syntax (`::before`) is the modern CSS3 form that distinguishes pseudo-*elements* from pseudo-*classes* (which use a single colon, like `:hover`). The single-colon `:before` is the legacy CSS2 spelling — it still works for backward compatibility, but you should write `::before` in new code.\n\nDespite the name, the generated box lives *inside* the element (as its first in-flow child), not before/outside the element's box. This is a frequent point of confusion that separates juniors from seniors."
+  ,
+    "whyItExists": "Before generated content, the only way to add a decorative glyph, a counter, a quote mark, or a clearfix helper was to pollute your HTML with non-semantic elements like `<span class=\"icon\"></span>` or `<div class=\"clear\"></div>`. That mixed presentation into structure, made templates noisier, and meant every visual flourish needed a markup change.\n\n`::before` (and its sibling `::after`) let you attach purely presentational content from the stylesheet, keeping HTML clean and semantic. Classic use cases that drove adoption: the legendary clearfix hack, automatic quotation marks via `content: open-quote`, CSS counters for numbered lists/sections, required-field asterisks, and icon fonts / decorative shapes.\n\nIt also enables theming and localization-friendly decoration: the same DOM can render different prefixes, badges, or separators just by swapping a stylesheet, with no template edits. In 2026 many icon needs are better met by SVG or background images, but `::before` remains the idiomatic tool for counters, quotes, decorative overlays, and lightweight glyphs that should never reach the accessibility tree."
+  ,
+    "howItWorks": "Mechanically, `::before` participates in CSS like a real element, with a few hard rules:\n\n- **Generation gate:** The pseudo-element is only generated when `content` computes to something other than `none`. Set `content: \"\"` for a purely visual box (e.g., a shape or background). Omit `content` entirely and most engines generate nothing.\n- **Box placement:** It becomes the element's first formatting-context child, *inside* the padding box, ahead of all other content. `::after` is the last child. So source order within the element is: `::before` → real content → `::after`.\n- **Display & layout:** By default it is `display: inline`. To give it width/height, margins, or to lay it out in a grid/flex container, set `display: block | inline-block | flex | grid`, etc. When the host element is a flex or grid container, `::before` counts as a flex/grid item.\n- **Inheritance:** It inherits inheritable properties (color, font, line-height) from the *originating element*, not from a sibling. `content` itself is not inherited.\n- **Cascade & specificity:** A pseudo-element adds specificity exactly like one type selector (the (0,0,1) bucket). `p::before` has the same weight contribution from the pseudo-element as a tag.\n- **What it cannot do:** `::before` cannot be generated on *replaced elements* (`<img>`, `<input>`, `<br>`, `<video>`, etc.) because they have no CSS-rendered content model to insert into. It also cannot host real interactive child elements — its `content` string is plain text/quotes/counters/images, not parsed HTML.\n- **Accessibility:** Whether the generated text is exposed to assistive tech is inconsistent across engines; treat `::before` text as decorative. Use the `content` alt-text syntax `content: \"★\" / \"favorite\"` to set an accessible name, or empty alt `/ \"\"` to hide it.\n\nDuring layout the pseudo-element is resolved after selector matching but participates in the normal box-tree construction, so it triggers the same reflow/repaint costs as an equivalent real element."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic shape: a pseudo-element MUST have a content property to exist",
+        "lang": "css",
+        "code": ".note::before {\n  content: \"\";        /* required — even empty — to generate the box */\n  display: inline-block;\n  width: 8px;\n  height: 8px;\n  border-radius: 50%;\n  background: #e11d48;\n  margin-right: 6px;\n}"
+      },
+      {
+        "caption": "All the value types content can take",
+        "lang": "css",
+        "code": ".x::before {\n  /* string */\n  content: \"Tip: \";\n\n  /* counter */\n  content: counter(step) \". \";\n\n  /* attr() — pull from an HTML attribute */\n  content: attr(data-label);\n\n  /* image */\n  content: url(\"/icons/star.svg\");\n\n  /* quotes */\n  content: open-quote;\n\n  /* concatenation + accessible alt text */\n  content: \"\\2605\" \" \" attr(data-name) / \"favorite item\";\n}"
+      },
+      {
+        "caption": "Legacy single-colon vs modern double-colon (both target the same box)",
+        "lang": "css",
+        "code": "/* Modern, preferred */\n.badge::before { content: \"NEW\"; }\n\n/* Legacy CSS2 — only needed for IE8 and earlier */\n.badge:before  { content: \"NEW\"; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "content",
+        "values": "none | normal | <string> | <image> | attr() | counter()/counters() | open-quote | close-quote | no-open-quote | no-close-quote | leader() | <content> / <string> (alt text)",
+        "description": "Gatekeeper property. The pseudo-element is generated only when this is not `none`. Use `\"\"` for a decoration-only box. Supports concatenation by space-separating values."
+      },
+      {
+        "name": "display",
+        "values": "inline (default) | block | inline-block | flex | grid | none | contents | ...",
+        "description": "Pseudo-elements are inline by default; set inline-block/block to apply width, height, and vertical margins. `display: none` removes it just like a real element."
+      },
+      {
+        "name": "position",
+        "values": "static (default) | relative | absolute | fixed | sticky",
+        "description": "Commonly set to absolute to overlay decorations; remember to give the originating element `position: relative` so the pseudo-element anchors to it."
+      },
+      {
+        "name": "attr()",
+        "values": "attr(name) | attr(name type, fallback) (typed form is newer)",
+        "description": "Reads an HTML attribute value as a string for `content`. The typed `attr(data-x px, 0)` form for non-content properties shipped to Baseline more recently — check support before relying on it."
+      },
+      {
+        "name": "counter() / counters()",
+        "values": "counter(name, style?) | counters(name, separator, style?)",
+        "description": "Renders CSS counters (paired with counter-reset / counter-increment) — the canonical way to build numbered sections/lists without markup numbers."
+      },
+      {
+        "name": "quotes",
+        "values": "auto | none | [<string> <string>]+",
+        "description": "Defines the glyphs used by `content: open-quote / close-quote`, enabling locale-correct, nestable quotation marks."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Where ::before and ::after sit in the box tree (inside the element)",
+        "ascii": "  <p class=\"q\"> ............ originating element box\n  +--------------------------------------------+\n  | [::before]  Real text content...  [::after]|\n  |   ^first child            last child^      |\n  +--------------------------------------------+\n  source order:  ::before -> content -> ::after\n  NOTE: they are INSIDE <p>, not outside it."
+      },
+      {
+        "caption": "Generation gate: content decides existence",
+        "ascii": "  content: none      -> (no box generated)\n  content: \"\"        -> empty box, still rendered, styleable\n  content: \"x\"       -> box containing the glyph x\n  content: url(a.svg)-> box is a replaced image\n  content: counter(n)-> box shows current counter value"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between `:before` and `::before`?",
+        "a": "They target the *same* pseudo-element. The single colon `:before` is the original CSS2 syntax; the double colon `::before` is the CSS3 syntax introduced specifically to visually distinguish pseudo-**elements** (`::before`, `::after`, `::first-line`, `::first-letter`) from pseudo-**classes** (`:hover`, `:focus`, `:nth-child`). Browsers kept single-colon support for the four original pseudo-elements purely for backward compatibility with IE8. In modern code always write `::before`. The only reason to use `:before` is supporting IE8 or older, which is essentially never in 2026.",
+        "level": "junior"
+      },
+      {
+        "q": "Why doesn't `::before` show up on my `<img>`, and what's the general rule?",
+        "a": "Because `<img>` is a **replaced element** — its rendered content comes from an external resource (the image), not from CSS's content model, so there's no place to insert a generated child. The same applies to `<input>`, `<br>`, `<video>`, `<iframe>`, `<embed>`, `<select>` (option rendering), etc. The general rule: `::before`/`::after` only work on elements whose content is laid out by CSS. The common fix is to wrap the replaced element in a container (`<span class=\"avatar\"><img></span>`) and generate the pseudo-element on the wrapper, often `position: absolute` over the image.",
+        "level": "mid"
+      },
+      {
+        "q": "How would you build a numbered step list with no numbers in the HTML, and why use `::before`?",
+        "a": "Use CSS counters with `::before`:\n\n```css\nol.steps { counter-reset: step; list-style: none; }\nol.steps > li { counter-increment: step; }\nol.steps > li::before {\n  content: counter(step) \". \";\n  font-weight: 700;\n  color: #2563eb;\n}\n```\n\n`::before` is the right tool because the numbers are *presentational* and should be fully controllable (color, prefix, restart, nested `counters()` like `1.2.1`) without touching markup or relying on the limited styling of native `<ol>` markers. Counters also auto-renumber when items are added/removed/reordered, which hardcoded numbers cannot. Before `::marker` matured, this was *the* way to fully style list numbers; today `::marker` covers simple cases, but counters + `::before` win when you need arbitrary prefixes, multi-level numbering, or content the marker box can't render.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through the accessibility, specificity, and layout implications of `::before`. When does its content reach the accessibility tree, and how do you control it?",
+        "a": "**Specificity:** A pseudo-element contributes to the *type* bucket — it counts as one element selector, i.e. (0,0,1). So `.card::before` is (0,1,1) and `div::before` is (0,0,2). It never adds to the class/id buckets.\n\n**Layout:** `::before` is a real box in the box tree. It's `display: inline` by default, inherits inheritable props from the originating element, and when the host is a flex/grid container the pseudo-element becomes a flex/grid *item* (a classic gotcha: an unexpected extra item appearing in your layout). It can be absolutely positioned, transformed, animated, and it triggers the same reflow/repaint as any equivalent element.\n\n**Accessibility:** Exposure of generated text to assistive tech is engine-dependent and historically inconsistent — Chromium and WebKit often expose non-empty `::before` text, others may not, and behavior shifts across versions. The robust stance: treat generated content as **decorative**. If the glyph is meaningful, also convey it in real DOM or an ARIA attribute. Use the modern alt-text syntax to be explicit: `content: \"★\" / \"\"` to force it hidden from AT, or `content: url(flag.svg) / \"German\"` to give it an accessible name. Never put load-bearing copy (prices, error messages, instructions) solely in `::before` — it can't be selected, copied, translated by some tools, or reliably read by screen readers, and it vanishes if CSS fails to load.\n\n**Senior nuance:** also remember `content` is not inheritable, pseudo-elements can't have their own pseudo-elements (no `::before::before`), and you can't put real interactive children inside them — so a `::before` is never a substitute for a focusable/clickable control.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Required-field asterisk + tooltip label from an attribute",
+        "html": "<form class=\"f\">\n  <label class=\"field required\">\n    Email\n    <input type=\"email\" />\n  </label>\n  <p class=\"hint\" data-icon=\"\\2139\">We never share it.</p>\n</form>",
+        "css": ".field.required::before {\n  content: \"*\";\n  color: #dc2626;\n  margin-right: 4px;\n  font-weight: 700;\n}\n.hint {\n  color: #475569;\n  font: 14px system-ui, sans-serif;\n}\n.hint::before {\n  content: attr(data-icon) \" \";\n  color: #2563eb;\n  font-weight: 700;\n}",
+        "explanation": "Notice the asterisk and the info glyph are pure decoration — they live in CSS, not the markup. `attr(data-icon)` pulls the unicode escape from the element. The required state is driven by a class, so toggling `required` instantly adds/removes the asterisk with no DOM surgery. For real accessibility you'd still set the input's `required` attribute and an `aria-required` — the visual `*` is supplementary."
+      },
+      {
+        "title": "Decorative quote mark + auto-numbered steps via counters",
+        "html": "<blockquote class=\"pull\">CSS is the art of constraints.</blockquote>\n\n<ol class=\"steps\">\n  <li>Install the toolchain</li>\n  <li>Configure the bundler</li>\n  <li>Ship to production</li>\n</ol>",
+        "css": ".pull {\n  position: relative;\n  margin: 0 0 24px;\n  padding-left: 36px;\n  font: italic 20px/1.4 Georgia, serif;\n  color: #1e293b;\n}\n.pull::before {\n  content: \"\\201C\";          /* left double quote */\n  position: absolute;\n  left: 0;\n  top: -8px;\n  font-size: 48px;\n  line-height: 1;\n  color: #cbd5e1;\n}\n\n.steps {\n  counter-reset: step;\n  list-style: none;\n  padding-left: 0;\n}\n.steps > li {\n  counter-increment: step;\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 8px 0;\n}\n.steps > li::before {\n  content: counter(step);\n  display: grid;\n  place-items: center;\n  width: 28px;\n  height: 28px;\n  border-radius: 50%;\n  background: #2563eb;\n  color: #fff;\n  font: 700 14px/1 system-ui, sans-serif;\n}",
+        "explanation": "Two idiomatic uses. The blockquote shows an absolutely-positioned decorative glyph anchored by `position: relative` on the parent. The list shows counters: `counter-reset` starts the count, each `<li>` does `counter-increment`, and `::before` renders `counter(step)` inside a styled circle. Because the host `<li>` is a flex container, the `::before` is a flex item — that's why `gap` spaces it from the text. Add/remove an `<li>` and the numbers auto-correct."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Forgetting the `content` property, so nothing renders even though you set width/height/background.",
+        "fix": "Always declare `content` — use `content: \"\"` for a decoration-only box. Without a non-`none` `content`, the pseudo-element is never generated and your styles apply to nothing."
+      },
+      {
+        "mistake": "Expecting `::before` to work on `<img>`, `<input>`, `<br>`, or other replaced/void elements.",
+        "fix": "Wrap the replaced element in a non-replaced container (e.g. a `<span>` or `<div>`) and put the pseudo-element on the wrapper, typically absolutely positioned over the media."
+      },
+      {
+        "mistake": "Putting meaningful, load-bearing text (prices, errors, instructions) inside `content`.",
+        "fix": "Keep generated content decorative. Meaningful text belongs in the DOM where it can be selected, copied, translated, and reliably announced. Use `content: \"...\" / \"alt\"` only to label genuinely decorative glyphs."
+      },
+      {
+        "mistake": "Trying to animate `content` between strings, or applying `transition` to `content`, expecting a tween.",
+        "fix": "`content` swaps discretely, not as an animatable interpolation. Animate `opacity`, `transform`, color, etc. on the pseudo-element instead. (Some engines now interpolate counters/strings only as discrete steps — don't rely on smoothness.)"
+      },
+      {
+        "mistake": "Single colon `:before` in new code, or stray unicode like `content: '★'` saved as a non-UTF-8 file producing mojibake.",
+        "fix": "Use double-colon `::before`, ensure files are UTF-8, and prefer CSS escapes (`content: \"\\2605\"`) for glyphs to avoid encoding surprises across build tools."
+      }
+    ],
+    "performance": "`::before` costs essentially the same as adding one real inline element: it adds a node to the box tree and participates in layout, paint, and (if positioned/transformed) compositing. There is no special penalty for being a pseudo-element.\n\nWatch out for the same things you would with any element. Changing `content` (or toggling a class that swaps it) invalidates style and can force a **reflow** because the box's size may change. Animating `width`, `height`, `top`/`left`, or anything geometry-related on a `::before` triggers **layout + paint** every frame — instead animate `transform` and `opacity`, which the compositor can handle without reflow. Heavy `box-shadow`, `filter`, or large `border-radius` on a pseudo overlay are paint-bound and can be expensive on low-end mobile.\n\nA subtle one: thousands of list items each with a counter `::before` mean thousands of extra boxes — fine for typical pages, but for very large virtualized lists prefer rendering numbers in the DOM you already paint. Measure with DevTools Performance panel (look for Layout/Recalculate Style spikes) and the Layers panel to confirm whether a positioned `::before` got its own composited layer. As a rule, `::before` is cheap; the cost is in *what you do with it*, not the fact that it's generated."
+  ,
+    "browserCompat": "`::before` is **Baseline: Widely available** — supported in every modern browser for many years, including all current Chrome, Edge, Firefox, and Safari (desktop and iOS). Both `::before` and the legacy `:before` work everywhere; double-colon is safe in all browsers you'll target in 2026.\n\nNotable details: the `content` alt-text syntax (`content: \"x\" / \"alt\"`) is supported in Chromium, Firefox, and Safari now but arrived later than core `::before`, so verify if you support very old versions. Whether `::before` text is exposed to the accessibility tree is implementation-dependent and not a spec guarantee — do not depend on it. Typed `attr()` (e.g., `attr(data-w px)`) for properties beyond `content` is newer and only partially deployed; the plain string `attr(name)` inside `content` is universally supported. Mobile Safari historically had quirks with generated content inside elements using `-webkit-overflow-scrolling` and with `position: sticky` pseudo-elements, mostly resolved in current versions. When in doubt, check caniuse.com rather than assuming. You cannot use `::before` on replaced elements in any browser — that's by spec, not a bug."
+  ,
+    "bestPractices": [
+      "Always set `content` (use `content: \"\"` for decoration-only boxes); never style a pseudo-element without it.",
+      "Use double-colon `::before` in new code; reserve single-colon for legacy IE8 support only.",
+      "Keep `::before` content decorative — put meaningful text in the DOM, and use `content: \"...\" / \"\"` to hide decorative glyphs from assistive tech.",
+      "Set `display: inline-block` (or block/flex/grid) when you need width, height, or vertical margins on the pseudo-element.",
+      "When absolutely positioning a `::before`, give the originating element `position: relative` so it anchors correctly.",
+      "Prefer CSS unicode escapes (`content: \"\\2605\"`) over literal glyphs to avoid encoding issues across build pipelines.",
+      "For replaced elements (`img`, `input`, `video`), put the pseudo-element on a wrapper, not the element itself.",
+      "Reach for `::marker` for simple list markers and SVG/background-image for complex icons; use `::before` for counters, quotes, badges, and lightweight overlays."
+    ],
+    "relatedConcepts": ["pe-after", "pe-first-letter", "pe-first-line", "pe-marker", "specificity", "box-model", "pseudo-classes-vs-elements"],
+    "exercises": [
+      "Add a small colored bullet before every `.tag` element using `::before` with `content: \"\"`, `display: inline-block`, and a background — no markup changes allowed.",
+      "Build a `.required` form-label modifier that prepends a red asterisk via `::before`, and verify it disappears when you remove the class.",
+      "Create an auto-numbered FAQ using `counter-reset`/`counter-increment` and `content: counter(...)` in `::before`, then reorder two questions and confirm numbers update.",
+      "Take an `<img>` avatar that won't accept `::before`, wrap it, and add an absolutely-positioned online-status dot via the wrapper's `::before`.",
+      "Add locale-correct quotation marks to `<q>` elements using `content: open-quote` / `close-quote` and a custom `quotes` value, then nest one `<q>` inside another and observe the alternating glyphs.",
+      "Give a decorative `::before` glyph an accessible name with `content: url(...) / \"label\"`, then change it to `/ \"\"` and inspect the accessibility tree in DevTools."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'breadcrumb' navigation where each item except the first is preceded by a `/` separator generated with `::before`. The separator must be muted gray, must NOT appear before the first item, and must be hidden from screen readers. Do not add any separator markup to the HTML.",
+      "starterHtml": "<nav class=\"crumbs\" aria-label=\"Breadcrumb\">\n  <a href=\"/\">Home</a>\n  <a href=\"/docs\">Docs</a>\n  <a href=\"/docs/css\">CSS</a>\n  <a aria-current=\"page\">::before</a>\n</nav>",
+      "starterCss": ".crumbs {\n  display: flex;\n  gap: 8px;\n  font: 14px system-ui, sans-serif;\n}\n.crumbs a { color: #2563eb; text-decoration: none; }\n\n/* TODO: add a \"/\" before every item except the first,\n   muted gray, hidden from assistive tech */",
+      "solution": ".crumbs {\n  display: flex;\n  gap: 8px;\n  font: 14px system-ui, sans-serif;\n}\n.crumbs a { color: #2563eb; text-decoration: none; }\n\n.crumbs a + a::before {\n  content: \"/\" / \"\";   /* slash visually, empty alt = hidden from AT */\n  color: #94a3b8;\n  margin-right: 8px;\n}",
+      "hint": "Use the adjacent-sibling combinator `a + a` so the rule skips the very first link, and the alt-text slash syntax `/ \"\"` to keep screen readers from announcing the separators."
+    },
+    "cheatSheet": [
+      { "item": "el::before { content: \"\"; }", "note": "Minimum to generate a decoration-only box." },
+      { "item": "content: none;", "note": "Suppresses the pseudo-element entirely." },
+      { "item": "content: attr(data-x);", "note": "Inject an attribute value as text." },
+      { "item": "content: counter(n) \". \";", "note": "Render a CSS counter (with counter-reset/increment)." },
+      { "item": "content: url(icon.svg);", "note": "Use an image as the generated box." },
+      { "item": "content: open-quote;", "note": "Locale-aware quote mark (configure via `quotes`)." },
+      { "item": "content: \"★\" / \"favorite\";", "note": "Alt text for accessibility; `/ \"\"` hides from AT." },
+      { "item": "display: inline-block;", "note": "Needed for width/height/vertical margins." },
+      { "item": "parent { position: relative } + ::before { position: absolute }", "note": "Anchor an overlay decoration." },
+      { "item": "Source order: ::before -> content -> ::after", "note": "All inside the element, not outside it." },
+      { "item": "No ::before on img/input/br/video", "note": "Replaced/void elements can't host it." },
+      { "item": "Specificity = one type selector (0,0,1)", "note": "Counts like a tag, not a class." }
+    ],
+    "summary": "- `::before` generates a styleable box as the element's **first child**, *inside* the element — only when `content` is not `none`.\n- `content` is mandatory and accepts strings, `attr()`, `counter()`, images, and quotes; use `content: \"\"` for pure decoration and `/ \"alt\"` for accessibility.\n- It's inline by default — set `display` for sizing, and pair `position: relative` on the parent with `position: absolute` for overlays.\n- It can't be placed on replaced elements (`img`, `input`, etc.); wrap them instead. Keep generated content decorative, never load-bearing.\n- Use double-colon syntax; it's Baseline-widely-available, costs like a normal element, and shines for counters, quotes, badges, and separators."
+  },
+  "demos": ["live-editor"]
+}

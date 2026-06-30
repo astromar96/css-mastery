@@ -1,0 +1,173 @@
+{
+  "id": "dom",
+  "category": "rendering",
+  "title": "DOM",
+  "icon": "🌲",
+  "level": "beginner",
+  "summary": "The DOM is the live, in-memory tree of objects the browser builds from HTML and that CSS selectors and JS APIs operate on.",
+  "tags": ["dom", "rendering", "parsing", "tree", "reflow", "selectors"],
+  "sections": {
+    "definition": "The **DOM (Document Object Model)** is the browser's live, in-memory representation of your page as a tree of objects. The browser reads your HTML text, and instead of keeping it as a string, it constructs a structured tree where every tag becomes a *node* (an object) with properties, methods, and parent/child relationships. JavaScript reads and mutates that tree; CSS selectors match against it.\n\nA crucial point seniors get right: **the DOM is not your HTML source file.** The HTML is the recipe; the DOM is the cooked result. The browser will fix mistakes (auto-closing tags, inserting missing `<tbody>`), normalize the structure, and from then on the *live* DOM is the source of truth. `document.documentElement.outerHTML` shows you the current DOM serialized back to a string, which can differ wildly from `view-source:`.\n\nFor CSS specifically, the DOM is the thing your selectors traverse. `.card > h2:first-child` is a query against this tree. When you understand the DOM as a tree, descendant combinators, sibling combinators, `:nth-child`, and the cascade's structural rules all stop being magic.\n\nThe DOM is also a *language-neutral API* (a W3C/WHATWG standard interface), not a JS feature — it's just that JS is how we touch it in the browser."
+  ,
+    "whyItExists": "Before the DOM, early-90s browsers parsed HTML and painted it, with no programmatic way to inspect or change the page after load. The page was static text. There was no agreed-upon object model, so the few scripting hooks that existed (the chaotic \"DOM Level 0\" of Netscape: `document.images`, `document.forms`) were inconsistent across browsers.\n\nThe DOM was standardized (DOM Level 1 in 1998, then Levels 2-4, now the living WHATWG DOM Standard) to give a **single, predictable, vendor-neutral tree API**. It solves three problems at once: it gives JS a stable way to read/modify content, it gives CSS a well-defined structure to select against, and it gives the browser an internal model to lay out and paint.\n\nWhat people did *before* a real DOM was string-manipulate HTML and reload the page for any change. The DOM made dynamic, single-page interactivity possible — every framework (React, Vue, Svelte) is ultimately just a strategy for producing and updating this tree efficiently."
+  ,
+    "howItWorks": "The DOM is built during the browser's parsing stage and then continuously kept in sync with rendering. Roughly:\n\n1. **Tokenize**: The HTML parser scans bytes (decoded to characters using the charset) and emits tokens: start tags, end tags, text, comments.\n2. **Tree construction**: A state machine turns tokens into nodes and links them into the tree, applying HTML's error-recovery rules (implied `<tbody>`, auto-closing `<p>`, foster-parenting). The result is the **DOM tree**.\n3. **CSSOM**: In parallel, CSS is parsed into the **CSSOM** (CSS Object Model) — the analogous tree of style rules. CSS is *render-blocking*: the browser won't paint meaningful content until required CSS is processed.\n4. **Render tree / layout tree**: The browser combines DOM + CSSOM, dropping non-visual nodes (`display:none`, `<head>`) and adding generated boxes (`::before`), producing the render tree. Then **layout (reflow)** computes geometry, and **paint** + **composite** put pixels on screen.\n\nKey mechanics for CSS work: the parser is **synchronous and blocking** when it hits a non-`async`/`defer` `<script>` (the script may call `document.write`, so the parser must pause — and it must also wait for any preceding CSS to finish, because the script might read computed styles). Node types matter: there are *element* nodes (tag 1), *text* nodes (3), *comment* nodes (8), *document* (9), and *document fragments* (11). Whitespace between tags becomes text nodes, which is why `firstChild` is often a text node but `firstElementChild` skips them. Selectors and the cascade walk this exact structure, so `:nth-child` counts element siblings and whitespace text nodes never affect it."
+  ,
+    "syntax": [
+      {
+        "caption": "Reading and walking the DOM tree in JS",
+        "lang": "js",
+        "code": "// Find nodes (these query the live DOM, not your HTML file)\nconst card = document.querySelector('.card');\nconst items = document.querySelectorAll('li');\n\n// Tree navigation: element-only vs all-nodes\ncard.children;            // HTMLCollection of element children\ncard.childNodes;          // NodeList incl. text/comment nodes\ncard.firstElementChild;   // skips whitespace text nodes\ncard.firstChild;          // often a #text whitespace node!\ncard.parentElement;\ncard.nextElementSibling;\n\n// Inspect node identity\ncard.nodeType === Node.ELEMENT_NODE; // 1\ncard.nodeName;            // 'DIV'\n\n// Mutate the tree\nconst li = document.createElement('li');\nli.textContent = 'New item';\ndocument.querySelector('ul').append(li);"
+      },
+      {
+        "caption": "CSS selectors are queries over the DOM tree",
+        "lang": "css",
+        "code": "/* descendant combinator: any depth below .card */\n.card p { color: navy; }\n\n/* child combinator: direct DOM child only */\n.card > h2 { margin: 0; }\n\n/* adjacent sibling: next element sibling in the tree */\nh2 + p { margin-top: .25rem; }\n\n/* general sibling: any later sibling under same parent */\nh2 ~ p { color: gray; }\n\n/* structural pseudo-class: counts ELEMENT siblings only\n   (whitespace text nodes are ignored) */\nli:nth-child(2n) { background: #f3f3f3; }"
+      },
+      {
+        "caption": "Building a subtree off-DOM, then attaching once",
+        "lang": "js",
+        "code": "// DocumentFragment: a lightweight container not in the live tree\nconst frag = document.createDocumentFragment();\nfor (const name of ['Ada', 'Linus', 'Grace']) {\n  const li = document.createElement('li');\n  li.textContent = name;\n  frag.append(li);          // mutations here cause NO reflow\n}\ndocument.querySelector('ul').append(frag); // single insertion = 1 reflow"
+      }
+    ],
+    "properties": [
+      {
+        "name": "Node.nodeType",
+        "values": "1 element, 3 text, 8 comment, 9 document, 11 fragment",
+        "description": "Integer identifying what kind of node this is; element nodes (1) are what CSS selectors and most layout care about."
+      },
+      {
+        "name": "element.children",
+        "values": "live HTMLCollection (elements only)",
+        "description": "Element-only children. Excludes whitespace text and comment nodes, unlike childNodes."
+      },
+      {
+        "name": "element.childNodes",
+        "values": "live NodeList (all node types)",
+        "description": "Every child node including #text whitespace and comments; source of many off-by-one bugs."
+      },
+      {
+        "name": "querySelector / querySelectorAll",
+        "values": "(cssSelectorString) -> Element | static NodeList",
+        "description": "Run a CSS selector against the DOM. querySelectorAll returns a STATIC snapshot, not live."
+      },
+      {
+        "name": "DocumentFragment",
+        "values": "document.createDocumentFragment()",
+        "description": "Off-tree container; building inside it and appending once batches DOM work into a single reflow."
+      },
+      {
+        "name": "element.dataset",
+        "values": "DOMStringMap of data-* attributes",
+        "description": "Read/write custom data-* attributes; the canonical place to stash state CSS can also target via [data-*]."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "HTML source vs the DOM tree the browser builds from it",
+        "ascii": "HTML source:                  DOM tree (nodes):\n<ul>                          Document\n  <li>A</li>                     |\n  <li>B</li>                  html\n</ul>                            |\n                              body\n              (whitespace      |\n               text nodes      ul ----- #text(\"\\n  \")\n               appear here!)    |\\______ li -- #text(\"A\")\n                                |\\_____ #text(\"\\n  \")\n                                 \\_____ li -- #text(\"B\")"
+      },
+      {
+        "caption": "From bytes to pixels: where the DOM sits in the pipeline",
+        "ascii": "HTML bytes --> [Tokenizer] --> [Tree builder] --> DOM\nCSS  bytes --> [CSS parser] -------------------> CSSOM\n                                  |                |\n                                  +------ merge ---+\n                                          |\n                                    Render Tree\n                                          |\n                                   Layout (reflow)\n                                          |\n                                        Paint\n                                          |\n                                      Composite --> SCREEN"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the DOM, and how is it different from your HTML file?",
+        "a": "The DOM is the browser's **live, in-memory tree of node objects** built from parsing the HTML. The HTML file is static text — a serialization. The DOM is the runtime structure that JS mutates and CSS selects against.\n\nThey diverge for two reasons: (1) **parsing normalization / error recovery** — the parser auto-inserts `<tbody>`, closes unclosed `<p>` tags, moves misplaced nodes, so the tree may not mirror your source; (2) **runtime mutation** — once JS adds, removes, or reorders nodes, the DOM no longer matches the original file at all. `view-source:` shows the file; DevTools' Elements panel shows the *current DOM*.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `:nth-child` sometimes seem to skip elements, and how do whitespace text nodes relate?",
+        "a": "`:nth-child` (and siblings/combinators) count **element** siblings only — whitespace text nodes and comments are invisible to the selector engine, so formatting whitespace never throws off the count. The confusion usually comes from mixing element types: `p:nth-child(2)` means \"the element that is the 2nd child *and* is a `<p>`\" — if the 2nd child is an `<h2>`, nothing matches. People expect \"the 2nd `<p>`\", which is actually `p:nth-of-type(2)`.\n\nSo the gotcha isn't whitespace (the engine ignores those at the selector level); it's the `nth-child` vs `nth-of-type` distinction. On the JS side, the same whitespace text nodes *do* appear in `childNodes`/`firstChild`, which is a separate, real source of bugs — use `children`/`firstElementChild` to skip them.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how the DOM is constructed and why a synchronous <script> blocks it.",
+        "a": "The HTML parser tokenizes bytes into start/end/text tokens, then a tree-construction state machine links them into nodes following HTML's insertion-mode rules (with error recovery). In parallel, CSS is parsed into the CSSOM.\n\nA **classic `<script>` without `async`/`defer` blocks parsing** because the script can call `document.write`, which injects characters into the input stream the parser hasn't reached yet — so the parser must stop, hand control to the JS engine, and resume only after execution. Worse, if there's a pending stylesheet before the script, the browser may delay the script until CSS finishes, because the script might read computed styles (`getComputedStyle`). This is the classic render-blocking chain. Fixes: `defer` (runs after parse, in order), `async` (runs ASAP, out of order), or `type=\"module\"` (deferred by default). For CSS, inline critical styles and `preload` the rest.",
+        "level": "senior"
+      },
+      {
+        "q": "You're rendering a 5,000-row table from data. How do you build the DOM without janking the main thread, and what are the trade-offs?",
+        "a": "Several layered strategies:\n\n1. **Batch insertions** with a `DocumentFragment` or build an HTML string and set `innerHTML` once — turning thousands of reflows into one. Building inside a fragment causes no layout because it isn't in the live tree.\n2. **Avoid layout thrashing**: never interleave reads (`offsetHeight`, `getBoundingClientRect`) with writes in a loop, or you force synchronous reflow each iteration. Read all, then write all.\n3. **Virtualize**: only mount the ~30 rows in the viewport (react-window, TanStack Virtual, or native `content-visibility: auto` + `contain-intrinsic-size`). This caps DOM size, which is the real win — huge DOMs hurt memory, style recalc, and accessibility tree cost.\n4. **Chunk** the work across frames (or `scheduler.postTask` / `requestIdleCallback`) if it must be incremental.\n\nTrade-offs: `innerHTML` is fast but loses event listeners and risks XSS with untrusted data; fragments keep listeners but are more code; virtualization adds complexity and breaks in-page find / anchor scrolling unless handled. As a staff engineer I'd reach for virtualization first because keeping the DOM small fixes the root cause, not just insertion speed.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "childNodes vs children (whitespace text nodes)",
+        "html": "<ul id=\"list\">\n  <li>Apples</li>\n  <li>Oranges</li>\n</ul>\n<p id=\"out\"></p>",
+        "css": "#out { font-family: monospace; white-space: pre-line; }\nli { padding: 2px 6px; }\nli:nth-child(odd) { background: #eef; }",
+        "explanation": "The two `<li>`s look like the only children, but `childNodes.length` is 5 because of the newline+indent **text nodes** between and around them. `children.length` is 2 because it counts elements only. Notice `:nth-child(odd)` in the CSS still highlights the 1st `<li>` correctly — the selector engine ignores those whitespace nodes entirely, even though JS sees them. Open the rendered output to compare the two counts."
+      },
+      {
+        "title": "Batched DOM build with DocumentFragment",
+        "html": "<button id=\"build\">Build 1000 rows</button>\n<ul id=\"target\"></ul>",
+        "css": "#target { max-height: 160px; overflow: auto; margin-top: .5rem;\n  border: 1px solid #ccc; padding: 0; list-style: none; }\n#target li { padding: 2px 8px; }\n#target li:nth-child(even) { background: #f6f6f6; }\nbutton { padding: .4rem .8rem; cursor: pointer; }",
+        "explanation": "Clicking builds 1000 list items **inside a DocumentFragment** and appends it once, so the browser does a single reflow instead of 1000. Try mentally contrasting with `target.append(li)` inside the loop, which would force layout work repeatedly. The zebra striping via `:nth-child(even)` is recomputed once after the single insertion. (Add the JS in a script tag when you run it; the styling here shows the result.)"
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming the DOM equals the HTML you wrote, then being confused when DevTools shows extra <tbody> or moved nodes.",
+        "fix": "Treat the file as input and the DOM as the live result. Inspect the Elements panel (current DOM), not view-source, when debugging selectors and JS."
+      },
+      {
+        "mistake": "Using firstChild/childNodes and tripping over whitespace #text nodes (e.g., el.firstChild.style throws).",
+        "fix": "Use the element-only APIs: firstElementChild, lastElementChild, children, nextElementSibling. They skip text and comment nodes."
+      },
+      {
+        "mistake": "Inserting nodes one by one in a loop, or reading layout (offsetWidth) and writing styles alternately — causing layout thrashing.",
+        "fix": "Batch with a DocumentFragment or a single innerHTML, and separate read passes from write passes so the browser reflows once."
+      },
+      {
+        "mistake": "Confusing :nth-child(n) with :nth-of-type(n) and expecting it to count only one element type.",
+        "fix": ":nth-child counts among ALL element siblings; use :nth-of-type to count within a single tag, e.g. p:nth-of-type(2)."
+      }
+    ],
+    "performance": "The DOM has two distinct cost centers: **building/mutating it** and **the layout work mutations trigger**.\n\n- **DOM size matters**: very large trees (Lighthouse warns past ~1,500 nodes, depth >32, or >60 children on one parent) slow style recalculation, increase memory, and bloat the accessibility tree. Keep it lean; virtualize long lists.\n- **Reflow (layout)** is triggered by changes to geometry — adding/removing nodes, changing width/height/font-size/position, or reading layout properties (`offsetTop`, `getBoundingClientRect`, `getComputedStyle`) *after* a write. The dreaded **layout thrashing** is alternating reads and writes in a loop, forcing many synchronous reflows.\n- **Repaint** happens for visual-only changes (color, background, visibility). **Composite-only** changes (`transform`, `opacity`) skip layout and paint and run on the GPU — prefer them for animation.\n- **Batching**: DocumentFragment or one `innerHTML` collapses N reflows into 1. Mutating a node *before* it's inserted (off-DOM) is free of layout cost.\n- **Measure** with DevTools Performance panel — look for purple \"Layout\" and \"Recalculate Style\" bars, and use the \"Forced reflow\" warnings. `PerformanceObserver` with `layout-shift` entries surfaces CLS. `content-visibility: auto` lets the browser skip layout/paint for off-screen subtrees, a big lever for long pages."
+  ,
+    "browserCompat": "The core DOM (tree, `querySelector`, `createElement`, `DocumentFragment`, `dataset`, `classList`, structural pseudo-classes) is **universally supported** across all modern browsers and has been for over a decade — treat it as Baseline. Mobile Safari/WebKit included.\n\nNotable modern additions to know in 2026: `Element.replaceChildren()`, `append`/`prepend`/`before`/`after`, and `closest()` are Baseline-widely-available. The relatively newer `content-visibility` / `contain-intrinsic-size` for DOM perf are Baseline (supported in Safari since 18, Chrome/Firefox earlier) — verify edge cases on caniuse if you target old WebKit. Declarative Shadow DOM (`<template shadowrootmode>`) is broadly supported now but check if you support legacy browsers. As always, for any specific feature confirm current status on caniuse / the Baseline widget rather than trusting memory; I'm flagging these as widely supported, not citing exact version floors I can't be certain of."
+  ,
+    "bestPractices": [
+      "Use element-only navigation (children, firstElementChild, nextElementSibling) unless you specifically need text/comment nodes.",
+      "Batch DOM writes via DocumentFragment, replaceChildren(), or a single innerHTML; never insert in a tight loop.",
+      "Separate layout reads from writes to avoid forced synchronous reflow (read all, then write all).",
+      "Keep the tree shallow and small; virtualize long lists and lean on content-visibility for off-screen sections.",
+      "Cache query results in variables instead of re-running querySelector inside loops.",
+      "Prefer data-* attributes (dataset) for state you also want CSS to target via [data-state] selectors.",
+      "Animate with transform/opacity (composite-only) rather than properties that trigger layout.",
+      "Sanitize any HTML before innerHTML (or use textContent / the Sanitizer API) to avoid XSS from untrusted data."
+    ],
+    "relatedConcepts": ["cssom", "specificity", "selectors", "pseudo-classes", "reflow-repaint", "box-model"],
+    "exercises": [
+      "Write a snippet that logs both childNodes.length and children.length for a `<ul>` and explain the difference for your specific markup.",
+      "Given a list with mixed `<h3>` and `<p>` children, style only the second `<p>` using :nth-of-type, then prove :nth-child(2) targets something different.",
+      "Build a 500-item list two ways: appending each `<li>` directly, and via a DocumentFragment. Measure both in the Performance panel and compare Layout time.",
+      "Use document.createElement and append to build a small card component entirely off-DOM, then insert it once; confirm in DevTools that the structure matches what you intended.",
+      "Take a deeply nested page section and apply content-visibility: auto with contain-intrinsic-size; observe in Performance how off-screen layout work drops."
+    ],
+    "miniChallenge": {
+      "prompt": "Render a zebra-striped list of 200 names performantly, building the DOM off-tree and inserting it in a single operation. Style alternating rows and highlight rows whose data-vip attribute is set.",
+      "starterHtml": "<button id=\"go\">Render list</button>\n<ul id=\"people\"></ul>\n<script>\n  // TODO: build 200 <li> in a DocumentFragment.\n  // Every 7th person is a VIP: set li.dataset.vip = '1'.\n  // Append the fragment to #people in ONE call.\n  document.getElementById('go').addEventListener('click', () => {\n    const ul = document.getElementById('people');\n    ul.replaceChildren(); // clear\n    // ...your code here...\n  });\n</script>",
+      "starterCss": "#people { list-style: none; padding: 0; max-height: 200px;\n  overflow: auto; border: 1px solid #ccc; }\n#people li { padding: 2px 10px; }\n/* TODO: zebra striping and VIP highlight */",
+      "solution": "#people { list-style: none; padding: 0; max-height: 200px;\n  overflow: auto; border: 1px solid #ccc; }\n#people li { padding: 2px 10px; }\n#people li:nth-child(even) { background: #f5f5f5; }\n#people li[data-vip] { font-weight: 700; background: #fff4cc; }\n/* JS for reference:\n   const frag = document.createDocumentFragment();\n   for (let i = 1; i <= 200; i++) {\n     const li = document.createElement('li');\n     li.textContent = 'Person ' + i;\n     if (i % 7 === 0) li.dataset.vip = '1';\n     frag.append(li);\n   }\n   ul.append(frag); */",
+      "hint": "Mutate the DocumentFragment freely (no reflow), then call ul.append(frag) exactly once. Target VIPs with the attribute selector li[data-vip]."
+    },
+    "cheatSheet": [
+      {"item": "document.querySelector(sel) / querySelectorAll(sel)", "note": "Run a CSS selector over the live DOM; All returns a STATIC NodeList."},
+      {"item": "el.children vs el.childNodes", "note": "children = elements only; childNodes = includes whitespace #text + comments."},
+      {"item": "el.firstElementChild / nextElementSibling", "note": "Element-only walking; skips text nodes — prefer over firstChild."},
+      {"item": "document.createDocumentFragment()", "note": "Off-tree container; append it once to batch many inserts into one reflow."},
+      {"item": "el.replaceChildren(...nodes)", "note": "Modern, clean way to clear (no args) or swap all children at once."},
+      {"item": "el.closest(sel) / el.matches(sel)", "note": "Walk up to nearest ancestor matching sel / test if el matches sel."},
+      {"item": ":nth-child(n) vs :nth-of-type(n)", "note": "child counts ALL element siblings; of-type counts within one tag."},
+      {"item": "el.dataset.foo  <-> data-foo", "note": "Read/write custom attributes; also targetable in CSS via [data-foo]."},
+      {"item": "Node.ELEMENT_NODE=1, TEXT_NODE=3, COMMENT=8", "note": "nodeType values you'll check when filtering tree walks."},
+      {"item": "content-visibility: auto + contain-intrinsic-size", "note": "Skip layout/paint for off-screen subtrees in big DOMs."}
+    ],
+    "summary": "- The DOM is the browser's **live in-memory tree of node objects**, built by parsing HTML — not the HTML file itself; it's normalized and then mutated at runtime.\n- CSS selectors and combinators are **queries over this tree**; `:nth-child` counts element siblings only and ignores whitespace text nodes (which JS's `childNodes` still exposes).\n- Construction order is tokenize -> tree-build -> merge with CSSOM -> render tree -> layout -> paint; classic `<script>` tags block parsing.\n- Performance comes down to **DOM size** and **reflow**: batch with DocumentFragment/replaceChildren, separate reads from writes, virtualize long lists, and animate with transform/opacity.\n- Use element-only navigation APIs and data-* attributes; sanitize before innerHTML."
+  },
+  "demos": []
+}

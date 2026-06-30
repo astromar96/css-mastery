@@ -1,0 +1,250 @@
+{
+  "id": "render-tree",
+  "category": "rendering",
+  "title": "Render Tree",
+  "icon": "🌳",
+  "level": "intermediate",
+  "summary": "The render tree merges DOM + CSSOM into the visual-only box tree the browser actually lays out and paints.",
+  "tags": [
+    "render-tree",
+    "rendering",
+    "cssom",
+    "layout",
+    "reflow",
+    "paint",
+    "pixel-pipeline"
+  ],
+  "sections": {
+    "definition": "The **render tree** (Chromium calls it the **layout tree**; WebKit historically the *render tree*) is the browser's tree of the boxes it will actually lay out and paint. It is produced by **merging the DOM with the CSSOM**: for each DOM node the engine resolves the cascade into a *computed style*, decides whether the node generates a box at all, and if so attaches it to this second tree.\n\nThe key word is **visual**. The DOM contains everything in the document; the render tree contains only what produces pixels. Nodes with `display: none`, plus non-rendered nodes like `<head>`, `<meta>`, `<script>`, and `<title>`, are **excluded**. Conversely, things that have *no* DOM node can appear: generated content from `::before`/`::after`, and anonymous boxes the layout engine synthesizes (e.g. an anonymous block wrapping bare text next to a block sibling, or anonymous table cells).\n\nSo the render tree is neither a subset nor a superset of the DOM in a simple sense — it is a **re-projection** of the DOM through CSS, keyed to what gets drawn. Each entry carries the node's computed style and, after layout runs, its geometry (the box: position, size, the four box-model rectangles).\n\nThink of it as the bridge stage in the pixel pipeline: **DOM + CSSOM -> render/layout tree -> layout -> paint -> composite**. Everything downstream (reflow cost, what repaints, what can be GPU-composited) is decided by what is in this tree and what its computed styles say.",
+    "whyItExists": "Painting straight from the DOM would be wrong and slow. The DOM is a *content* model, not a *visual* one: it has no notion of which nodes are hidden, what their resolved colors/sizes are, or what extra boxes CSS conjures. You cannot lay out a page from raw HTML structure alone — you need the **cascaded, computed style for every node** and you need to drop everything that isn't drawn.\n\nThe render tree exists to be that single, paint-ready structure. **Before** it, the engine has two separate trees (DOM and CSSOM) that each describe half the picture. **After** merging, it has one tree where every entry is a thing that will occupy space and emit pixels, already annotated with its computed style. That lets layout walk a clean tree (no `display:none` detours, no `<head>` cruft) and lets paint know exactly what to draw.\n\nIt also explains real behavior developers hit daily: why `display:none` elements take **zero** layout/paint cost (they're absent from this tree) while `visibility:hidden` still costs layout (it *is* in the tree, just painted invisibly); why `::before` content can be styled and measured though it has no DOM node; and why toggling `display` is more expensive than toggling `visibility` — one rebuilds part of the tree, the other only repaints.",
+    "howItWorks": "Construction happens after the DOM and CSSOM are available enough to proceed (CSS is render-blocking precisely so this step has complete style data). The engine walks the DOM and, for each node, does three things:\n\n1. **Style resolution (Recalculate Style)**: match all CSSOM rules against the node, apply the cascade (origin, specificity, order, `!important`, cascade layers), resolve inheritance and `var()`, and compute a **computed style** — every property turned into an absolute, used-ready value (e.g. `em` -> px where resolvable, `currentColor` resolved, shorthands expanded).\n2. **Box generation decision**: if the computed `display` is `none`, the node and its whole subtree are skipped — *no box*. `<head>`, `<script>`, `<title>`, etc. are likewise skipped because their UA style is effectively non-rendered. Otherwise a box (a render/layout object) is created and attached to the render tree under its rendered parent. The `display` value also decides the box *type* (block, inline, flex, grid, table...).\n3. **Generated & anonymous boxes**: `::before`/`::after` with a `content` value get their own boxes. The engine inserts **anonymous boxes** where the box model requires them — e.g. block-level and inline-level siblings can't mix, so bare inline text beside a block gets wrapped in an anonymous block box.\n\nOnce the tree exists, the pixel pipeline runs:\n- **Layout / reflow**: walk the render tree top-down computing geometry — each box's width/height and x/y in the viewport, honoring the box model, flow, flex/grid. Output: every box has a rect. Geometry-affecting changes (size, position, font-size, adding/removing boxes, reading `offsetWidth` after a write) re-trigger this.\n- **Paint**: produce the draw commands (a *display list*) for each box — backgrounds, borders, text, shadows — in the correct **stacking order** (z-index, stacking contexts), recorded into **paint layers**.\n- **Raster + Composite**: the paint records are rasterized into bitmaps (tiles), split into **compositor layers** where beneficial, and the **compositor thread** assembles/transforms those layers into the final frame on the GPU. `transform` and `opacity` changes can be done here alone — no layout, no repaint — which is why they animate cheaply.\n\nIncremental updates matter: changing one property doesn't rebuild everything. The engine **invalidates** the smallest scope it can — a style-only change repaints; a geometry change reflows the affected subtree (and possibly ancestors/descendants); a `display` toggle adds/removes boxes (partial tree rebuild). `contain` and `content-visibility` let you cap how far layout/paint invalidation can propagate.",
+    "syntax": [
+      {
+        "caption": "What stays vs. leaves the render tree (display:none vs visibility)",
+        "lang": "css",
+        "code": "/* NOT in the render tree at all -> 0 layout, 0 paint */\n.removed { display: none; }\n\n/* IN the render tree: laid out, occupies space, just not painted */\n.invisible { visibility: hidden; }\n\n/* IN the render tree: painted but fully transparent */\n.transparent { opacity: 0; }\n\n/* <head>, <script>, <title>, <meta> never generate boxes either */"
+      },
+      {
+        "caption": "Generated boxes exist in the render tree with no DOM node",
+        "lang": "css",
+        "code": "/* ::before / ::after create real boxes you can size, color, position */\n.badge::before {\n  content: \"\\2605\";   /* a star; an empty content:'' still makes a box */\n  display: inline-block;\n  width: 1em;\n}\n\n/* content: none (or no content property) -> NO generated box */\n.badge.no-icon::before { content: none; }"
+      },
+      {
+        "caption": "Reading computed style = reading what the render tree holds (and forcing work)",
+        "lang": "js",
+        "code": "const el = document.querySelector('.card');\n\n// getComputedStyle returns the RESOLVED/computed values used to build\n// this element's render-tree box (absolute units, resolved colors).\nconst cs = getComputedStyle(el);\ncs.display;   // 'none' here means no box was generated\ncs.width;     // resolved length string like '320px'\n\n// Reading layout geometry AFTER a write forces synchronous layout\n// (the engine must update the render tree's rects to answer you):\nel.style.width = '50%';        // invalidates layout\nconst w = el.offsetWidth;      // forced reflow to read the new rect"
+      }
+    ],
+    "properties": [
+      {
+        "name": "display: none",
+        "values": "none",
+        "description": "Removes the node AND its subtree from the render tree entirely; zero layout/paint. Toggling it forces a partial tree rebuild."
+      },
+      {
+        "name": "visibility: hidden",
+        "values": "hidden | visible | collapse",
+        "description": "Box stays in the render tree and is laid out (occupies space); it is simply skipped during paint. Cheaper to toggle than display."
+      },
+      {
+        "name": "content (on ::before/::after)",
+        "values": "string | url() | counter() | attr() | none | normal",
+        "description": "Any value except none/normal generates a pseudo-element box in the render tree that has no DOM node but is fully styleable."
+      },
+      {
+        "name": "computed style",
+        "values": "result of cascade + inheritance + var() resolution",
+        "description": "The per-node resolved style attached to each render-tree box; what getComputedStyle reads and what layout consumes."
+      },
+      {
+        "name": "anonymous box",
+        "values": "engine-generated (no selector targets it)",
+        "description": "Boxes the layout engine synthesizes to satisfy the box model (block wrapping bare text, anonymous table cells, flex/grid auto items)."
+      },
+      {
+        "name": "contain",
+        "values": "layout | paint | size | style | content | strict",
+        "description": "Bounds how far layout/paint invalidation in this subtree can escape, letting the engine reflow/repaint a smaller part of the render tree."
+      },
+      {
+        "name": "content-visibility",
+        "values": "visible | auto | hidden",
+        "description": "auto skips layout AND paint for off-screen subtrees (still in DOM); hidden keeps the box but skips rendering its contents until shown."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "DOM + CSSOM merge into the render (layout) tree",
+        "ascii": "DOM tree                 CSSOM (computed)        Render tree\n--------                 ----------------        -----------\nhtml                     html  {display:block}    [html box]\n |- head   (no box)      body  {display:block}      |- [body box]\n |   |- title            h1    {display:block}      |   |- [h1 box]\n |   '- script           p     {display:block}      |   '- [p box]\n '- body                 .hide {display:none}        '- [::after box]\n     |- h1                                              (generated)\n     |- p\n     |- div.hide   <-- display:none  ->  DROPPED, not in render tree\n     '- span::after content:'*'  ->  ADDED as generated box"
+      },
+      {
+        "caption": "Where the render tree sits in the pixel pipeline",
+        "ascii": "HTML --tokenize--> DOM ----+\n                           |  merge + style resolution\nCSS  --parse-----> CSSOM --+\n                           v\n           RENDER / LAYOUT TREE   (boxes + computed style)\n                           |\n                       LAYOUT (reflow) -> geometry (rects)\n                           |\n                         PAINT         -> display list / layers\n                           |\n                  RASTER + COMPOSITE   -> GPU -> SCREEN\n\nfast path: transform/opacity skip LAYOUT+PAINT -> COMPOSITE only"
+      },
+      {
+        "caption": "What each change costs (which stage re-runs)",
+        "ascii": "change                    | style | layout | paint | composite\n--------------------------+-------+--------+-------+----------\nwidth / top / font-size   |  yes  |  YES   |  yes  |   yes\ncolor / background        |  yes  |   -    |  YES  |   yes\nvisibility: hidden        |  yes  |   -    |  YES  |   yes\ndisplay: none -> block    |  yes  |  YES   |  yes  |   yes   (rebuild)\ntransform / opacity*      |   -   |   -    |   -   |   YES\n* on a promoted compositor layer; otherwise it can still paint"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the render tree and how does it differ from the DOM?",
+        "a": "The **render tree** (layout tree in Chromium) is the tree of boxes the browser will lay out and paint, built by **merging the DOM with the CSSOM** and attaching each node's **computed style**.\n\nKey differences from the DOM: it contains only **visual** things. Nodes with `display: none` and inherently non-rendered nodes (`<head>`, `<script>`, `<title>`, `<meta>`) are **excluded**. And it can contain entries with **no DOM node** — generated content from `::before`/`::after` and anonymous boxes the engine creates to satisfy the box model. So it's not just a filtered DOM; it's the DOM re-projected through CSS into paint-ready boxes, each carrying geometry once layout runs.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `display: none` behave so differently from `visibility: hidden` in terms of cost and layout?",
+        "a": "It comes down to render-tree membership. `display: none` makes the node generate **no box** — it and its subtree are **absent from the render tree**, so they incur **zero layout and zero paint** and take up no space. Toggling `display` later forces the engine to **rebuild** that part of the tree (re-create boxes, re-run layout).\n\n`visibility: hidden` keeps the box **in** the render tree: it is fully **laid out and occupies space**, the engine just **skips it during paint**. So flipping `visibility` is a cheaper, paint-level change and doesn't shift surrounding layout, whereas flipping `display` reflows the document. `opacity: 0` is different again — the box is laid out *and* painted (just transparent), and on a promoted layer `opacity` can even be a composite-only change, which is why it's animation-friendly while `display` is not.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk through how the browser turns DOM + CSSOM into pixels, and name what each stage costs.",
+        "a": "Five stages, the **pixel pipeline**:\n\n1. **Style (Recalculate Style)**: match CSSOM rules to each DOM node, run the cascade + inheritance + `var()`, produce a **computed style** per node. This also decides box generation (`display:none` -> dropped).\n2. **Layout (reflow)**: build/update the **render tree** and compute geometry — every box's size and position. Triggered by anything geometric: width/height, font-size, position, adding/removing boxes, or reading layout props after a write.\n3. **Paint**: produce draw commands (a display list) per box — backgrounds, borders, text, shadows — in correct stacking order. Triggered by visual-only changes like `color`, `background`, `box-shadow`, `visibility`.\n4. **Raster**: turn those commands into bitmaps/tiles.\n5. **Composite**: the compositor thread assembles layers and applies layer transforms on the **GPU** into the final frame.\n\nThe senior point is the **fast path**: `transform` and `opacity` on a promoted compositor layer can skip Layout *and* Paint and run only on Composite — that's why they hit 60fps, while animating `top`/`left`/`width` reflows every frame. Each earlier stage you trigger forces all later ones, so 'layout' is the most expensive and 'composite-only' the cheapest.",
+        "level": "senior"
+      },
+      {
+        "q": "A complex dashboard janks when a sidebar panel expands and on scroll. How do you diagnose and fix it using the render-tree/pixel-pipeline model?",
+        "a": "**Diagnose first** in the Chrome DevTools **Performance** panel: record the interaction, then read the **Main** track. Look for tall **purple Layout** and **green Paint** blocks, and especially the **'Forced reflow'** / 'Layout thrashing' warnings (a red-cornered marker) where script reads geometry right after a write. The **Rendering** drawer tools — **Paint flashing** (green flashes = repaint regions) and **Layer borders** — show *what* is repainting and *what* got its own layer. The **Layers** panel shows the compositor layer tree and *why* each layer was promoted.\n\n**Fixes mapped to the pipeline:**\n- If the panel expand reflows the whole document, **isolate** it with `contain: layout paint` (or `content-visibility`) so invalidation can't escape the subtree — layout re-runs only inside the panel.\n- Animate the expand with `transform: scaleY()` / `translate` and `opacity` instead of `height`/`top`, so it's **composite-only** rather than per-frame layout. Use `will-change: transform` sparingly to promote the layer, and remove it after.\n- For scroll jank, eliminate **forced synchronous layout**: batch reads then writes (read all `getBoundingClientRect` first), and move scroll-driven effects to `transform`. Consider `content-visibility: auto` + `contain-intrinsic-size` on off-screen rows so the engine skips their layout/paint entirely.\n- Verify after: re-record; the purple Layout bars should shrink, paint-flash regions should localize to the panel, and the frame rate in the FPS meter should hold.\n\nThe throughline: every fix is about **shrinking what re-enters the render-tree/layout/paint stages** — contain invalidation, prefer composite-only properties, and never force the engine to recompute geometry mid-frame.",
+        "level": "senior"
+      },
+      {
+        "q": "How can the render tree contain boxes that have no corresponding DOM node? Give concrete cases.",
+        "a": "Because the render tree is about **boxes the box model needs**, not about DOM nodes one-to-one. Two sources:\n\n1. **Generated content**: `::before` and `::after` with a `content` value (even `content: ''`) create real, styleable, measurable boxes that exist only in the render tree — there is no element in the DOM for them. They participate in layout and paint like any box. `content: none` produces no box.\n2. **Anonymous boxes**: the engine synthesizes boxes to keep the box model consistent. If a block element contains bare text next to a block child, the bare text is wrapped in an **anonymous block box** (block and inline siblings can't mix). Tables auto-generate **anonymous table/row/cell** boxes when structural elements are missing, and flex/grid create anonymous items for runs of text. None of these are selectable or in the DOM — they're pure layout-tree constructs.\n\nThis is why `::before` can be a tooltip arrow or an icon with no markup, and why you can't always map a painted rectangle back to a single element when debugging.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "display:none vs visibility:hidden vs opacity:0 (render-tree membership)",
+        "html": "<div class=\"row\">\n  <span class=\"box a\">A</span>\n  <span class=\"box b none\">B none</span>\n  <span class=\"box c hidden\">C hidden</span>\n  <span class=\"box d\">D</span>\n</div>",
+        "css": ".row { display: flex; gap: 8px; font: 14px monospace; }\n.box { padding: 8px 12px; background: #cde; border: 1px solid #69c; }\n.none { display: none; }      /* gone from render tree: leaves no gap */\n.hidden { visibility: hidden; } /* in render tree: still reserves space */",
+        "explanation": "`B` has `display:none`, so it is **absent from the render tree** — notice there is no empty slot where it would be; flex lays out as if it never existed. `C` has `visibility:hidden`, so its box **is** in the render tree and reserves its space (you see the gap), the engine just skips painting it. This is the visible proof of render-tree membership: not-in-tree means no geometry at all, in-tree-but-unpainted means geometry without pixels."
+      },
+      {
+        "title": "A pseudo-element box that exists only in the render tree",
+        "html": "<p class=\"note\">Heads up: this has an icon with no markup.</p>",
+        "css": ".note { position: relative; padding-left: 1.6em; font: 14px/1.5 system-ui; }\n.note::before {\n  content: \"\\26A0\";          /* warning triangle */\n  position: absolute;\n  left: 0; top: 0;\n  color: #c40;\n}\n.note.silent::before { content: none; } /* removes the generated box */",
+        "explanation": "The warning icon is a `::before` **generated box** living purely in the render tree — there is no DOM node for it, yet it is positioned, colored, and occupies a paint slot like any element. Adding `silent` sets `content: none`, which means **no box is generated at all** (different from `content: ''`, which would still make an empty box). This is the canonical case of the render tree holding entries the DOM doesn't have."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming visibility:hidden and display:none are interchangeable, then being surprised by layout shifts or leftover gaps.",
+        "fix": "Remember render-tree membership: display:none removes the box (no space, partial tree rebuild on toggle); visibility:hidden keeps the box and its space, only skipping paint."
+      },
+      {
+        "mistake": "Animating layout-affecting properties (top/left/width/height/margin) and wondering why it janks.",
+        "fix": "Those re-run Layout every frame. Animate transform/opacity instead so the change is composite-only and never re-enters the layout/paint stages of the render tree."
+      },
+      {
+        "mistake": "Reading offsetWidth/getBoundingClientRect/getComputedStyle right after writing styles in a loop (layout thrashing).",
+        "fix": "Each read forces the engine to update the render tree's geometry synchronously. Batch all reads, then all writes; or use ResizeObserver/IntersectionObserver instead of polling layout."
+      },
+      {
+        "mistake": "Forgetting ::before/::after content:'' still creates a box, or expecting content:none and content:'' to behave the same.",
+        "fix": "content:'' generates an empty (but real) box in the render tree; content:none generates NO box. Use none to truly remove a generated element."
+      },
+      {
+        "mistake": "Slapping will-change: transform on many elements to 'make things faster'.",
+        "fix": "Each promotion creates a compositor layer that costs GPU memory; too many hurt. Promote only the element actually animating, and remove will-change when the animation ends."
+      }
+    ],
+    "performance": "The render tree is where rendering cost is decided, so frame the whole pixel pipeline around it.\n\n- **Shrink what enters the tree**: `display:none` content is free; very large render trees slow style recalc, layout, and memory. Virtualize long lists and use `content-visibility: auto` (+ `contain-intrinsic-size`) so off-screen subtrees skip layout *and* paint while staying in the DOM.\n- **Bound invalidation with `contain`**: `contain: layout paint` (or `content: 'layout style paint'`) keeps a subtree's reflow/repaint from rippling to ancestors/siblings, so the engine re-enters layout for a smaller slice of the tree.\n- **Pick the cheapest pipeline stage**: geometry changes (size/position/font) trigger **Layout** (most expensive); visual changes (color/shadow/visibility) trigger **Paint**; `transform`/`opacity` on a promoted layer are **composite-only** (cheapest). Animate with the last category.\n- **Avoid forced synchronous layout**: reading geometry (`offsetTop`, `getBoundingClientRect`, `getComputedStyle`) after a write makes the engine recompute the tree's rects immediately. Batch reads/writes; prefer `ResizeObserver`/`IntersectionObserver`.\n- **Manage compositor layers**: layers (from `transform`, `opacity` animation, `will-change`, video/canvas) let the GPU move pixels without repaint, but each costs memory. Promote only what animates; verify in the **Layers** panel.\n- **Measure in DevTools Performance**: watch **Recalculate Style** (style), **Layout** (purple, reflow), **Paint** (green), and **'Forced reflow'** warnings. Use **Rendering > Paint flashing** to see repaint regions and **Layer borders** to see promotions.",
+    "browserCompat": "The render tree is an **internal browser construct**, not a web-exposed API, so there's nothing to feature-detect — every engine (Blink/Chromium, Gecko/Firefox, WebKit/Safari) builds an equivalent layout/render tree. Terminology differs (Chromium: *layout tree* / LayoutObjects; WebKit: *render tree* / RenderObjects; Firefox: *frame tree*), but the model is the same and stable.\n\nThe **CSS levers** that control how the render tree is built and invalidated are what matter for compatibility, and they are mature in 2026:\n- `display`, `visibility`, `opacity`, generated content (`::before`/`::after`, `content`): universally supported, Baseline for many years.\n- `contain` (layout/paint/size/style/content/strict): **Baseline, widely available** across Chrome, Firefox, and Safari.\n- `content-visibility` and `contain-intrinsic-size`: **Baseline** as of Safari 18 (Chrome and Firefox shipped earlier); if you must support pre-18 Safari, treat them as progressive enhancement.\n- `will-change`: widely supported across all modern engines.\n\nDevTools features (Layers panel, Paint flashing, Performance Layout/Paint tracks) exist in both Chrome DevTools and Firefox DevTools, though panel names and layout differ. For any exact version floor, confirm on caniuse / the Baseline widget rather than trusting a remembered number.",
+    "bestPractices": [
+      "Use display:none to truly remove content (no layout/paint) and visibility:hidden when you need it to keep its space; choose deliberately by render-tree membership.",
+      "Animate only transform and opacity for 60fps; keep geometric and color changes out of the animation frame so you stay composite-only.",
+      "Batch DOM reads then writes to avoid forced synchronous layout; reach for ResizeObserver/IntersectionObserver instead of polling getBoundingClientRect.",
+      "Cap render-tree size: virtualize long lists and apply content-visibility:auto + contain-intrinsic-size to off-screen sections.",
+      "Bound invalidation with contain: layout paint on independent widgets so their reflow/repaint can't ripple through the rest of the tree.",
+      "Promote compositor layers only for elements that actually animate, and remove will-change afterward to free GPU memory.",
+      "Profile with the Performance panel and the Rendering drawer (Paint flashing, Layer borders) before optimizing — let purple Layout / green Paint bars tell you which stage to attack.",
+      "Prefer content:none over content:'' when you mean 'no pseudo-element', since '' still generates a box in the render tree."
+    ],
+    "relatedConcepts": [
+      "dom",
+      "cssom",
+      "reflow",
+      "paint",
+      "composite",
+      "gpu-acceleration",
+      "contain",
+      "content-visibility",
+      "animation-performance",
+      "performance-optimization",
+      "devtools",
+      "box-model"
+    ],
+    "exercises": [
+      "Build a flex row of four spans; give one display:none and another visibility:hidden. Confirm in DevTools that the display:none one leaves no gap (absent from the render tree) while the hidden one reserves space.",
+      "Add a ::before icon to an element, then toggle between content:'' and content:none and observe in the Elements panel which one still renders a pseudo-element box.",
+      "In the Performance panel, record a script that sets element.style.width then reads element.offsetWidth in a 1000-iteration loop; find the 'Forced reflow' warnings, then rewrite it to batch reads and writes and compare Layout time.",
+      "Open the Rendering drawer, enable Paint flashing, and animate one element with top/left and another with transform; watch which one flashes (repaints) every frame.",
+      "Apply contain: layout paint to a self-contained widget and use the Layers panel / Performance to show that changes inside it no longer reflow the surrounding page.",
+      "Put content-visibility:auto + contain-intrinsic-size on a long off-screen section and confirm in Performance that its layout/paint work disappears until it scrolls into view."
+    ],
+    "miniChallenge": {
+      "prompt": "You have a card that animates in. Make the entrance animation composite-only (no per-frame Layout or Paint) and prove the hidden state truly leaves the render tree's paint stage alone. Animate from off-screen-right + transparent to in-place + opaque using transform and opacity only.",
+      "starterHtml": "<button id=\"go\">Show card</button>\n<div class=\"card\">I slide in cheaply.</div>",
+      "starterCss": ".card {\n  width: 220px; padding: 16px; border-radius: 10px;\n  background: #1f6feb; color: #fff; font: 14px system-ui;\n  /* TODO: start off-screen-right and transparent */\n  /* TODO: animate with a composite-only transition */\n}\n.card.show {\n  /* TODO: final resting state */\n}\n/* JS: document.getElementById('go')\n   .addEventListener('click', () =>\n   document.querySelector('.card').classList.add('show')); */",
+      "solution": ".card {\n  width: 220px; padding: 16px; border-radius: 10px;\n  background: #1f6feb; color: #fff; font: 14px system-ui;\n  transform: translateX(120%);\n  opacity: 0;\n  /* only transform + opacity transition -> composite-only */\n  transition: transform .35s ease, opacity .35s ease;\n  will-change: transform, opacity; /* promote the layer for the anim */\n}\n.card.show {\n  transform: translateX(0);\n  opacity: 1;\n}\n/* JS: document.getElementById('go')\n   .addEventListener('click', () =>\n   document.querySelector('.card').classList.add('show')); */",
+      "hint": "Animate transform (not left/margin) and opacity (not visibility/display). Those two on a promoted layer skip the Layout and Paint stages and run only on the compositor — verify with Paint flashing in the Rendering drawer: the card should NOT flash green each frame."
+    },
+    "cheatSheet": [
+      {
+        "item": "Render tree = DOM + CSSOM, visual boxes only",
+        "note": "Chromium 'layout tree'; carries computed style + (after layout) geometry."
+      },
+      {
+        "item": "Excluded: display:none, <head>/<script>/<title>/<meta>",
+        "note": "No box generated -> zero layout, zero paint."
+      },
+      {
+        "item": "Included with no DOM node: ::before/::after, anonymous boxes",
+        "note": "Generated/synthesized boxes the box model needs."
+      },
+      {
+        "item": "display:none vs visibility:hidden",
+        "note": "none = out of tree (no space, rebuild on toggle); hidden = in tree, laid out, skips paint."
+      },
+      {
+        "item": "Pixel pipeline",
+        "note": "DOM+CSSOM -> render tree -> Layout -> Paint -> Raster -> Composite."
+      },
+      {
+        "item": "Layout (reflow) triggers",
+        "note": "width/height/top/font-size, add/remove boxes, reading geometry after a write."
+      },
+      {
+        "item": "Paint triggers",
+        "note": "color, background, box-shadow, visibility — no geometry change."
+      },
+      {
+        "item": "Composite-only (cheapest)",
+        "note": "transform + opacity on a promoted layer; skips Layout + Paint."
+      },
+      {
+        "item": "content:'' vs content:none",
+        "note": "'' makes an empty box; none makes NO box."
+      },
+      {
+        "item": "contain: layout paint",
+        "note": "Bounds invalidation so reflow/repaint can't escape the subtree."
+      },
+      {
+        "item": "content-visibility: auto",
+        "note": "Skip layout+paint for off-screen subtrees; pair with contain-intrinsic-size."
+      },
+      {
+        "item": "getComputedStyle / offsetWidth after write",
+        "note": "Forces synchronous layout to update the tree's rects."
+      },
+      {
+        "item": "DevTools to use",
+        "note": "Performance (Recalc Style/Layout/Paint + Forced reflow), Rendering > Paint flashing & Layer borders, Layers panel."
+      }
+    ],
+    "summary": "- The **render tree** (layout tree) is **DOM + CSSOM merged into visual-only boxes**, each carrying computed style and, after layout, geometry.\n- It **excludes** `display:none` and non-rendered nodes (`<head>`, `<script>`...) and **includes** boxes with no DOM node (`::before`/`::after`, anonymous boxes).\n- This explains `display:none` (out of tree, free, rebuild on toggle) vs `visibility:hidden` (in tree, laid out, paint-skipped).\n- The pipeline runs **render tree -> Layout -> Paint -> Composite**; `transform`/`opacity` on a promoted layer are composite-only and cheapest, while geometry changes reflow.\n- Optimize by **shrinking the tree** (virtualize, content-visibility), **bounding invalidation** (contain), **avoiding forced sync layout**, and **profiling** with the Performance panel and Rendering drawer."
+  },
+  "demos": []
+}

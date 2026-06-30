@@ -1,0 +1,200 @@
+{
+  "id": "selectors",
+  "category": "core",
+  "title": "Selectors",
+  "icon": "🎯",
+  "level": "beginner",
+  "summary": "Selectors are the patterns that decide which DOM elements a rule applies to — from simple tags to combinators and modern :is()/:has().",
+  "tags": ["selectors", "css", "combinators", "attribute-selectors", "has", "specificity"],
+  "sections": {
+    "definition": "A **selector** is the part of a CSS rule that comes *before* the `{ }` and decides *which* elements in the document the declarations inside the braces will apply to. In `p.intro { color: red; }`, the selector is `p.intro` and it matches every `<p>` that also carries `class=\"intro\"`.\n\nThink of a selector as a query against the DOM tree. The browser walks the matched set and applies your declarations to each element. Selectors range from trivial (`a`, `.btn`, `#header`) to expressive patterns that describe relationships (`nav > li`, `h2 + p`) and conditions (`input:checked`, `article:has(img)`).\n\nA full rule has three parts: the *selector list*, the *declaration block*, and the individual *declarations*. Multiple selectors separated by commas form a **selector list** and share one declaration block, e.g. `h1, h2, h3 { margin: 0; }`.\n\nSelectors are also the foundation of two other huge CSS topics: **specificity** (how conflicts are resolved when several rules match the same element) and the **cascade**. Mastering selectors is therefore the entry point to truly understanding CSS."
+  ,
+    "whyItExists": "CSS was designed to **separate content (HTML) from presentation (styling)**. To do that, the styling layer needs a language for pointing at parts of the document *without* the author editing the HTML for every visual change. Selectors are that pointing language.\n\nBefore CSS, presentation lived inline in HTML: `<font color=\"red\">`, `<center>`, `bgcolor` attributes, and spacer GIFs. Every visual tweak meant editing markup across the whole site, and there was no way to say \"all second-level headings\" in one place. Selectors solved this by letting one rule target an arbitrary set of elements declaratively.\n\nThe selector model has grown to match real layout needs: combinators express structural relationships, attribute selectors target state encoded in HTML, pseudo-classes react to user interaction and document position, and modern functional selectors like `:is()`, `:where()`, and `:has()` cut down repetition and finally allow a limited form of 'parent' and 'previous-sibling' matching that authors begged for over two decades."
+  ,
+    "howItWorks": "Browsers parse your stylesheet into the **CSSOM**, then match selectors against the DOM to build the render tree. A critical performance detail: selectors are matched **right-to-left**, starting from the *key selector* (the rightmost compound selector). For `nav ul li a`, the engine first finds all `<a>` elements, then for each one checks whether it has an `li`, then `ul`, then `nav` ancestor. It stops as soon as a check fails.\n\nMatching proceeds roughly like this:\n\n- Group rules into hash buckets by the key selector's id, class, tag, and attribute, so the engine can skip rules that can't possibly match.\n- For each candidate element, test the key selector first; only if it passes does the engine walk ancestors/siblings to satisfy combinators.\n- When several rules match one element and set the same property, the **cascade** + **specificity** + source order decide the winner.\n\nMatching is recomputed on relevant DOM/state changes (class toggles, `:hover`, attribute mutations). Relational selectors like `:has()` widen what can invalidate a match because a *descendant* change can now affect an *ancestor's* style, which engines handle with optimized invalidation paths. In practice selector performance is rarely your bottleneck, but the right-to-left model explains why overly broad key selectors (e.g. `* {}` or universal descendant chains) cost the most."
+  ,
+    "syntax": [
+      {
+        "caption": "The anatomy of a rule: selector list + declaration block",
+        "lang": "css",
+        "code": "/* selector list (comma-separated), one shared declaration block */\nh1,\nh2,\n.section-title {\n  /* property: value;  <- one declaration */\n  margin-block: 0;\n  line-height: 1.2;\n}\n\n/* compound selector: tag + class + attribute, no spaces between */\ninput[type=\"email\"].is-invalid {\n  border-color: crimson;\n}"
+      },
+      {
+        "caption": "Combinators: descendant, child, next-sibling, subsequent-sibling",
+        "lang": "css",
+        "code": "article a        { color: teal; }   /* descendant: any <a> inside <article> */\narticle > a      { color: navy; }   /* child: direct child only */\nh2 + p           { margin-top: 0; } /* next-sibling: the p right after an h2 */\nh2 ~ p           { color: gray; }   /* subsequent-sibling: every p after an h2 */"
+      },
+      {
+        "caption": "Modern functional & relational selectors",
+        "lang": "css",
+        "code": "/* :is() groups, takes the highest specificity of its arguments */\n:is(h1, h2, h3) a { text-decoration: none; }\n\n/* :where() is identical to :is() but contributes ZERO specificity */\n:where(.card, .panel) > p { margin: 0; }\n\n/* :has() = relational/parent selector; style a card that CONTAINS an img */\n.card:has(> img) { padding-top: 0; }\n\n/* form row that contains an invalid required field */\n.row:has(input:required:invalid) { outline: 2px solid red; }"
+      },
+      {
+        "caption": "Attribute selectors with operators",
+        "lang": "css",
+        "code": "a[target]            { /* has the attribute, any value */ }\na[href^=\"https://\"]  { /* value STARTS WITH */ }\na[href$=\".pdf\"]      { /* value ENDS WITH */ }\na[href*=\"docs\"]      { /* value CONTAINS substring */ }\n[lang|=\"en\"]         { /* exactly en, or starts with en- (en-US) */ }\n[class~=\"active\"]    { /* whitespace-separated list CONTAINS the word */ }\n[data-state=\"open\" i]{ /* the i flag => case-insensitive match */ }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "Type (element) selector",
+        "values": "div, p, a, h1, button",
+        "description": "Matches every element of that tag name. Lowest specificity among 'real' selectors (0,0,1). Use for resets and element defaults, not component styling."
+      },
+      {
+        "name": "Class selector",
+        "values": ".btn, .card, .is-active",
+        "description": "Matches elements whose class attribute contains that word. The workhorse of component CSS. Specificity (0,1,0). Reusable across many elements."
+      },
+      {
+        "name": "ID selector",
+        "values": "#header, #main",
+        "description": "Matches the single element with that id. Specificity (1,0,0) — very high and hard to override. Prefer classes for styling; reserve ids for fragment links/JS hooks."
+      },
+      {
+        "name": "Universal selector",
+        "values": "*",
+        "description": "Matches every element. Specificity (0,0,0). Common in resets (`*, *::before, *::after { box-sizing: border-box; }`). Avoid as a key selector in deep chains."
+      },
+      {
+        "name": "Attribute selector",
+        "values": "[attr], [attr=val], [attr^=], [attr$=], [attr*=], [attr~=], [attr|=], [attr i/s]",
+        "description": "Matches by presence or value of an attribute, with substring/prefix/suffix/word operators and an i (case-insensitive) flag. Specificity equals a class (0,1,0)."
+      },
+      {
+        "name": "Descendant combinator (space)",
+        "values": "A B",
+        "description": "B at any depth inside A. Specificity is the sum of both compounds. Convenient but broad — easy to over-match; combinators add no specificity themselves."
+      },
+      {
+        "name": "Child combinator >",
+        "values": "A > B",
+        "description": "B that is a *direct* child of A. Tighter and clearer than descendant; great for lists, menus, and scoping to one level."
+      },
+      {
+        "name": "Sibling combinators + and ~",
+        "values": "A + B / A ~ B",
+        "description": "`+` = the single element immediately after A; `~` = every following sibling B that shares A's parent. Neither looks backward (use :has for that)."
+      },
+      {
+        "name": ":is() / :where()",
+        "values": ":is(S1, S2, ...) / :where(S1, S2, ...)",
+        "description": "Forgiving selector lists that factor out repetition. `:is()` takes the MAX specificity of its arguments; `:where()` always contributes 0 specificity."
+      },
+      {
+        "name": ":has()",
+        "values": "A:has(relativeSelector)",
+        "description": "Relational selector: matches A if the relative selector matches relative to A. Enables 'parent' and 'previous-sibling' styling. Baseline since late 2023."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Combinators on a small DOM tree (which <p> each selector hits)",
+        "ascii": "DOM:                      Selector results:\n<section>                 section p     -> p1, p2, p3 (descendants)\n |- <h2>           ----   h2 + p       -> p1       (immediate next)\n |- <p> p1                h2 ~ p       -> p1, p2    (all after h2)\n |- <p> p2                section > p  -> p1, p2    (direct children)\n |- <div>                 section > div > p -> p3\n |   '- <p> p3\n '- (end)"
+      },
+      {
+        "caption": "Right-to-left matching of `nav ul li a`",
+        "ascii": "Author reads:   nav  ->  ul  ->  li  ->  a\nEngine matches: a    <-  li  <-  ul  <-  nav\n                ^key selector evaluated FIRST\n\nStep 1: collect every <a>            (key selector)\nStep 2: keep those with an <li>  ancestor\nStep 3: keep those with a  <ul>  ancestor\nStep 4: keep those with a  <nav> ancestor\nFail any step -> discard early (cheap)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between a class selector and an ID selector, and which should you prefer for styling?",
+        "a": "A class selector (`.card`) matches any number of elements that include that class token; an ID selector (`#main`) matches the single element with that `id`. Functionally for styling they look similar, but they differ in **specificity**: an ID is (1,0,0) while a class is (0,1,0) — an ID beats *any* number of classes. For maintainable styling you should prefer classes, because IDs are hard to override (you end up escalating to `!important` or even more IDs) and because IDs must be unique so they aren't reusable. Reserve IDs for fragment navigation (`#section`), `aria`/label associations, and JavaScript hooks, and keep visual styling on classes.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the four combinators and give a real use case for the sibling combinators.",
+        "a": "The combinators are: **descendant** (`A B`, B anywhere inside A), **child** (`A > B`, B is a direct child), **next-sibling/adjacent** (`A + B`, the one B immediately following A with the same parent), and **subsequent-sibling/general** (`A ~ B`, every B after A under the same parent). A classic next-sibling use case is the *lobotomized owl* spacing pattern `.stack > * + * { margin-top: 1rem; }`, which adds top margin to every child except the first, giving consistent vertical rhythm without first/last edge cases. The general sibling combinator is great for state-driven UI without JS: `#menu-toggle:checked ~ .menu { display: block; }` reveals a menu when a hidden checkbox is checked. Note combinators only look *forward* in the sibling order; to react to a *later* sibling you need `:has()`.",
+        "level": "mid"
+      },
+      {
+        "q": "What problem does `:where()` solve that `:is()` does not, and when would you choose each?",
+        "a": "Both `:is()` and `:where()` are *forgiving selector lists* that let you factor out repetition: `:is(h1, h2, h3) code` instead of writing three rules. They are also forgiving — an unknown/invalid selector inside them is ignored rather than invalidating the whole list. The crucial difference is **specificity**. `:is()` takes the *highest* specificity among its arguments (so `:is(#id, .x)` contributes (1,0,0)), whereas `:where()` always contributes **zero**. That makes `:where()` ideal for **low-priority defaults**, especially in design systems, resets, and libraries, because consumers can override your styles with a single plain class — no specificity war. Use `:is()` when you genuinely want the grouped rule to carry weight; use `:where()` when you want easily-overridable baseline styling. A common library pattern is `:where(.btn) { ... }` so app code beats it trivially.",
+        "level": "senior"
+      },
+      {
+        "q": "`:has()` lets you select a parent based on its descendants. Walk through how the engine handles its performance and invalidation, and give two production patterns.",
+        "a": "`:has()` is *relational*: `A:has(B)` matches A when the relative selector B matches in A's subtree (or, with `+`/`~`, among A's following siblings). Historically a 'parent selector' was rejected partly over performance fears, because a change deep in a subtree can change an ancestor's match. Modern engines handle this with targeted **style invalidation**: they track which `:has()` rules depend on which descendant features and only re-evaluate affected ancestors, rather than re-matching the whole document. It is more expensive than a plain class match, so keep the inner selector specific and scope the subject (`.card:has(> img)` beats `*:has(...)`).\n\nProduction patterns: (1) **Layout that adapts to content** — `.media:has(figcaption) { grid-template-rows: 1fr auto; }` or `.form-row:has(input:invalid) { --row-color: red; }` for validation styling driven by the field's own `:invalid` state, no JS. (2) **Quantity/structure queries** — `.gallery:has(> :nth-child(4))` to switch to a denser grid once there are 4+ items, or `body:has(dialog[open]) { overflow: hidden; }` to lock scroll when any modal is open. `:has()` is Baseline (widely available across modern Chromium, Firefox 121+, and Safari) — for very old browsers provide a graceful fallback since `:has()` does not (yet) participate in the forgiving-list rule by default.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Combinators in action: a navigation menu",
+        "html": "<nav class=\"site-nav\">\n  <ul>\n    <li><a href=\"#\" class=\"active\">Home</a></li>\n    <li><a href=\"#\">Docs</a></li>\n    <li><a href=\"#\">Blog</a></li>\n    <li><a href=\"https://example.com\">External</a></li>\n  </ul>\n</nav>",
+        "css": ".site-nav ul {\n  display: flex;\n  gap: 0;\n  list-style: none;\n  margin: 0;\n  padding: 0;\n  font-family: system-ui, sans-serif;\n}\n/* child + sibling combinator: divider between items, not before the first */\n.site-nav > ul > li + li {\n  border-left: 1px solid #ccc;\n}\n.site-nav a {\n  display: block;\n  padding: 0.5rem 1rem;\n  color: #0b5;\n  text-decoration: none;\n}\n/* class selector for state */\n.site-nav a.active {\n  font-weight: 700;\n  color: #063;\n}\n/* attribute selector: flag external links with an arrow */\n.site-nav a[href^=\"https://\"]::after {\n  content: \" \\2197\";\n}",
+        "explanation": "Notice `li + li` adds a divider only *between* items — the first `<li>` has no preceding `li`, so it stays borderless without any `:first-child` rule. The attribute selector `a[href^=\"https://\"]` auto-decorates external links, and the compound `a.active` (no space) targets an `<a>` that *is also* `.active`, not a descendant."
+      },
+      {
+        "title": ":has() and :is() for content-aware cards",
+        "html": "<div class=\"cards\">\n  <article class=\"card\">\n    <img src=\"https://picsum.photos/200/100\" alt=\"\">\n    <h3>With image</h3>\n    <p>This card adapts because it contains an img.</p>\n  </article>\n  <article class=\"card\">\n    <h3>Text only</h3>\n    <p>No image here, so default padding stays.</p>\n  </article>\n</div>",
+        "css": ".cards {\n  display: grid;\n  gap: 1rem;\n  grid-template-columns: repeat(2, 1fr);\n  font-family: system-ui, sans-serif;\n}\n.card {\n  border: 1px solid #ddd;\n  border-radius: 8px;\n  padding: 1rem;\n  overflow: hidden;\n}\n/* relational selector: only cards that CONTAIN an img lose top padding */\n.card:has(> img) {\n  padding-top: 0;\n}\n.card > img {\n  display: block;\n  width: calc(100% + 2rem);\n  margin: 0 -1rem 0.75rem;\n}\n/* :is() factors out repetition across heading + paragraph */\n.card :is(h3, p) {\n  margin: 0.25rem 0;\n}",
+        "explanation": "`.card:has(> img)` selects the *parent* `<article>` based on whether it directly contains an `<img>` — impossible before `:has()` without JS. The image-bearing card flushes its picture to the edges while the text-only card keeps normal padding. `:is(h3, p)` collapses two selectors into one, and because it sits in a descendant context its specificity is just the max of its args plus the `.card` class."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Writing a compound selector with a stray space, e.g. `.btn .primary`, when you meant `.btn.primary`.",
+        "fix": "Remove the space for 'same element with both classes': `.btn.primary` matches one element carrying both classes. With a space it becomes a descendant combinator that matches a `.primary` *inside* a `.btn`, which is almost never what you intended."
+      },
+      {
+        "mistake": "Reaching for IDs or deep descendant chains (`#sidebar ul li a span`) to 'win' specificity, which creates brittle, hard-to-override CSS.",
+        "fix": "Style with single, semantic classes (BEM-style or utility classes). Keep specificity flat. When you need grouping without weight, wrap defaults in `:where()` so app/component overrides win with a plain class."
+      },
+      {
+        "mistake": "Assuming `:not()` and combinators look 'backwards' or that `nth-child` counts only matching elements.",
+        "fix": "Sibling combinators (`+`, `~`) only match *forward*; to react to a later sibling, use `:has()` on the earlier one. And `:nth-child(2)` counts *all* siblings then checks position — use `:nth-of-type()` if you mean 'the 2nd of this element type'."
+      }
+    ],
+    "performance": "For the vast majority of pages, selector matching is **not** your performance problem — paint, layout, and JS dominate. Modern engines bucket rules by the key (rightmost) selector and match **right-to-left**, discarding non-matches early, so even large stylesheets resolve in microseconds during the initial style pass.\n\nWhere cost *can* show up: (1) very broad **key selectors** in deep descendant chains (`* {}`, `div div div *`) force the engine to test many elements; prefer a class as the key selector. (2) **Style invalidation** on dynamic pages — toggling a class on `<body>` that many rules depend on, or heavy use of `:has()`/`:nth-child()` whose match can flip when descendants/siblings change, triggers re-matching of affected subtrees. Engines optimize `:has()` invalidation aggressively, but keep its inner selector specific and the subject scoped.\n\nHow to measure: use Chrome DevTools **Performance** panel and look at 'Recalculate Style' events, or the **Performance Monitor** for style-recalc frequency. The 'Selector Stats' feature (enable in Performance settings) ranks the slowest selectors by match attempts and elapsed time. Optimize only if these events are actually long; otherwise favor readability. Selectors never trigger reflow/repaint by themselves — the *declarations* they apply do."
+  ,
+    "browserCompat": "Core selectors (type, class, id, universal, attribute, all four combinators, descendant/child/sibling) are universally supported and have been for well over a decade. **Pseudo-class numeric and structural selectors** (`:nth-child`, `:first-child`, etc.) are also universal.\n\nModern functional selectors are now **Baseline (widely available)**: `:is()` and `:where()` shipped across Chromium, Firefox, and Safari around 2021. `:has()` reached cross-browser support in late 2023 (Safari 15.4+ for the basic form, Chromium 105+, Firefox 121+) and is Baseline as of 2024 — safe to use in 2026, though provide a non-`:has()` fallback for the long tail of old browsers since a failed `:has()` simply doesn't match. The newer `:nth-child(An+B of <selector>)` syntax is supported in current Chromium, Safari, and Firefox.\n\nNotable details: the attribute case-insensitivity flag `[attr=val i]` is widely supported; the explicit `s` (case-sensitive) flag is also broadly available. Mobile Safari (WebKit) tracks desktop Safari closely, so `:has()`/`:is()`/`:where()` behave the same on iOS as on macOS for recent versions. As always, verify edge cases on caniuse.com rather than memorizing version numbers, since browser data shifts."
+  ,
+    "bestPractices": [
+      "Prefer single, descriptive **class selectors** for components; keep specificity flat and predictable.",
+      "Use the **child combinator `>`** when you only mean direct children — it documents intent and avoids accidental deep matches.",
+      "Wrap library/reset defaults in **`:where()`** so consumers override them with a plain class instead of fighting specificity.",
+      "Use **`:is()`** to DRY up grouped selectors, but remember it adopts the *highest* specificity of its arguments — don't sneak an `#id` into the list by accident.",
+      "Reach for **`:has()`** for content/state-aware styling and scroll-lock-on-modal patterns instead of JavaScript class toggling.",
+      "Avoid the **universal selector as a key selector** inside long descendant chains; keep it for resets like `*, *::before, *::after { box-sizing: border-box; }`.",
+      "Don't encode styling into **IDs**; reserve ids for anchors, label/`aria` associations, and JS hooks.",
+      "When position-matching, choose **`:nth-of-type()` vs `:nth-child()`** deliberately — `nth-child` counts all siblings, `nth-of-type` counts only same-tag siblings."
+    ],
+    "relatedConcepts": ["css-syntax", "specificity", "cascade", "inheritance", "pc-nth-child", "pc-not", "pc-is", "pc-where", "pe-before", "bem"],
+    "exercises": [
+      "Given a `<ul>` of links, write a selector that adds a divider only *between* items (not before the first or after the last) using a sibling combinator — no `:first-child`/`:last-child`.",
+      "Write attribute selectors that (a) append a PDF icon to links ending in `.pdf`, (b) style external `https://` links, and (c) match an element whose `data-state` attribute equals `open` case-insensitively.",
+      "Rewrite the repetitive group `.menu h2 a, .menu h3 a, .menu h4 a { color: blue; }` using `:is()`, then explain how its specificity differs from the original.",
+      "Using `:has()`, make a `.form-field` show a red outline whenever it contains an `input:invalid`, with no JavaScript.",
+      "Create a reset where `:where()` sets default `margin: 0` on headings, then add a component rule with a single class that overrides it — prove the override wins by specificity.",
+      "Build a CSS-only accordion: a hidden checkbox plus the general sibling combinator (`:checked ~ .panel`) to reveal content, then refactor it to use `:has()` on the wrapper."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a content-aware 'note' component. A `.note` should show a left accent bar in blue by default. If the note contains an element with class `.warning`, the whole note's accent should turn amber and its background tint with it — using selectors only, no JS and no extra wrapper classes added by hand.",
+      "starterHtml": "<div class=\"note\">\n  <p>Build instructions go here. This is a normal note.</p>\n</div>\n\n<div class=\"note\">\n  <p class=\"warning\">Heads up: this step is destructive!</p>\n  <p>Proceed carefully.</p>\n</div>",
+      "starterCss": ".note {\n  --accent: #2563eb;\n  border-left: 4px solid var(--accent);\n  padding: 0.75rem 1rem;\n  margin: 1rem 0;\n  background: #eef2ff;\n  font-family: system-ui, sans-serif;\n}\n/* TODO: when a .note contains a .warning, switch --accent to amber\n   and use a warmer background. Use a relational selector. */\n.warning { font-weight: 700; }",
+      "solution": ".note {\n  --accent: #2563eb;\n  --tint: #eef2ff;\n  border-left: 4px solid var(--accent);\n  padding: 0.75rem 1rem;\n  margin: 1rem 0;\n  background: var(--tint);\n  font-family: system-ui, sans-serif;\n}\n/* relational selector reassigns the custom properties on the parent */\n.note:has(.warning) {\n  --accent: #d97706;\n  --tint: #fffbeb;\n}\n.warning { font-weight: 700; color: #92400e; }",
+      "hint": "Don't restyle the children directly — use `:has()` to redefine the custom properties (`--accent`, `--tint`) on the `.note` itself, and let the existing rules consume them."
+    },
+    "cheatSheet": [
+      { "item": "*", "note": "Universal — every element (specificity 0,0,0)." },
+      { "item": "p / .cls / #id", "note": "Type / class / id selectors (0,0,1 / 0,1,0 / 1,0,0)." },
+      { "item": "a.b / a .b", "note": "No space = same element with both; space = descendant." },
+      { "item": "A B / A > B", "note": "Descendant (any depth) / direct child." },
+      { "item": "A + B / A ~ B", "note": "Immediate next sibling / all following siblings." },
+      { "item": "[attr] [attr=v]", "note": "Has attribute / exact value." },
+      { "item": "[a^=] [a$=] [a*=]", "note": "Starts-with / ends-with / contains substring." },
+      { "item": "[a~=v] [a|=v]", "note": "Word in space list / exact or `v-` prefix (langs)." },
+      { "item": "[a=v i]", "note": "`i` = case-insensitive match (use `s` for case-sensitive)." },
+      { "item": ":is(...)", "note": "Group; takes MAX specificity of arguments; forgiving." },
+      { "item": ":where(...)", "note": "Group; ZERO specificity; ideal for resets/defaults." },
+      { "item": ":not(...)", "note": "Negation; takes specificity of its argument." },
+      { "item": "X:has(Y)", "note": "Match X that contains/precedes Y (relational/parent)." },
+      { "item": ":nth-child(2n+1)", "note": "Position among ALL siblings; add `of S` to filter." },
+      { "item": "h1, h2, .t", "note": "Selector list — comma shares one declaration block." }
+    ],
+    "summary": "- A selector is a **DOM query**: it decides which elements a rule styles. Master it before specificity and the cascade.\n- The building blocks are **type, class, id, universal, and attribute** selectors; combine them into **compound** selectors (no spaces) and chain with the four **combinators** (` `, `>`, `+`, `~`).\n- Engines match **right-to-left** from the key selector — keep that selector specific (a class) and avoid broad universal chains.\n- **`:is()`** factors out repetition (max specificity), **`:where()`** does the same with **zero** specificity (great for defaults), and **`:has()`** finally gives you a **parent/relational** selector.\n- Prefer **flat, class-based** selectors over IDs and deep chains for maintainable, override-friendly CSS; measure selector cost in DevTools only if Recalculate Style is actually slow."
+  },
+  "demos": ["selector-tester", "live-editor"]
+}

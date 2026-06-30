@@ -1,0 +1,188 @@
+{
+  "id": "computed-styles",
+  "category": "debugging",
+  "title": "Computed Styles",
+  "icon": "🧾",
+  "level": "intermediate",
+  "summary": "Computed styles are the per-element, post-cascade resolved values — the single source of truth for what an element actually renders.",
+  "tags": ["computed-styles", "debugging", "devtools", "getcomputedstyle", "cascade", "inheritance", "used-values"],
+  "sections": {
+    "definition": "A **computed style** is the final, resolved value of one CSS property on one specific element, *after* the browser has run the entire styling algorithm: selector matching, the cascade (origin, layer, specificity, source order), inheritance, and value resolution. It is the answer to the only question that matters when debugging visuals: \"what value is this element *actually* using right now?\"\n\nEvery element has a computed value for *every* CSS property, even properties you never mentioned — they fall back to inherited values or the property's initial value. So while a rule in a stylesheet might declare just `color: navy`, the element's computed style table has hundreds of entries (`display`, `font-size`, `position`, `direction`, ...), each resolved to a concrete value.\n\nA precise distinction seniors must keep straight is the value-stage ladder defined by the CSS spec: **declared -> cascaded -> specified -> computed -> used -> actual**. The *computed value* is resolved as far as it can be **without layout** — relative units like `em` and percentages on font-size are resolved, inheritance is applied, keywords are normalized. The *used value* is what you get *after* layout, when percentages-of-width and `auto` finally become real pixels. DevTools' **Computed** pane and JS `getComputedStyle()` are slightly fuzzy here: historically they return computed values, but for layout-dependent properties (like `width`) they actually return the **used** (resolved, post-layout, pixel) value — which is exactly why reading them can force a reflow.\n\nIn short: the cascade and inheritance are the *process*; the computed style is the *result* you inspect to debug it.",
+    "whyItExists": "The problem computed styles solve is the gap between *what you wrote* and *what the element does*. You might have a dozen stylesheets, a reset, a framework, utility classes, inline styles, `!important` flags, cascade layers, and inherited values all fighting over a single property. Reading the source CSS tells you what's *declared*; it does not tell you who *won*. Before a resolved computed model, the only way to know the actual value was trial and error.\n\nThe computed value is the browser's authoritative answer. The cascade is deterministic, so for any element + property there is exactly one winner, and the computed style is that winner already normalized into a canonical form (keywords expanded, colors as `rgb()`/`oklch()`, lengths as `px`). This normalization is itself a feature: it means `1em`, `100%`, `bold`, and `red` all collapse into stable, comparable values you can diff and assert on.\n\nBefore: \"My text is the wrong color, but I have eight rules touching `color` across four files — which one is active?\" You'd comment rules out one at a time. After: open the **Computed** pane, expand `color`, and the browser shows the resolved value *and a link to the exact rule and line that set it*, with every overridden declaration listed beneath. Same story in JS — `getComputedStyle(el).color` gives you the rendered value for tests, measurements, and runtime logic, regardless of where it came from. Computed styles turn CSS debugging from guesswork into a lookup.",
+    "howItWorks": "The computed style for an element is produced during **style recalculation** (\"Recalc Style\"), the pipeline stage that merges the DOM and CSSOM into the render tree. For each element the engine walks a fixed algorithm:\n\n1. **Selector matching**: find every rule whose selector matches the element. Matching runs **right-to-left** from the key (rightmost) selector for speed.\n2. **Cascade sort**: among matching declarations for each property, pick the winner by the cascade order — important vs normal, **origin** (user-agent < user < author), **cascade layer** order, **specificity**, then **source order**. The survivor is the *cascaded value*.\n3. **Defaulting**: if no declaration set the property, use the **inherited** value (for inherited properties like `color`, `font-family`) or the property's **initial** value (for non-inherited ones like `margin`). This yields the *specified value*.\n4. **Computed-value resolution**: resolve the specified value as far as possible without layout — apply inheritance, resolve `em`/`rem`/`ex` and font-relative units against the resolved font-size, normalize keywords and colors, but leave percentages-of-container and `auto` symbolic. This is the **computed value**.\n5. **Used value**: during **layout**, percentages, `auto`, `min-content`, flex/grid resolution, etc. become concrete pixels — the **used value**. **Actual value** is the used value after device rounding (e.g. fractional px snapped).\n\nThe two inspection surfaces sit on top of this. **`getComputedStyle(el)`** returns a live, read-only `CSSStyleDeclaration` of resolved values; per spec it returns *resolved values*, which equal computed values except for a defined set of layout-dependent properties where it returns the **used** (px) value. DevTools' **Computed** pane is the visual equivalent: it shows the resolved value of every property, grouped, with expand arrows that reveal which rule supplied it and which declarations were overridden (shown struck-through in the Styles pane).\n\nCritical performance mechanic: because resolved/used values for geometric properties depend on layout, **reading them can force a synchronous reflow** if the layout is currently dirty. The browser must flush pending style + layout to give you a correct number. Interleaving such reads with writes is layout thrashing. Reading a purely computed (non-layout) property like `color` does not force layout.",
+    "syntax": [
+      {
+        "caption": "Reading resolved values with getComputedStyle()",
+        "lang": "js",
+        "code": "const el = document.querySelector('.card');\n\n// Live, read-only CSSStyleDeclaration of RESOLVED values\nconst cs = getComputedStyle(el);\n\ncs.color;                       // 'rgb(0, 0, 128)'  (navy normalized)\ncs.getPropertyValue('color');   // same, explicit form\ncs.fontSize;                    // '16px'  (em/rem already resolved)\ncs.display;                     // 'flex'\n\n// Custom properties resolve too (trim the whitespace!)\ncs.getPropertyValue('--accent').trim();   // '#0066ff'\n\n// Pseudo-elements: pass a second argument\nconst before = getComputedStyle(el, '::before');\nbefore.content;                 // '\"\\u2022\"'\n\n// It is READ-ONLY: this throws / is ignored\n// cs.color = 'red';   // no effect — write to el.style instead"
+      },
+      {
+        "caption": "Computed (resolved) vs declared vs used",
+        "lang": "js",
+        "code": "// DECLARED: what a specific rule's text says\nconst rule = [...document.styleSheets[0].cssRules]\n  .find(r => r.selectorText === '.card');\nrule.style.width;                 // '50%'   (the literal declaration)\n\n// COMPUTED / RESOLVED: the winner, normalized\nconst el = document.querySelector('.card');\ngetComputedStyle(el).color;       // 'rgb(0, 0, 128)'\n\n// USED (post-layout px) — getComputedStyle returns the px here:\ngetComputedStyle(el).width;       // '640px'  (the '50%' became pixels)\n\n// Reading width above can FORCE a reflow if layout is dirty.\n// Layout-independent reads (color) do not."
+      },
+      {
+        "caption": "Inspecting computed styles in DevTools (no JS)",
+        "lang": "html",
+        "code": "<!-- Workflow, not code:\n  1. Right-click the element -> Inspect (or Ctrl/Cmd+Shift+C).\n  2. Elements panel: the node is selected and aliased as $0.\n  3. Open the COMPUTED tab (next to Styles).\n  4. Tick 'Show all' to see every property, or filter: 'color'.\n  5. Expand a property's triangle to see the winning rule +\n     a 'styles.css:42' source link; click it to jump to source.\n  6. Overridden declarations show struck-through in the Styles tab.\n  Console shortcut: type  getComputedStyle($0).color  -->\n<div class=\"card\">Inspect me</div>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "getComputedStyle(el)",
+        "values": "(element[, pseudoElt]) -> live CSSStyleDeclaration",
+        "description": "Returns resolved (computed/used) values for every property. Read-only. Second arg targets ::before/::after/::marker etc."
+      },
+      {
+        "name": "cs.getPropertyValue(prop)",
+        "values": "(string) -> resolved value string",
+        "description": "Canonical accessor; works for custom properties ('--x') where dot-camelCase access doesn't. Returns '' if unset."
+      },
+      {
+        "name": "Computed value (spec stage)",
+        "values": "resolved without layout",
+        "description": "Inheritance applied, em/rem/keywords/colors normalized; percentages-of-container and auto stay symbolic until layout."
+      },
+      {
+        "name": "Used value (spec stage)",
+        "values": "resolved after layout",
+        "description": "Percentages, auto, flex/grid sizing become real px. getComputedStyle returns this for layout-dependent props (e.g. width)."
+      },
+      {
+        "name": "Computed pane (DevTools)",
+        "values": "Elements -> Computed tab",
+        "description": "Visual table of resolved values; 'Show all' toggles unset props; expand arrow reveals winning rule + source link."
+      },
+      {
+        "name": "element.computedStyleMap()",
+        "values": "() -> StylePropertyMapReadOnly (Typed OM)",
+        "description": "Typed-OM read of computed values as CSSUnitValue objects (e.g. .get('font-size').value === 16), avoiding string parsing."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The value-resolution ladder: declared -> computed -> used",
+        "ascii": "DECLARED   .card { width: 50%; color: navy; font-size: 1.5em }\n   |        (every matching declaration, all sheets)\n   v\nCASCADED   pick winner per property (origin/layer/spec/order)\n   |\n   v\nSPECIFIED  fill gaps: inherit (color) or initial (margin)\n   |\n   v\nCOMPUTED   normalize w/o layout: navy->rgb(0,0,128),\n   |        1.5em->24px, 50% stays '50%'\n   v\nUSED       after LAYOUT: 50% -> 640px, auto -> real px\n   |\n   v\nACTUAL     device rounding (640.4px -> 640px)\n\ngetComputedStyle() reads COMPUTED, but USED(px) for\nlayout-dependent props like width/height/top."
+      },
+      {
+        "caption": "Chrome DevTools: Styles pane (declared, with overrides) vs Computed pane (winner)",
+        "ascii": "+-- Elements ------------------------------------------+\n| <h2 class=\"title\"> == $0                              |\n+- Styles - Computed - Layout - Event Listeners -------+\n| STYLES                                  :hov .cls + . |\n| .title {                         theme.css:30         |\n|   color: navy;                                        |\n| }                                                     |\n| h2 {                             reset.css:8          |\n|   color: gray;   <-- struck-through (overridden)      |\n| }                                                     |\n| body { color:#222 } (inherited, also overridden)     |\n+------------------------------------------------------+\n| COMPUTED            [x] Show all   filter: color____  |\n|  v color        rgb(0, 0, 128)                        |\n|       .title    color: navy        theme.css:30  <win |\n|       h2        color: gray        reset.css:8        |\n|  > font-size    32px  (inherited chain shown)         |\n+------------------------------------------------------+"
+      },
+      {
+        "caption": "Where computed style is produced in the pixel pipeline",
+        "ascii": "DOM ----+\n        +--> Recalc Style  ==> COMPUTED VALUES (per element)\nCSSOM --+        |              (cascade+inherit+normalize)\n                 v\n            Render Tree\n                 |\n              Layout (reflow)  ==> USED VALUES (px)\n                 |\n               Paint  ==> pixels\n                 |\n             Composite (GPU)\n                 |\n               SCREEN\n\nReading a USED (layout) prop via getComputedStyle while\nlayout is dirty -> forced synchronous reflow."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is a computed style, and how is it different from the CSS you wrote in a rule?",
+        "a": "A **computed style** is the final, resolved value of a property *for one specific element*, after the browser runs selector matching, the cascade, inheritance, and value normalization. The CSS you wrote is a *declaration* — one of possibly many competing declarations; the computed style is the single **winner**, already normalized.\n\nTwo concrete differences:\n\n1. **Who won**: many rules can set `color`; the computed style reflects only the one that won the cascade (plus inheritance if nothing set it).\n2. **Normalization**: declared `navy` becomes computed `rgb(0, 0, 128)`; `1.5em` becomes `24px`; `bold` becomes `700`. The computed form is canonical and comparable.\n\nYou read declared values from `rule.style` (the CSSOM) and read computed values from `getComputedStyle(el)` or DevTools' **Computed** pane.",
+        "level": "junior"
+      },
+      {
+        "q": "Walk me through finding why an element is the wrong color using Chrome DevTools.",
+        "a": "1. **Select the element**: right-click it -> *Inspect*, or use the element picker (the cursor-in-a-box icon, Ctrl/Cmd+Shift+C). The node highlights in the **Elements** panel and becomes `$0` in the console.\n2. **Read the winner in Styles**: the **Styles** pane lists every matching rule top-to-bottom in cascade order. The active `color` declaration is shown normally; **overridden** ones are **struck through**. Each rule has a `file:line` source link on the right.\n3. **Confirm in Computed**: open the **Computed** tab, filter `color`, and expand its triangle. It shows the resolved value (`rgb(...)`) and, nested beneath, the chain of rules that set it with the winner on top and a source link — even inherited contributions appear (with an *inherited from* label).\n4. **Check inheritance / vars**: if no rule set it, Computed shows it as inherited from an ancestor; if it's a `var()`, hover to see the resolved custom-property value (DevTools resolves it). \n5. **Toggle to test**: uncheck the winning declaration's checkbox in Styles and watch the value fall back to the next rule in Computed — that proves causality.\n\nThe key mental model: **Styles = declared (with overrides visible), Computed = resolved winner with its provenance.**",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the difference between computed value and used value, and why `getComputedStyle(el).width` can force a reflow.",
+        "a": "The CSS spec defines a value ladder: declared -> cascaded -> specified -> **computed** -> **used** -> actual.\n\n- The **computed value** is resolved as far as possible **without layout**: inheritance applied, font-relative units (`em`/`rem`) resolved against the font-size, keywords/colors normalized. But anything that depends on the *container's* geometry — a percentage width, `auto`, `min-content`, flex/grid resolution — stays **symbolic** at the computed stage.\n- The **used value** is computed *after* **layout**, when those symbolic values finally become concrete pixels (e.g. `width: 50%` becomes `640px`).\n\nHere's the subtlety: `getComputedStyle()` per spec returns **resolved values**, defined as the computed value *except* for a specific list of layout-dependent properties (`width`, `height`, `top`, `margin`, etc.), where it returns the **used (px)** value. To produce a correct used value, the browser needs an up-to-date layout. If you've just mutated the DOM/CSSOM, layout is **dirty**, so reading `width` forces the browser to **synchronously flush style + layout** — a **forced reflow**. Reading a non-layout property like `color` does not, because its resolved value never depends on layout.\n\nThis is the mechanism behind **layout thrashing**: a loop that writes a style then reads a layout value repeatedly forces a reflow each iteration. The fix is to batch all reads, then all writes (or use `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver`).",
+        "level": "senior"
+      },
+      {
+        "q": "How would you build a reliable visual-regression / theming assertion using computed styles, and what are the pitfalls?",
+        "a": "I'd assert against **`getComputedStyle()` resolved values**, never against declared CSS, because the computed value is the normalized single source of truth for what actually rendered.\n\n**Approach**: render the component, then assert e.g. `getComputedStyle(btn).backgroundColor === 'rgb(0, 102, 255)'` and `getComputedStyle(btn).getPropertyValue('--accent').trim() === '#0066ff'`. For theming, flip the theme (one custom-property write on `:root`), force/await a frame, and re-read the computed values to prove the cascade re-resolved.\n\n**Pitfalls to handle**:\n- **Normalization format**: computed colors come back as `rgb()`/`rgba()`/`oklch()` (engine-dependent), not your hex/keyword. Compare against the normalized form, or parse both sides. Don't assert `=== '#0066ff'` on a `backgroundColor` read.\n- **Layout timing**: reading layout-dependent props (`width`) before layout settles gives stale used values, and the read itself forces reflow. Await `requestAnimationFrame` (or `ResizeObserver`) and prefer asserting non-layout props where possible.\n- **Custom-property whitespace**: `getPropertyValue('--x')` returns the *declared token verbatim* including leading space — always `.trim()`.\n- **Shorthand vs longhand**: read longhands (`marginTop`), not shorthands; computed shorthands can be empty or reconstructed inconsistently across engines.\n- **Pseudo-elements & `content`**: pass the pseudo arg; `content` comes back quoted/escaped.\n- **Cross-engine drift**: Firefox/Safari may normalize colors or `font-family` quoting differently; tolerate that in assertions or pin one engine.\n\nFor a fuller-fidelity check I'd combine computed-style assertions (cheap, deterministic) with screenshot diffing (catches paint-level issues computed values miss, like sub-pixel rendering or background images).",
+        "level": "senior"
+      },
+      {
+        "q": "An element has `display: none` set somewhere. What does its computed style for, say, `height` look like, and what should you watch out for when inspecting it?",
+        "a": "With `display: none`, the element generates **no box** and is **not in the layout/render tree**, so there is no used (px) value to report. `getComputedStyle(el).display` returns `'none'`, and layout-dependent properties typically come back as `'auto'` or `'0px'`/empty rather than a real measured size — there's simply nothing laid out to measure. Likewise `offsetWidth`/`getBoundingClientRect()` return `0`.\n\nIn DevTools the node is shown **dimmed/greyed** in the Elements tree, and the **Computed** pane reflects that it isn't laid out. A very common debugging trap: you try to measure a hidden element (e.g. an off-canvas menu) and get zeros, then conclude your CSS is broken. \n\nWhat to watch for:\n- Distinguish `display:none` (no box, removed from layout) from `visibility:hidden` (box exists, occupies space, measurable) and `opacity:0` (fully laid out and painted, just transparent). Their computed/used values differ dramatically.\n- To measure a `display:none` element you must make it laid-out first (e.g. move off-screen with `position:absolute; left:-9999px` or `visibility:hidden`), read, then restore — but each toggle/read can force reflow.\n- `content-visibility: hidden` is different again: it skips rendering but *retains* layout state, with its own measurement caveats.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Reading the resolved winner vs the declared text",
+        "html": "<p class=\"note\" id=\"out\">Who set my color?</p>\n<!-- A reset sets gray; .note sets navy with higher specificity. -->",
+        "css": "p { color: gray; font-size: 1em; }       /* lower specificity */\n.note {\n  color: navy;                            /* wins the cascade */\n  font-size: 1.25em;\n  padding: 8px 12px;\n  background: #eef;\n}",
+        "explanation": "Two rules set `color` on this paragraph. The **declared** values are `gray` (from `p`) and `navy` (from `.note`). Because `.note` has higher specificity, `getComputedStyle(document.getElementById('out')).color` returns the **resolved winner**, normalized: `'rgb(0, 0, 128)'`. Meanwhile `font-size` shows the ladder in action — declared `1.25em` becomes computed `'20px'` (1.25 x the 16px root). In DevTools' **Computed** pane, expanding `color` lists both contributing rules with `navy` on top and the `p` rule shown beneath as overridden, each with a source link. This is the canonical way to answer 'which rule actually won?' without commenting code out."
+      },
+      {
+        "title": "Computed-style assertion that survives normalization",
+        "html": "<button class=\"cta\" id=\"btn\">Buy now</button>",
+        "css": ":root { --accent: #0066ff; }\n.cta {\n  background: var(--accent);\n  color: #fff;\n  border: 0;\n  padding: .75rem 1.25rem;\n  border-radius: 8px;\n  font-weight: bold;\n}",
+        "explanation": "A naive test `getComputedStyle(btn).background === '#0066ff'` fails, because the computed value is **normalized**: `background` resolves to a composited form and the color comes back as `'rgb(0, 102, 255)'`. The robust assertions read the right longhand and the right format: `getComputedStyle(btn).backgroundColor === 'rgb(0, 102, 255)'` and `getComputedStyle(btn).fontWeight === '700'` (the keyword `bold` normalizes to `700`). To assert the token itself, read the custom property and trim: `getComputedStyle(btn).getPropertyValue('--accent').trim() === '#0066ff'` — custom properties are *not* normalized, so the declared token survives verbatim (with possible leading whitespace). This example encodes the three most common computed-style test gotchas: read longhands, expect normalized colors/keywords, and trim custom properties."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Asserting a computed color against your hex/keyword, e.g. expecting getComputedStyle(el).color to equal 'navy' or '#000080'.",
+        "fix": "Computed colors are normalized to rgb()/rgba()/oklch(). Compare against the normalized form ('rgb(0, 0, 128)') or parse both sides; don't compare to the source text."
+      },
+      {
+        "mistake": "Reading a layout-dependent computed property (width, top, getBoundingClientRect) right after a style/DOM write, inside a loop — causing forced synchronous reflow (layout thrashing).",
+        "fix": "Batch: do all writes, then all reads (or read in requestAnimationFrame / via ResizeObserver). getComputedStyle of a layout prop must flush layout to be correct, so each interleaved read reflows."
+      },
+      {
+        "mistake": "Trying to write through getComputedStyle, e.g. getComputedStyle(el).color = 'red'.",
+        "fix": "The returned CSSStyleDeclaration is READ-ONLY. To change a style write to el.style.color or edit a CSSOM rule; getComputedStyle is only for reading resolved values."
+      },
+      {
+        "mistake": "Forgetting to trim custom-property values: getComputedStyle(el).getPropertyValue('--gap') comes back as ' 16px' with a leading space and breaks comparisons or calc concatenation.",
+        "fix": "Always .trim() custom-property reads. Custom properties are stored as raw token streams and are NOT normalized like standard properties."
+      },
+      {
+        "mistake": "Measuring a display:none element and getting 0 / 'auto', then assuming the CSS is wrong.",
+        "fix": "display:none elements aren't in the layout tree, so there's no used value to read. Make it laid out (visibility:hidden or off-screen absolute) to measure, or check the Computed pane shows it as not rendered."
+      },
+      {
+        "mistake": "Reading shorthands (margin, background, font) from getComputedStyle and getting empty or inconsistent strings across browsers.",
+        "fix": "Read longhands (marginTop, backgroundColor, fontSize). Computed shorthands are reconstructed/normalized differently per engine and may be blank."
+      }
+    ],
+    "performance": "Computed styles are produced in **Recalculate Style**, the pipeline stage that runs the cascade against matching rules — visible as purple bars in the DevTools **Performance** panel. Two cost centers matter.\n\n- **How often recalc runs**: every class toggle, inline-style write, `var()` flip, or CSSOM mutation invalidates affected elements and schedules a recalc. Recalc cost scales roughly with *elements x candidate rules*. Keep the DOM and selector set lean; prefer flipping a custom property (re-resolves computed values without re-matching selectors) over rewriting many rules.\n- **Reading computed styles is not free**: `getComputedStyle()` of a **layout-dependent** property (`width`, `height`, `top`, `getBoundingClientRect`, `offset*`) forces the browser to **flush pending style + layout synchronously** if layout is dirty — a **forced reflow**. DevTools flags these as 'Forced reflow' warnings in the Performance panel. Reading **non-layout** computed properties (`color`, `display`, `visibility`) does not force layout. So when you can, read cheap properties, and always **separate read and write passes** to avoid thrashing.\n- **Batch with the frame**: gather all measurements at the start of a `requestAnimationFrame` callback (when layout is already clean from the previous frame), then write. Or use `ResizeObserver`/`IntersectionObserver`, which deliver post-layout measurements without you forcing a reflow.\n- **Caching**: `getComputedStyle()` returns a *live* object — re-reading a property re-resolves and can re-trigger a flush. Read the values you need into local variables once.\n- **Typed OM** (`element.computedStyleMap()`) returns numeric `CSSUnitValue`s and avoids repeated string parsing in hot paths, though the underlying flush rules for layout properties still apply.\n\nMeasure with the Performance panel (Recalc Style bars, Forced reflow warnings) and use the **Performance** > 'Bottom-Up' view to attribute recalc cost to your scripts.",
+    "browserCompat": "Reading computed styles is **Baseline / universally supported** and has been for many years. `getComputedStyle(element)` and `getComputedStyle(element, pseudoElt)` work across all current Chrome, Firefox, Safari/WebKit, and Edge, mobile included. `getPropertyValue()` (including for custom properties) is equally universal. The DevTools **Computed** pane exists in every major browser's inspector (Chrome/Edge label it 'Computed'; Firefox labels it 'Computed' as a sub-tab of the Inspector), and clicking a property to reveal its winning rule + source link is standard.\n\nKnown cross-engine behaviors (not gaps, but things to expect): color normalization differs — Chromium tends to return `rgb()`/`rgba()`, and engines increasingly return `oklch()`/`color()` for wide-gamut colors; `font-family` quoting can vary; computed **shorthands** may be empty or reconstructed differently, so always read longhands. \n\nThe **CSS Typed OM** read API — `element.computedStyleMap()` returning a `StylePropertyMapReadOnly` of `CSSUnitValue` objects — is supported in Chromium and shipping/partial elsewhere; verify on caniuse before relying on it cross-browser, and keep `getComputedStyle()` as the portable fallback. As always, confirm any specific feature on caniuse / the Baseline widget rather than trusting memory; I'm flagging `getComputedStyle` as widely supported (safe everywhere) and Typed OM as not-yet-fully-portable.",
+    "bestPractices": [
+      "Treat getComputedStyle (and the Computed pane) as the source of truth for 'what is this element actually using', not the source CSS or rule.style.",
+      "In DevTools, read the winner in Styles (overrides struck-through, source links) and confirm/trace provenance in the Computed pane with 'Show all' and the filter box.",
+      "Compare computed colors/keywords against their NORMALIZED form (rgb(), 700), and read longhands (backgroundColor, marginTop), never shorthands.",
+      "Always .trim() custom-property reads from getPropertyValue('--x'); they are raw, unnormalized token streams.",
+      "Avoid forced reflow: batch all layout reads (width, getBoundingClientRect) separately from writes, ideally inside requestAnimationFrame.",
+      "Never write through getComputedStyle (it's read-only); mutate el.style or a CSSOM rule, then re-read to confirm.",
+      "When measuring hidden elements, remember display:none has no used value; use visibility:hidden / off-screen positioning to get real dimensions.",
+      "Use element.computedStyleMap() (Typed OM) in hot measurement paths to avoid string parsing, falling back to getComputedStyle for portability."
+    ],
+    "relatedConcepts": ["cascade", "specificity", "cssom", "render-tree", "reflow", "devtools", "css-variables", "box-model", "paint", "performance-optimization"],
+    "exercises": [
+      "Pick an element styled by several rules and print getComputedStyle(el).color next to the declared color from the matching CSSStyleRule.style.color; explain the format difference.",
+      "Open DevTools' Computed pane, enable 'Show all', filter 'font', and expand font-size to find the exact rule + source line that set it, then change it from Styles and watch Computed update.",
+      "Write a function that reads --accent via getComputedStyle().getPropertyValue and prove that omitting .trim() breaks an equality check.",
+      "Reproduce layout thrashing: loop reading getComputedStyle(el).width and writing el.style.width on N elements; record the time, then refactor to read-all-then-write-all and compare in the Performance panel's Forced reflow warnings.",
+      "Toggle an element between display:none, visibility:hidden, and opacity:0 and log getComputedStyle height/width and getBoundingClientRect for each; explain why only one reports zero size.",
+      "Assert a button's resolved backgroundColor and fontWeight after a theme flip (custom-property write on :root), handling normalization (rgb / 700) correctly."
+    ],
+    "miniChallenge": {
+      "prompt": "Write a tiny 'why is it this color?' debugger: given a selector, print the RESOLVED computed color (normalized) AND the declared color from whichever CSSStyleRule actually matches with the highest specificity. Then flip a theme via a single custom-property change and re-print to prove the computed value re-resolves. Handle color normalization and custom-property trimming correctly.",
+      "starterHtml": "<button id=\"theme\">Toggle theme</button>\n<p class=\"note\" id=\"target\">Debug my color.</p>\n<pre id=\"out\"></pre>\n<script>\n  // TODO:\n  // 1) print getComputedStyle(target).color  (resolved, normalized)\n  // 2) print the declared color from a matching rule (rule.style.color)\n  // 3) on toggle, flip ONE custom property and re-print to show\n  //    the computed value change.\n</script>",
+      "starterCss": ":root { --ink: navy; }\n.note { color: var(--ink); padding: 8px 12px; background: #eef; }\n/* TODO: define a dark theme that only changes --ink */",
+      "solution": ":root { --ink: navy; }\n:root.dark { --ink: #4da3ff; }\n.note { color: var(--ink); padding: 8px 12px; background: #eef; }\n/* JS for reference:\n   const out = document.getElementById('out');\n   const target = document.getElementById('target');\n   const root = document.documentElement;\n\n   function report(label) {\n     // RESOLVED computed color (normalized to rgb()):\n     const computed = getComputedStyle(target).color;\n     // DECLARED value from the matching rule:\n     const rule = [...document.styleSheets[0].cssRules]\n       .find(r => r.selectorText === '.note');\n     const declared = rule.style.color;                 // 'var(--ink)'\n     // The custom-property token (trimmed!):\n     const token = getComputedStyle(root)\n       .getPropertyValue('--ink').trim();               // 'navy' / '#4da3ff'\n     out.textContent +=\n       label + '\\n' +\n       '  computed (resolved): ' + computed + '\\n' +    // rgb(0,0,128) -> rgb(77,163,255)\n       '  declared (rule):     ' + declared + '\\n' +\n       '  --ink token:         ' + token + '\\n\\n';\n   }\n\n   report('light');\n   document.getElementById('theme').addEventListener('click', () => {\n     root.classList.toggle('dark');   // ONE custom-property-relevant write\n     report(root.classList.contains('dark') ? 'dark' : 'light');\n   });\n*/",
+      "hint": "getComputedStyle returns the RESOLVED, normalized color (rgb()), while rule.style.color returns the DECLARED text ('var(--ink)'). Flipping a class on :root re-resolves the var() in one recalc — re-read getComputedStyle to see it change. Always .trim() the custom-property read."
+    },
+    "cheatSheet": [
+      {"item": "getComputedStyle(el).prop", "note": "Resolved/used value of one property; read-only, live, normalized (navy -> rgb(0,0,128))."},
+      {"item": "getComputedStyle(el, '::before')", "note": "Computed style of a pseudo-element; needed for ::before/::after/::marker content."},
+      {"item": "cs.getPropertyValue('--x')", "note": "Custom-property read; raw & unnormalized — always .trim()."},
+      {"item": "computed vs used", "note": "Computed = resolved w/o layout (em/keywords); used = post-layout px (50% -> 640px)."},
+      {"item": "Reading width/top forces reflow", "note": "Layout-dependent resolved values flush layout if dirty; color/display do not."},
+      {"item": "getComputedStyle is read-only", "note": "Write via el.style or a CSSOM rule, then re-read to confirm."},
+      {"item": "Read longhands not shorthands", "note": "marginTop/backgroundColor are reliable; margin/background may be blank/inconsistent."},
+      {"item": "Colors normalize, keywords too", "note": "bold -> 700, navy -> rgb(); compare against the normalized form."},
+      {"item": "DevTools Computed pane", "note": "'Show all' + filter; expand a prop to see winning rule + source link."},
+      {"item": "Styles pane overrides", "note": "Struck-through declarations lost the cascade; the un-struck one is the winner."},
+      {"item": "display:none has no used value", "note": "Not in layout tree; measure with visibility:hidden / off-screen instead."},
+      {"item": "element.computedStyleMap()", "note": "Typed OM read: numeric CSSUnitValue, no string parsing (Chromium-led support)."}
+    ],
+    "summary": "- A **computed style** is the per-element, post-cascade **resolved value** of a property — the single winner after matching, cascade, inheritance, and normalization; the truth of what an element renders.\n- Know the ladder **declared -> cascaded -> specified -> computed -> used -> actual**: computed is resolved *without* layout; **used** is post-layout px. `getComputedStyle` returns computed, but **used (px)** for layout-dependent props.\n- Inspect with the DevTools **Computed** pane (resolved values + winning rule + source link) and the **Styles** pane (declared, overrides struck-through), or `getComputedStyle(el)` in JS.\n- Gotchas: values are **normalized** (navy->rgb, bold->700), computed objects are **read-only**, custom properties are **raw (trim them)**, read **longhands** not shorthands.\n- Reading **layout-dependent** computed props forces a **synchronous reflow** when layout is dirty — batch reads and writes to avoid layout thrashing."
+  },
+  "demos": []
+}

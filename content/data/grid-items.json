@@ -1,0 +1,200 @@
+{
+  "id": "grid-items",
+  "category": "grid",
+  "title": "Grid Items",
+  "icon": "🔳",
+  "level": "intermediate",
+  "summary": "Place, span, align, and reorder the direct children of a grid container using line-based and area-based placement.",
+  "tags": ["grid", "grid-items", "grid-column", "grid-area", "placement", "self-alignment", "span"],
+  "sections": {
+    "definition": "A **grid item** is any *direct child* of an element whose `display` is `grid` or `inline-grid`. The container defines the tracks (rows and columns) and the lines between them; the items are the things you actually place onto that coordinate system.\n\nIn plain English: the grid container draws the graph paper, and grid items are the rectangles you snap onto specific cells. Every grid item gets a *grid area* — a rectangular region bounded by four grid lines (a start and end line on each axis). By default an item occupies a single cell, but you can make it span multiple rows or columns, overlap other items, or jump to a named area.\n\nGrid item properties fall into two groups: **placement** (`grid-column`, `grid-row`, `grid-area`, and their `-start`/`-end` longhands) which decide *where* the item's box lives, and **self-alignment** (`justify-self`, `align-self`, `place-self`) which decide how the item sits *inside* its assigned area when it's smaller than that area.\n\nCrucially, item placement is a property of the *child*, not the parent — but it only has meaning because the parent is a grid container. Set `display: grid` on a non-direct ancestor and these properties go dormant."
+  ,
+    "whyItExists": "Before Grid, two-dimensional layout was faked. Floats, `inline-block`, table display, and absolute positioning each solved *part* of the problem but none let you say \"put this box from column line 2 to line 4, and rows 1 to 3.\" You ended up with fragile wrapper divs, clearfix hacks, and magic-number widths that broke when content changed.\n\nFlexbox arrived first and nailed *one* axis at a time. But true grids — dashboards, magazine layouts, the classic header/sidebar/main/footer — are inherently 2D, and faking the second axis with nested flex containers meant your markup mirrored your visual layout, killing source-order independence and accessibility flexibility.\n\nGrid items exist so a child can declare its own rectangular footprint on a shared coordinate system, independent of DOM order and independent of its siblings' sizes. That decoupling is the whole point: the visual position of an item is no longer tied to where it appears in the HTML, which is impossible to achieve cleanly with floats or flex alone."
+  ,
+    "howItWorks": "Placement resolves in well-defined phases during the grid layout algorithm:\n\n1. **Explicit placement.** Items with definite line numbers/names on both axes (e.g. `grid-column: 2 / 4`) are placed first. Lines are 1-indexed from the start edge; negative numbers count from the end (`-1` is the last line).\n2. **Auto-placement.** Remaining items flow into empty cells following `grid-auto-flow` (default `row`). The cursor scans for the next free slot big enough for the item's span. `dense` packing backfills earlier holes; the default `sparse` mode never moves the cursor backward.\n3. **Implicit tracks.** If an item lands outside the explicit grid (e.g. `grid-row: 5` when only 3 rows are defined), the container *creates implicit tracks* sized by `grid-auto-rows`/`grid-auto-columns`.\n4. **Spanning.** `span N` means \"occupy N tracks\" without naming the far line; `span <name>` spans until it hits a line of that name.\n5. **Sizing & alignment.** After tracks are sized, each item is stretched (default) or sized to content within its area, then positioned by the resolved `justify-self`/`align-self` (which inherit defaults from the container's `justify-items`/`align-items`).\n\nKey mechanics to remember: a grid item establishes a new formatting context, so floats and margins-collapse don't leak in. `position: absolute` on a grid item makes the *grid area* its containing block (if the container is a positioned ancestor) but removes it from auto-placement. And `order` works on grid items exactly like on flex items, reordering both visual placement and the auto-placement sequence — but not DOM/tab order."
+  ,
+    "syntax": [
+      {
+        "caption": "Line-based placement: column 2 to 4, row 1 to 3",
+        "lang": "css",
+        "code": ".item {\n  /* longhand */\n  grid-column-start: 2;\n  grid-column-end: 4;\n  grid-row-start: 1;\n  grid-row-end: 3;\n\n  /* shorthand equivalents */\n  grid-column: 2 / 4;   /* start / end */\n  grid-row: 1 / 3;\n\n  /* one-line: row-start / col-start / row-end / col-end */\n  grid-area: 1 / 2 / 3 / 4;\n}"
+      },
+      {
+        "caption": "Spanning, negative lines, and named areas",
+        "lang": "css",
+        "code": ".container {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  grid-template-areas:\n    \"head head head head\"\n    \"side main main main\";\n}\n\n.full   { grid-column: 1 / -1; }      /* span full width */\n.span2  { grid-column: span 2; }        /* occupy 2 cols, auto start */\n.header { grid-area: head; }            /* place into named area */\n.aside  { grid-area: side; }\n\n/* self-alignment inside the assigned area */\n.badge {\n  justify-self: end;   /* inline axis */\n  align-self: start;   /* block axis */\n  place-self: start end; /* align-self justify-self */\n}"
+      },
+      {
+        "caption": "HTML the rules above target",
+        "lang": "html",
+        "code": "<div class=\"container\">\n  <div class=\"header\">Header</div>\n  <div class=\"aside\">Sidebar</div>\n  <div class=\"main\">Main</div>\n</div>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "grid-column",
+        "values": "<start-line> / <end-line> | span <n> | <name> | auto",
+        "description": "Shorthand for grid-column-start / grid-column-end. Sets the item's inline-axis position. Omitting the end (or using just `2`) spans a single track."
+      },
+      {
+        "name": "grid-row",
+        "values": "<start-line> / <end-line> | span <n> | <name> | auto",
+        "description": "Shorthand for grid-row-start / grid-row-end. Sets the item's block-axis position. `1 / -1` spans the whole explicit height."
+      },
+      {
+        "name": "grid-area",
+        "values": "<name> | <row-start> / <col-start> / <row-end> / <col-end>",
+        "description": "Either places the item into a grid-template-areas name, or sets all four edges at once. Note the order is row-start, column-start, row-end, column-end."
+      },
+      {
+        "name": "justify-self",
+        "values": "start | end | center | stretch (default) | normal",
+        "description": "Aligns the item along the inline (row) axis within its grid area. Overrides the container's justify-items for this one item."
+      },
+      {
+        "name": "align-self",
+        "values": "start | end | center | stretch (default) | baseline",
+        "description": "Aligns the item along the block (column) axis within its area. `baseline` aligns text baselines across items in the same row."
+      },
+      {
+        "name": "place-self",
+        "values": "<align-self> <justify-self>",
+        "description": "Shorthand for align-self + justify-self. A single value sets both. e.g. `place-self: center`."
+      },
+      {
+        "name": "span <n>",
+        "values": "span <integer> | span <line-name>",
+        "description": "Keyword used inside grid-column/grid-row. Occupies N tracks (or until a named line) without fixing the opposite edge — useful for content-driven layouts."
+      },
+      {
+        "name": "order",
+        "values": "<integer> (default 0)",
+        "description": "Changes visual/auto-placement order of an item relative to siblings. Lower comes first; ties keep DOM order. Does NOT change tab/reading order — accessibility caution."
+      },
+      {
+        "name": "z-index",
+        "values": "<integer> | auto",
+        "description": "Works on grid items WITHOUT needing position:relative. Controls stacking when items overlap (e.g. two items sharing the same grid area)."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Grid lines are 1-indexed; -1 is the last line. Item spans col 2->4, row 1->3.",
+        "ascii": "      1     2     3     4     5   (column lines)\n      |     |     |     |     |\n   1 -+-----+-----+-----+-----+-\n      |     |#####|#####|     |\n   2 -+-----+#####+#####+-----+-\n      |     |#####|#####|     |\n   3 -+-----+-----+-----+-----+-   (## = grid-column: 2/4;\n      |     |     |     |     |          grid-row: 1/3;)\n   4 -+-----+-----+-----+-----+-\n      (row lines on the left)\n\n   Negative lines:  5 == -1,  4 == -2  ...  (count from end)"
+      },
+      {
+        "caption": "Self-alignment: a small item inside a larger grid area.",
+        "ascii": "  align-self / justify-self placement inside one cell:\n\n  +---------------------+   +---------------------+\n  |[x]                  |   |          [x]        |\n  | start / start       |   |  start / center     |\n  |                     |   |                     |\n  +---------------------+   +---------------------+\n\n  +---------------------+   +---------------------+\n  |                     |   |[xxxxxxxxxxxxxxxxxxx]|\n  |                     |   |[xxxxxxxxxxxxxxxxxxx]|\n  |                  [x]|   |[xxxxxxxxxxxxxxxxxxx]|\n  |   end / end         |   | stretch / stretch   |\n  +---------------------+   +---------------------+\n          (default is stretch / stretch)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What makes an element a grid item, and what happens to its margins, floats, and display value?",
+        "a": "An element becomes a grid item when it is a **direct child** of a grid container (`display: grid` or `inline-grid`). Only direct children — grandchildren are not grid items unless their own parent is also a grid container.\n\nOnce an element is a grid item:\n- Its `float`, `clear`, and `vertical-align` are ignored (they have no effect).\n- Its `display` value is *blockified* — e.g. `display: inline` becomes block-level for layout purposes (the computed value used is the blockified equivalent).\n- Margins do **not** collapse with anything; each item lives in its own grid area.\n- `position: absolute`/`fixed` takes it out of the grid flow (no auto-placement), though its grid area can still act as the containing block if the container is positioned.\n\nText runs and other anonymous content directly inside the container get wrapped in anonymous grid items too.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain `grid-column: 1 / -1` and when you'd reach for `span` instead of explicit lines.",
+        "a": "`grid-column: 1 / -1` places the item from the **first** column line to the **last** column line — i.e. it spans the entire explicit grid width regardless of how many columns there are. `-1` always references the final line of the explicit grid, which makes it the idiomatic way to write a full-bleed row that survives changes to column count.\n\nUse **explicit lines** when the position is fixed and known (a sidebar that's always columns 1–2). Use **`span N`** when you care about *how much* the item occupies but not exactly *where* it starts — typical in auto-placed, content-driven layouts like a masonry-ish gallery where items declare `grid-column: span 2` and let auto-placement find slots. Mixing them is fine: `grid-column: 2 / span 2` pins the start and spans 2.\n\nGotcha: `-1` only counts to the last **explicit** line. It will not reach into implicit tracks created by auto-placement, which trips people up when they expect `1 / -1` to cover dynamically generated columns.",
+        "level": "mid"
+      },
+      {
+        "q": "How do `justify-self`/`align-self` differ from `justify-content`/`align-content`, and how do they interact with the container's `*-items` properties?",
+        "a": "These three families operate at different levels:\n\n- **`justify-content` / `align-content`** are *container* properties that distribute the **tracks** within the container when the grid is smaller than the container (extra space between/around rows and columns). They move the whole grid, not individual items.\n- **`justify-items` / `align-items`** are *container* properties that set the **default** self-alignment for every item inside its own area.\n- **`justify-self` / `align-self`** are *item* properties that override that default for a single item, positioning it within its assigned grid area.\n\nResolution: an item's effective alignment is its own `*-self` if set; otherwise it inherits (conceptually — it's a default, not CSS inheritance) the container's `*-items`. The initial value is `stretch`, so items fill their area unless they have a fixed size or you change the alignment. `justify-*` always means the **inline** axis and `align-*` the **block** axis, independent of `grid-auto-flow` — a frequent point of confusion versus flexbox where the axes swap with `flex-direction`.",
+        "level": "mid"
+      },
+      {
+        "q": "Two grid items are placed in the same grid area and overlap. Walk me through how stacking is decided, and how absolute positioning a grid item behaves.",
+        "a": "**Overlap & stacking.** Grid items are allowed to occupy the same cells; the algorithm doesn't prevent collisions when you place explicitly. When two items overlap, painting order follows the normal stacking rules: by default, later DOM order paints on top. Critically, **grid items participate in `z-index` without `position` being set** — unlike most elements. So you can give the overlapping items `z-index` values directly to control stacking, which is a clean way to layer, say, a caption over an image both placed in `grid-area: 1 / 1`.\n\n**Absolute positioning.** If a grid item is `position: absolute`:\n- It is removed from auto-placement and does not affect the size of any track.\n- Its **containing block** becomes the grid area defined by its placement properties — *provided the grid container is itself a positioned ancestor* (`position: relative` etc.). The grid lines you specify (`grid-row`/`grid-column`) define the edges of that containing block, and then `top/right/bottom/left` offset within it.\n- If you don't specify placement, the area defaults to the container's padding edge.\n\nThis is powerful for overlays pinned to a specific cell: set the container `position: relative`, give the overlay `grid-area: 2 / 2` and `position: absolute`, and it's contained exactly to that cell. A senior tell is knowing that the area-as-containing-block trick is unique to grid and removes the need for an extra positioned wrapper.",
+        "level": "senior"
+      },
+      {
+        "q": "You need the visual order of items to differ from source order for a responsive redesign. Compare `order`, `grid-template-areas`, and explicit line placement. What are the accessibility implications?",
+        "a": "All three can reorder items visually, but they differ in robustness and a11y risk:\n\n1. **`order`** — simplest, works like flex. But it only shifts items within the auto-placement sequence; it's coarse and error-prone for 2D moves. **Big a11y caveat:** `order` changes paint/visual order but NOT DOM order, so keyboard tab order and screen-reader reading order still follow the source. WCAG 2.4.3 (Focus Order) and the meaning/sequence requirements mean reordering content with `order` can create a mismatch where a sighted keyboard user tabs in an illogical order. Use sparingly and only when visual ≈ logical order.\n\n2. **`grid-template-areas`** — most maintainable for whole-page reflows. You redefine the ASCII map per breakpoint and items follow their named area. Same a11y caveat applies (DOM order unchanged) but it's far more readable and you can see the whole layout at a glance, making mismatches easier to spot in review.\n\n3. **Explicit line placement** (`grid-column`/`grid-row`) — most precise, ideal for moving one item to an arbitrary cell. Verbose at scale.\n\n**Staff-level guidance:** the cleanest fix is often to change the *DOM order* to the most logical sequence and use grid placement only for layout, so visual and reading order agree at every breakpoint. When that's impossible, prefer `grid-template-areas` for clarity, document the reading-order trade-off, and verify tab order manually. Never use `order`/placement to fix a fundamentally wrong source order — fix the markup.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Classic dashboard with named areas",
+        "html": "<div class=\"dash\">\n  <header class=\"d-head\">Header</header>\n  <nav class=\"d-side\">Sidebar</nav>\n  <main class=\"d-main\">Main content</main>\n  <footer class=\"d-foot\">Footer</footer>\n</div>",
+        "css": ".dash {\n  display: grid;\n  height: 240px;\n  gap: 8px;\n  grid-template-columns: 140px 1fr;\n  grid-template-rows: auto 1fr auto;\n  grid-template-areas:\n    \"head head\"\n    \"side main\"\n    \"foot foot\";\n  font-family: system-ui, sans-serif;\n}\n.dash > * {\n  display: grid;\n  place-items: center;\n  color: white;\n  border-radius: 6px;\n}\n.d-head { grid-area: head; background: #4338ca; }\n.d-side { grid-area: side; background: #0891b2; }\n.d-main { grid-area: main; background: #1f2937; }\n.d-foot { grid-area: foot; background: #4338ca; }",
+        "explanation": "Each child only declares its `grid-area` name — placement reads like a picture thanks to `grid-template-areas`. Notice `head head` and `foot foot` span both columns automatically because the name repeats across cells. To make this responsive you'd just redefine the areas string in a media query; the items never change."
+      },
+      {
+        "title": "Overlapping layers with z-index (no position needed)",
+        "html": "<figure class=\"hero\">\n  <img class=\"hero-img\" alt=\"\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='160'><rect width='300' height='160' fill='%23334155'/></svg>\">\n  <figcaption class=\"hero-cap\">Stacked caption</figcaption>\n</figure>",
+        "css": ".hero {\n  display: grid;\n  width: 300px;\n  margin: 0;\n  font-family: system-ui, sans-serif;\n}\n/* Both children share the SAME single cell */\n.hero > * {\n  grid-area: 1 / 1;\n}\n.hero-img {\n  width: 100%;\n  height: 160px;\n  border-radius: 8px;\n  z-index: 1;\n}\n.hero-cap {\n  z-index: 2;            /* paints above image, no position! */\n  align-self: end;       /* bottom of the cell */\n  justify-self: stretch;\n  padding: 8px 12px;\n  color: white;\n  background: linear-gradient(transparent, rgba(0,0,0,.7));\n  border-radius: 0 0 8px 8px;\n}",
+        "explanation": "Both children are assigned `grid-area: 1 / 1`, so they overlap in the same cell — a clean alternative to absolute positioning. `z-index` works directly on grid items without `position`. `align-self: end` drops the caption to the bottom; `justify-self: stretch` makes the gradient span full width."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting placement properties (`grid-column`, `grid-area`) on a grandchild and expecting them to work.",
+        "fix": "Placement only affects direct children of the grid container. If you need a nested item placed, make its parent a grid (or use `display: contents` on the wrapper so the grandchildren become items — with a11y caveats around removed semantics)."
+      },
+      {
+        "mistake": "Expecting `grid-column: 1 / -1` to span auto-created (implicit) columns.",
+        "fix": "`-1` references the last EXPLICIT line only. Define enough columns in `grid-template-columns`, or use a definite end line / `span N`, if your layout creates implicit tracks."
+      },
+      {
+        "mistake": "Confusing the `grid-area` four-value order — writing `col-start / row-start / col-end / row-end`.",
+        "fix": "The order is `row-start / column-start / row-end / column-end` (block-start, inline-start, block-end, inline-end). When in doubt, prefer the clearer `grid-row` + `grid-column` longhands."
+      },
+      {
+        "mistake": "Using `order` or visual placement to rearrange content, breaking keyboard/screen-reader order.",
+        "fix": "`order` and grid placement change visual order only; DOM/tab order is unchanged. Fix the source order to be logical, then use grid for layout. Reserve `order` for cases where visual and reading order still agree."
+      },
+      {
+        "mistake": "Assuming items shrink to content by default and being surprised they fill the cell.",
+        "fix": "The default self-alignment is `stretch`, so items expand to fill their area on both axes (unless they have an intrinsic/fixed size). Set `justify-self`/`align-self` to `start`/`center`/etc. when you want the item to keep its content size."
+      }
+    ],
+    "performance": "Grid item placement is cheap to *declare* but the cost lives in the layout (reflow) pass. Whenever you change a placement property (`grid-column`, `grid-row`, `grid-area`, `order`, `*-self`) the browser must re-run the grid track-sizing and placement algorithm for that container, which is a **layout** operation — more expensive than a repaint or composite.\n\nWhat to watch:\n- **Animating placement is layout-thrashing.** Transitioning `grid-row`/`grid-column` or `order` forces reflow every frame. If you must animate movement, prefer animating `transform: translate()` (compositor-only) and let the final placement snap. Modern engines do support *some* interpolation of grid track sizes (`grid-template-*` with animatable `<length>`/`fr`), but item line numbers are not smoothly animatable.\n- **`grid-auto-flow: dense`** can cause more relayout work and visual jumps because items backfill holes; use it only when the reordering is acceptable.\n- **Large item counts** (thousands) make the placement scan and track sizing add up; the dominant cost is usually intrinsic sizing (`auto`/`min-content` tracks measuring children), not the placement itself. Prefer fixed or `fr` tracks for big grids.\n\nMeasure with DevTools Performance panel: look for long **Layout** entries scoped to the grid container, and the Layout Shift overlay if placement changes are reflowing content. The Grid overlay in Chrome/Firefox DevTools shows line numbers and area names, invaluable for debugging placement without console logging."
+  ,
+    "browserCompat": "Grid item placement is **Baseline / Widely available** — supported in all current major browsers (Chrome, Edge, Firefox, Safari) for years. `grid-column`, `grid-row`, `grid-area`, `span`, named lines/areas, `justify-self`/`align-self`/`place-self`, and `z-index` on grid items are all solid in 2026; no prefixes needed.\n\nThings to keep in mind:\n- **Legacy IE 10–11** shipped the old `-ms-` grid syntax (`-ms-grid-column`, `-ms-grid-row`) with no auto-placement, no `gap`, and no `grid-template-areas` shorthand. If you somehow must support it, that's a separate hand-authored fallback — but IE is fully out of support, so this is rarely relevant now.\n- **`subgrid`** (which affects how nested grid items align to an ancestor's tracks) is more recently Baseline; it's widely supported in current Chrome, Firefox, and Safari, but verify on caniuse if you target older mobile Safari versions.\n- **Mobile Safari** historically had quirks with `min-height: 0` / `min-width: auto` defaults on grid items causing overflow in min-content situations; the modern fix `min-width: 0`/`min-height: 0` on the item is still a good habit and works everywhere.\n- Animating/transitioning grid placement has inconsistent support edge cases; don't rely on it for critical UX. Check caniuse for the exact feature if you need it.\n\nWhen unsure about a specific sub-feature, treat the core placement/alignment properties as safe and check caniuse.com for the newer bits (subgrid, masonry, animation)."
+  ,
+    "bestPractices": [
+      "Prefer `grid-template-areas` for page-level layouts — the CSS reads like a diagram and items just claim a name, making responsive reflows a one-line change.",
+      "Use `grid-column: 1 / -1` for full-bleed rows so the rule survives changes to column count; reserve `span N` for content-driven, auto-placed items.",
+      "Reach for line numbers (`grid-row`/`grid-column`) when placing one item precisely; reach for named lines (e.g. `[content-start]`) when the layout has semantic boundaries you reuse.",
+      "Set `min-width: 0` / `min-height: 0` on items that contain overflowing content (long text, flex children) to defeat the default `min-*: auto` and prevent blowout.",
+      "Use `place-self` / `*-self` to size an item to its content instead of stretching, rather than wrapping it in an extra div.",
+      "Layer overlapping items in the same cell with `grid-area: 1 / 1` + `z-index` instead of absolute positioning when you don't need pixel offsets.",
+      "Keep DOM order logical and let grid handle visual order; avoid `order` unless visual and reading order still agree, and document any deliberate reordering for accessibility review.",
+      "Don't animate line-number placement; animate `transform` for movement and let final placement snap, to avoid per-frame reflow."
+    ],
+    "relatedConcepts": ["grid-container", "grid-template-areas", "grid-lines", "fr-unit", "subgrid", "flex-items", "box-alignment", "z-index"],
+    "exercises": [
+      "Build a 4-column grid and place a single item from column line 2 to line 4 spanning rows 1–3 using BOTH the longhand (`grid-column-start` etc.) and the `grid-area` shorthand. Confirm they produce the same result.",
+      "Create a 3-column gallery where every item uses `grid-column: span 1` by default, but every 5th item uses `span 2`. Turn on `grid-auto-flow: dense` and observe how the holes get backfilled.",
+      "Take a header/sidebar/main/footer layout written with explicit line numbers and rewrite it using `grid-template-areas`. Then add a `max-width: 600px` media query that stacks everything into one column by redefining only the areas string.",
+      "Place two items into the exact same single cell (`grid-area: 1 / 1`). Use `z-index` (with NO `position`) to control which paints on top, then use `align-self`/`justify-self` to pin the top item to the bottom-right corner.",
+      "Make a grid item `position: absolute` and pin it to a specific cell by giving the container `position: relative` and the item a `grid-area`. Verify it doesn't affect track sizing while still being clipped to its area.",
+      "Reproduce a card with an image, a title, and a 'NEW' badge: use self-alignment to push the badge to the top-right of the card's cell without absolute positioning."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 3x3 'bento box' grid (300x300, gap 8px). The hero tile must occupy the top-left 2x2 block. A 'wide footer' tile must span the entire bottom row. The remaining two cells on the right (rows 1 and 2, column 3) hold two small tiles. Use named areas OR line placement — your choice — and make the hero tile center its text.",
+      "starterHtml": "<div class=\"bento\">\n  <div class=\"tile hero\">Hero</div>\n  <div class=\"tile a\">A</div>\n  <div class=\"tile b\">B</div>\n  <div class=\"tile wide\">Wide footer</div>\n</div>",
+      "starterCss": ".bento {\n  display: grid;\n  width: 300px;\n  height: 300px;\n  gap: 8px;\n  /* TODO: define 3 columns and 3 rows */\n}\n.tile {\n  display: grid;\n  place-items: center;\n  color: #fff;\n  border-radius: 8px;\n  background: #475569;\n}\n.hero { background: #4338ca; }\n.wide { background: #0891b2; }\n/* TODO: place hero (2x2), a, b, and wide (full bottom row) */",
+      "solution": ".bento {\n  display: grid;\n  width: 300px;\n  height: 300px;\n  gap: 8px;\n  grid-template-columns: repeat(3, 1fr);\n  grid-template-rows: repeat(3, 1fr);\n}\n.tile {\n  display: grid;\n  place-items: center;\n  color: #fff;\n  border-radius: 8px;\n  background: #475569;\n}\n.hero {\n  background: #4338ca;\n  grid-column: 1 / 3;   /* columns 1-2 */\n  grid-row: 1 / 3;      /* rows 1-2 */\n}\n.a { grid-column: 3; grid-row: 1; }\n.b { grid-column: 3; grid-row: 2; }\n.wide {\n  background: #0891b2;\n  grid-column: 1 / -1;  /* full width */\n  grid-row: 3;\n}",
+      "hint": "The hero is `grid-column: 1 / 3; grid-row: 1 / 3;`. For the footer, `1 / -1` always reaches the last column line no matter how many columns there are."
+    },
+    "cheatSheet": [
+      { "item": "grid-column: 2 / 4;", "note": "Span from column line 2 to 4 (inline axis)." },
+      { "item": "grid-row: 1 / 3;", "note": "Span from row line 1 to 3 (block axis)." },
+      { "item": "grid-column: 1 / -1;", "note": "Full width: first to last EXPLICIT column line." },
+      { "item": "grid-column: span 2;", "note": "Occupy 2 columns; let auto-placement pick the start." },
+      { "item": "grid-area: 1 / 2 / 3 / 4;", "note": "row-start / col-start / row-end / col-end (watch order!)." },
+      { "item": "grid-area: main;", "note": "Drop item into a grid-template-areas named region." },
+      { "item": "justify-self / align-self", "note": "Position item in its area: inline / block axis. Default stretch." },
+      { "item": "place-self: center;", "note": "Shorthand for align-self + justify-self (one value = both)." },
+      { "item": "z-index on grid item", "note": "Works WITHOUT position; controls stacking of overlapping items." },
+      { "item": "grid-area: 1 / 1 (on siblings)", "note": "Overlap items in the same cell to layer them." },
+      { "item": "position: absolute item", "note": "Grid area becomes containing block (if container positioned); leaves flow." },
+      { "item": "order: -1;", "note": "Visual/auto-placement reorder only — NOT tab/reading order." }
+    ],
+    "summary": "- A **grid item** is any direct child of a `display: grid`/`inline-grid` element; placement and self-alignment properties only work on these direct children.\n- **Place** items with line numbers (`grid-column`/`grid-row`), the `grid-area` shorthand, named areas, or `span N`; `-1` is the last explicit line and `1 / -1` means full width.\n- **Align** items inside their area with `justify-self` (inline), `align-self` (block), and `place-self`; the default is `stretch`, and these override the container's `*-items`.\n- Grid items support **`z-index` without `position`**, so overlapping siblings in the same cell (`grid-area: 1 / 1`) can be layered cleanly.\n- `order` and visual placement change paint order only — **DOM/tab order is unchanged**, so keep source order logical for accessibility.\n- Changing placement triggers **layout/reflow**; animate `transform` for movement, not line numbers."
+  },
+  "demos": ["grid-playground"]
+}

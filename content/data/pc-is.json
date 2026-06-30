@@ -1,0 +1,171 @@
+{
+  "id": "pc-is",
+  "category": "pseudo",
+  "title": ":is()",
+  "icon": "🧮",
+  "level": "advanced",
+  "summary": "Grouping pseudo-class that factors out selector lists and takes the specificity of its most specific argument.",
+  "tags": ["is", "selector-list", "specificity", "matches-any", "forgiving", "pseudo-class"],
+  "sections": {
+    "definition": ":is() is a functional pseudo-class that takes a list of selectors and matches any element that matches at least one of them. Think of it as a logical OR for selectors: `:is(h1, h2, h3)` matches an element that is an `h1` OR an `h2` OR an `h3`.\n\nIts real power is that it can sit *inside* a larger compound or complex selector, letting you factor a shared prefix or suffix out of many rules. `header :is(h1, h2, h3)` is shorthand for `header h1, header h2, header h3` — three selectors collapsed into one.\n\nThe deeper, interview-critical detail: `:is()` does **not** contribute its own specificity. Instead, the specificity of the whole `:is()` is replaced by the specificity of its **most specific argument**. So `:is(#id, p)` counts as an ID selector (1,0,0) even when it matches a `p`. This is what separates it from its near-twin `:where()`, which always contributes zero specificity.\n\nIts argument list is also **forgiving** (per the modern CSS Selectors Level 4 spec): an unknown or invalid selector inside `:is()` is dropped, but the rest of the list still works — unlike a plain comma selector list, where one bad token invalidates the entire rule.",
+    "whyItExists": "Before `:is()`, sharing a prefix across many selectors meant repeating it: `article h1, article h2, article h3, article h4 { ... }`. As the shared part grew (`nav ul li a:hover, nav ul li a:focus`), the duplication exploded combinatorially and became a maintenance hazard — change the prefix in one place, forget it in another, and styles silently drift.\n\nPeople reached for Sass nesting (`& h1, & h2 {}`) to manage this, but that is a build-time crutch that still compiles down to the same bloated, repetitive output. `:is()` solves the problem natively at the selector-grammar level, producing one compact rule the browser understands directly.\n\nIt also fixes a long-standing footgun: a single invalid selector in a comma list (e.g. an unsupported `::-moz-` pseudo) would kill every other selector in that list. `:is()`'s forgiving parsing means you can list speculative or vendor-specific selectors and the supported ones still apply.",
+    "howItWorks": "When the selector engine evaluates `A :is(B, C) D`, it expands the `:is()` into the logical equivalent of the cross-product of its surroundings: `A B D, A C D`. Matching itself is the same machinery as any selector list — the element is tested against each branch and matches if any branch matches.\n\nSpecificity is computed by a distinct rule defined in Selectors Level 4: the `:is()` (and `:matches()`, its old name) takes on the specificity of the **single most specific complex selector in its argument list**. The browser does not sum the arguments; it picks the max. So `:is(p, #x, .y)` has specificity (1,0,0) — the ID wins — regardless of which branch actually matched the element.\n\nKey mechanics to internalize:\n\n- **Specificity is static, not per-match.** The (1,0,0) above applies even to elements matched via the bare `p` branch. This can make a `p` inside `:is(#x, p)` unexpectedly heavy.\n- **Forgiving list.** Each argument is parsed independently; invalid ones are discarded. `:is(:valid-thing, :totally-bogus)` still applies the valid branch.\n- **Pseudo-element restriction.** `:is()` cannot contain pseudo-elements (`::before`, etc.). Pseudo-elements are not valid inside its argument list and will be dropped by forgiving parsing.\n- **Nesting `&` connection.** Native CSS nesting desugars relative selectors using `:is()` of the parent rule's selector list, which is why nested specificity can surprise you — the parent becomes an `:is()` taking its max specificity.",
+    "syntax": [
+      {
+        "caption": "Basic grouping — match any of several elements under a shared ancestor",
+        "lang": "css",
+        "code": "/* These two rules are equivalent */\nheader :is(h1, h2, h3) {\n  margin-block: 0;\n  line-height: 1.1;\n}\n\nheader h1,\nheader h2,\nheader h3 {\n  margin-block: 0;\n  line-height: 1.1;\n}"
+      },
+      {
+        "caption": "Specificity behavior — :is() takes its most specific argument",
+        "lang": "css",
+        "code": "/* Specificity = (1,0,0): the #sidebar arg dominates, */\n/* even when this matches a plain <p>.                */\n:is(#sidebar, p) {\n  color: rebeccapurple;\n}\n\n/* Compare: :where() is always (0,0,0) */\n:where(#sidebar, p) {\n  color: teal;\n}"
+      },
+      {
+        "caption": "Forgiving list + cross-product expansion",
+        "lang": "css",
+        "code": "/* The bogus selector is dropped; .card and .panel still match. */\n:is(.card, .panel, :-bogus-pseudo) :is(h2, h3) {\n  font-weight: 600;\n}\n\n/* Expands to the cross-product: */\n/* .card h2, .card h3, .panel h2, .panel h3 */"
+      },
+      {
+        "caption": "Combining with states and attributes",
+        "lang": "css",
+        "code": "nav a:is(:hover, :focus-visible) {\n  text-decoration-thickness: 2px;\n}\n\nbutton:is([disabled], [aria-disabled='true']) {\n  opacity: 0.5;\n  cursor: not-allowed;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":is(selector-list)",
+        "values": "a forgiving complex selector list (comma-separated)",
+        "description": "Matches an element if it matches ANY selector in the list. Can appear anywhere a compound selector can."
+      },
+      {
+        "name": "specificity rule",
+        "values": "max(specificity of each argument)",
+        "description": "The whole :is() contributes the specificity of its single most specific argument, computed statically (not per match)."
+      },
+      {
+        "name": "forgiving parsing",
+        "values": "invalid args silently dropped",
+        "description": "Unknown/unsupported selectors in the list are ignored; the rest still apply. A plain comma list does not behave this way."
+      },
+      {
+        "name": "pseudo-element support",
+        "values": "NOT allowed",
+        "description": "Pseudo-elements (::before, ::marker, etc.) cannot appear inside :is() and are dropped if present."
+      },
+      {
+        "name": ":matches()",
+        "values": "legacy alias",
+        "description": "The original (pre-standard) name for :is(); also :-webkit-any() / :-moz-any(). Use :is() now."
+      },
+      {
+        "name": ":where()",
+        "values": "forgiving list, specificity always 0",
+        "description": "Sibling pseudo-class with identical matching but zero specificity. Reach for it when you want easily overridable rules."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How :is() expands as a cross-product of its surroundings",
+        "ascii": "  .menu :is(a, button) :is(.icon, .label)\n        |     |    |          |       |\n        +-----+----+          +-------+\n           OR group A          OR group B\n\n  Expands to every combination (A x B):\n\n    .menu a .icon\n    .menu a .label\n    .menu button .icon\n    .menu button .label\n\n  4 selectors  ->  1 compact rule"
+      },
+      {
+        "caption": ":is() vs :where() specificity (a,b,c = id,class,type)",
+        "ascii": "  Selector              Specificity   Notes\n  --------------------  -----------   ----------------\n  p                     0,0,1         baseline type\n  :is(#nav, p)          1,0,0         takes the #id\n  :where(#nav, p)       0,0,0         always zero\n  .box :is(.a, .b)      0,2,0         0,1,0 + 0,1,0\n  .box :where(.a, .b)   0,1,0         where adds 0\n\n  Rule: :is() = max(args). :where() = nothing."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `:is(h1, h2, h3)` do, and how is it different from writing `h1, h2, h3`?",
+        "a": "`:is(h1, h2, h3)` matches an element that is an `h1`, `h2`, or `h3` — a logical OR. The crucial difference from a plain comma list is *composition*: `:is()` is itself a single compound selector, so you can drop it inside a larger selector. `header :is(h1, h2, h3)` is one selector meaning \"any of those headings inside a header,\" whereas you'd otherwise repeat the prefix: `header h1, header h2, header h3`.\n\nTwo other differences: `:is()`'s argument list is *forgiving* (a bad selector inside it is dropped rather than killing the whole rule), and its *specificity* equals its most specific argument rather than being a flat list.",
+        "level": "junior"
+      },
+      {
+        "q": "Why might `:is(#id, p)` make a `<p>` harder to override than you expect?",
+        "a": "Because `:is()` takes the specificity of its most specific argument — here `#id` at (1,0,0) — and applies that specificity to *every* match, including elements matched via the low-specificity `p` branch. So a plain paragraph styled through `:is(#id, p)` is competing at ID-level specificity. A later rule like `.intro p` (0,1,1) would lose to it, which surprises people.\n\nThe fix when you want OR-grouping *without* inflating specificity is `:where()`, which contributes zero. Or split the high-specificity argument into its own rule. This is the single most important `:is()` gotcha and a classic senior screen.",
+        "level": "mid"
+      },
+      {
+        "q": "Native CSS nesting desugars using `:is()`. Walk through why nested specificity can be counterintuitive.",
+        "a": "When you nest, the browser rewrites the nested selector by wrapping the parent's selector list in `:is()`. Given:\n\n```css\n.card, #hero {\n  & h2 { color: red; }\n}\n```\n\nthe inner rule desugars to `:is(.card, #hero) h2`. The `:is()` takes the *max* specificity of `.card` and `#hero`, which is `#hero` at (1,0,0). So `h2` inside a `.card` now matches at (1,0,1) even though the element has nothing to do with `#hero`. People expect (0,1,1) (`.card h2`) and instead get ID-level weight.\n\nStaff-level guidance: keep nested parent selector lists *homogeneous* in specificity, or be deliberate. If you need predictable low weight, structure rules so the parent is a single class, or use `:where()` patterns / layers to control the cascade rather than relying on accidental specificity.",
+        "level": "senior"
+      },
+      {
+        "q": "How does forgiving selector parsing in `:is()` differ from a normal comma list, and when is that a footgun vs a feature?",
+        "a": "In a normal selector list, if any selector fails to parse, the *entire* rule is discarded — one unsupported `::-webkit-` pseudo can silently nuke all your other selectors. `:is()` (and `:where()`) use *forgiving* parsing: each argument is validated independently, invalid ones are dropped, and the valid ones still apply.\n\nFeature: you can safely list speculative or vendor-specific selectors for progressive enhancement without writing `@supports selector(...)` guards. Footgun: because failures are silent, a typo'd class inside `:is()` won't error — it just won't match, and you may chase a 'why isn't this applying' bug. Mitigation: lint your CSS, and don't put load-bearing single selectors in `:is()` where a silent drop hides a typo. Note that the *general* `:has()` is non-forgiving by spec, and some newer pseudo-classes also opted out of forgiving lists, so don't assume forgiving everywhere.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Factoring out a shared ancestor",
+        "html": "<article class=\"post\">\n  <h1>Title</h1>\n  <h2>Subtitle</h2>\n  <p>Body paragraph with a <a href=\"#\">link</a>.</p>\n  <blockquote>A quote.</blockquote>\n</article>",
+        "css": ".post :is(h1, h2, blockquote) {\n  margin-block: 0.25rem;\n  font-family: Georgia, serif;\n  color: #1f2933;\n}\n\n.post :is(p, blockquote) a {\n  color: #2563eb;\n  text-underline-offset: 2px;\n}",
+        "explanation": "One rule replaces `.post h1, .post h2, .post blockquote`. The second rule shows `:is()` mid-selector: it expands to `.post p a, .post blockquote a`. Notice how the shared `.post` prefix and the `a` suffix are written once each."
+      },
+      {
+        "title": ":is() vs :where() in a live override battle",
+        "html": "<nav class=\"menu\">\n  <a href=\"#\" id=\"home\" class=\"override\">Home (is)</a>\n  <a href=\"#\" class=\"override\">About (where)</a>\n</nav>",
+        "css": "/* :is() takes the #home specificity (1,0,0) -> wins */\n:is(#home, a) { color: crimson; }\n\n/* :where() contributes 0 -> the class below wins */\n:where(#home, a) { color: crimson; }\n\n/* Both <a> targeted by this class (0,1,0) */\n.override { color: seagreen; }",
+        "explanation": "The first link stays crimson: `:is(#home, a)` resolves to (1,0,0) and beats `.override` (0,1,0). The second link turns seagreen because `:where(...)` is (0,0,0), so `.override` wins. This is the specificity difference made visible — swap `:is` for `:where` and the result flips."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming `:is()` adds zero specificity like `:where()`.",
+        "fix": "Remember `:is()` = specificity of its MOST specific argument. If you want zero, use `:where()`. Audit any `:is()` that contains an `#id`."
+      },
+      {
+        "mistake": "Putting a pseudo-element inside `:is()`, e.g. `:is(::before, ::after)`.",
+        "fix": "Pseudo-elements aren't allowed in `:is()` and get silently dropped. Write them out: `.x::before, .x::after { ... }`."
+      },
+      {
+        "mistake": "Relying on forgiving parsing and then chasing a 'rule not applying' bug caused by a silent typo inside `:is()`.",
+        "fix": "Lint your selectors. Don't bury a single load-bearing selector in `:is()`; if it must be there, double-check the spelling since failures are silent."
+      },
+      {
+        "mistake": "Thinking the specificity changes depending on which branch matched the element.",
+        "fix": "It's static. `:is(#id, p)` is (1,0,0) for ALL matches, including plain `<p>`s. The max is computed once, at the selector level."
+      }
+    ],
+    "performance": ":is() is a selector-matching convenience, not a layout or paint feature, so it has no direct reflow/repaint/composite cost of its own. It compiles to the same matching work the equivalent comma list would do — the browser still evaluates each branch.\n\nThe one nuance: deeply nested `:is()` chains create a cross-product of branches (`:is(a,b,c) :is(d,e,f)` is 9 logical selectors). Selector matching runs right-to-left and modern engines are fast, but pathologically large cross-products combined with frequent DOM mutation (which forces re-matching) can show up as style-recalculation time. In practice this is rarely the bottleneck.\n\nMeasure with DevTools Performance panel: look at the 'Recalculate Style' track and the selector stats (Chrome's 'Selector Stats' experiment) if you suspect a hot selector. If a giant `:is()` is genuinely costing recalcs, flatten it or scope it tighter. For the vast majority of cases, prefer the readability of `:is()` — it does not make styling slower in any way you'll notice.",
+    "browserCompat": ":is() is Baseline Widely Available — supported in Chrome/Edge 88+, Firefox 78+, and Safari 14+ — so it is safe to use unprefixed in any modern project as of 2026. Check caniuse.com/css-matches-pseudo for exact version data if you support very old browsers.\n\nNotes: the legacy aliases `:matches()`, `:-webkit-any()`, and `:-moz-any()` predate the standard and should no longer be needed. Early Safari implementations had quirks where `:is()` couldn't take complex selectors (only compound) in some versions, but current mobile Safari supports complex selectors fine. Since the list is forgiving, `:is()` itself doesn't need `@supports selector(:is(x))` guards for graceful degradation, though you can use that query if you must detect support.",
+    "bestPractices": [
+      "Use `:is()` to factor out a shared ancestor or suffix across many selectors and kill duplication.",
+      "Reach for `:where()` instead when you want grouping WITHOUT raising specificity — especially in design-system base styles meant to be overridden.",
+      "Keep an eye on `#id` and other high-specificity args inside `:is()`; they raise the weight of every match in the list.",
+      "Keep nested-rule parent selector lists homogeneous in specificity, since native nesting desugars to `:is()` (max wins).",
+      "Don't put pseudo-elements in `:is()` — write them out longhand.",
+      "Use the forgiving list deliberately for progressive enhancement, but lint to avoid silent typos hiding bugs.",
+      "Prefer one `:is()` rule over a giant comma list for readability, but flatten pathological cross-products if a profiler flags style recalc.",
+      "Combine `:is()` with `@layer` and `:where()` to engineer the cascade intentionally rather than fighting specificity later."
+    ],
+    "relatedConcepts": ["pc-where", "pc-not", "pc-has", "specificity", "selectors", "cascade-layers"],
+    "exercises": [
+      "Rewrite `nav a:hover, nav a:focus, nav button:hover, nav button:focus { outline: 2px solid; }` as a single rule using two `:is()` groups.",
+      "Given `:is(#main, .post) p`, compute the exact specificity, then write a competing selector that successfully overrides a `<p>` matched through the `.post` branch.",
+      "Convert this nested CSS to its desugared `:is()` form and state the resulting specificity: `.a, #b { & span { color: red; } }`.",
+      "Take a comma list that contains one unsupported vendor pseudo and one valid selector; show why the plain list breaks and how wrapping in `:is()` saves the valid selector.",
+      "Build a single rule that targets headings AND `<summary>` elements inside either `<article>` or `<aside>`, with no duplication."
+    ],
+    "miniChallenge": {
+      "prompt": "Style a card grid so that any heading or the card's `<button>` turns the accent color on hover/focus, AND make sure these styles are EASILY overridable by a single utility class (specificity 0,1,0). Write ONE rule for the grouping plus the override-friendly behavior.",
+      "starterHtml": "<div class=\"cards\">\n  <article class=\"card\">\n    <h3>Plan A</h3>\n    <p>Details here.</p>\n    <button>Choose</button>\n  </article>\n  <article class=\"card override\">\n    <h3>Plan B</h3>\n    <p>Details here.</p>\n    <button>Choose</button>\n  </article>\n</div>",
+      "starterCss": ".cards { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }\n.card { padding: 1rem; border: 1px solid #ccc; border-radius: 8px; }\n\n/* TODO: group h3 + button hover/focus, accent color, but keep it overridable */\n\n.override h3 { color: rebeccapurple; }",
+      "solution": ".cards { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }\n.card { padding: 1rem; border: 1px solid #ccc; border-radius: 8px; }\n\n/* :where() keeps specificity at 0,0,0 so the utility class wins easily. */\n/* The inner :is() groups the two states. */\n.card :where(h3, button):is(:hover, :focus-visible) {\n  color: #e11d48;\n}\n\n.override h3 { color: rebeccapurple; }",
+      "hint": "You want grouping (OR) but LOW specificity for the structural part. That points at :where() for the element group, with :is() (or :where()) for the state group."
+    },
+    "cheatSheet": [
+      { "item": "header :is(h1, h2, h3)", "note": "Factor out a shared ancestor; OR-match the headings." },
+      { "item": ":is(.a, .b) :is(.c, .d)", "note": "Cross-product: expands to 4 selectors." },
+      { "item": "specificity = max(args)", "note": "The #1 gotcha: most specific argument wins, statically." },
+      { "item": ":where(...)", "note": "Same matching as :is() but specificity 0 — use for overridable base styles." },
+      { "item": "forgiving list", "note": "Invalid args dropped, valid ones still apply (great for progressive enhancement)." },
+      { "item": "no pseudo-elements", "note": "`:is(::before)` is invalid; write pseudo-elements longhand." },
+      { "item": "a:is(:hover, :focus-visible)", "note": "Clean way to group interaction states." },
+      { "item": "nesting desugars to :is()", "note": "Nested parent lists take max specificity — keep them homogeneous." }
+    ],
+    "summary": "- `:is(a, b, c)` is a logical OR for selectors that can be embedded inside a larger selector, killing prefix/suffix duplication.\n- Specificity = the MOST specific argument, computed statically — so `:is(#id, p)` weighs (1,0,0) for every match. This is the core gotcha.\n- Use `:where()` instead when you want the same grouping at ZERO specificity (overridable base styles).\n- The argument list is forgiving: invalid selectors are dropped, the rest still work — handy for progressive enhancement, but lint for silent typos.\n- No pseudo-elements allowed inside `:is()`; native CSS nesting desugars to `:is()`, which explains surprising nested specificity.\n- Baseline widely available since ~2021; use it freely in 2026."
+  },
+  "demos": ["live-editor"]
+}

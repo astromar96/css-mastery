@@ -1,0 +1,199 @@
+{
+  "id": "cssom",
+  "category": "rendering",
+  "title": "CSSOM",
+  "icon": "🎼",
+  "level": "intermediate",
+  "summary": "The CSSOM is the browser's live, in-memory tree of parsed style rules that merges with the DOM to produce the render tree.",
+  "tags": ["cssom", "rendering", "render-blocking", "stylesheets", "computed-style", "pipeline"],
+  "sections": {
+    "definition": "The **CSSOM (CSS Object Model)** is the browser's live, in-memory representation of all the CSS that applies to a page, parsed into a tree of objects you can read and mutate from JavaScript. Just as the DOM turns HTML text into a tree of element nodes, the CSSOM turns every `<style>` block, every `<link rel=\"stylesheet\">`, and every inline `style=` attribute into structured objects: stylesheets contain rules, rules contain selectors and declarations, declarations contain property/value pairs.\n\nThe CSSOM is the *other half* of the page model. The DOM answers \"what content exists and how is it nested?\"; the CSSOM answers \"what style rules exist, in what order, with what specificity?\". Neither alone can render anything. The browser must **merge DOM + CSSOM** to know which declarations win for each element, producing the **render tree** that gets laid out and painted.\n\nA precise point seniors get right: the CSSOM is *not* the same as an element's computed style. The CSSOM is the parsed rule database (`document.styleSheets`, `CSSStyleRule`, `CSSRule`). The **computed style** is the per-element *result* of running the cascade, inheritance, and value resolution against that database — you read it with `getComputedStyle(el)`, not from the stylesheet objects.\n\nThe CSSOM is also a fully scriptable API. You can enumerate `document.styleSheets`, walk `cssRules`, edit `rule.style.color`, insert or delete rules live, and toggle whole sheets with `sheet.disabled = true` — all without touching the source text."
+  ,
+    "whyItExists": "Early browsers parsed CSS just enough to paint, with no consistent programmatic model. The only scripting hook was the inline `element.style` object (the chaotic \"DOM Level 0\" era), which exposed *inline* styles but gave you no way to read rules from a stylesheet, no way to know which rule actually won, and no standard way to add or remove rules at runtime.\n\nThe **CSSOM** (standardized across the CSS Object Model spec, `cssom-view`, and related modules) exists to give CSS the same first-class, vendor-neutral object model the DOM gave HTML. It solves three problems at once: (1) it gives the browser an internal structure to run the cascade against efficiently, (2) it gives JS a stable API to inspect and edit styles, layout metrics, and media queries, and (3) it defines exactly how raw CSS text maps to objects so behavior is predictable across engines.\n\nBefore a real CSSOM, dynamic styling meant string-concatenating `style=` attributes or swapping `<link>` tags and forcing a reload. After it, you can theme a whole app by flipping CSS custom properties, lazily inject rules, measure geometry with `getBoundingClientRect`, react to breakpoints with `matchMedia`, and animate via the Web Animations API — all sitting on top of the CSSOM. Every CSS-in-JS library and design-token runtime is ultimately a strategy for producing and editing CSSOM rules."
+  ,
+    "howItWorks": "The CSSOM is built during parsing, in parallel with the DOM, and then drives every later stage of the **pixel pipeline**.\n\n1. **Fetch + tokenize**: For each stylesheet (external `<link>`, inline `<style>`, or `@import`), the browser fetches the bytes, decodes to characters, and tokenizes the CSS grammar into tokens (selectors, blocks, declarations).\n2. **Build the CSSOM tree**: Tokens become objects — a `CSSStyleSheet` holding an ordered list of `CSSRule`s (`CSSStyleRule`, `CSSMediaRule`, `CSSImportRule`, `CSSKeyframesRule`, ...). Each style rule holds a `selectorText` and a `CSSStyleDeclaration` (`rule.style`). Like the cascade, the CSSOM is fundamentally **ordered** — source order matters for tie-breaking.\n3. **Render-blocking**: CSS is **render-blocking by default**. The browser will not paint meaningful content until it has constructed the CSSOM, because painting with incomplete styles would cause a flash of unstyled content (FOUC) and wasteful re-painting. So the CSSOM is on the critical rendering path even though it doesn't block HTML *parsing*.\n4. **Script interaction**: A classic synchronous `<script>` that follows a pending stylesheet is delayed until the CSSOM is ready, because the script might call `getComputedStyle` and must see correct values. This couples CSS loading to JS execution.\n5. **Merge -> Render tree**: DOM + CSSOM are combined. For each visible DOM node the engine runs **style recalculation** (a.k.a. \"recalc styles\"): it matches selectors, applies the cascade (origin, layer, specificity, order), resolves inheritance and computed values, and attaches the result. `display:none` nodes are dropped; `::before`/`::after` add generated boxes. The output is the render tree.\n6. **Layout -> Paint -> Composite**: Geometry is computed (**layout/reflow**), boxes are turned into draw commands (**paint**), and layers are combined, often on the GPU (**composite**).\n\nKey mechanics for senior work: editing the CSSOM via `rule.style.x = ...` or `sheet.insertRule(...)` invalidates style for matching elements and schedules a recalc, which may cascade into layout, paint, and composite depending on *which* property you changed. `transform`/`opacity` changes can skip layout and paint entirely (composite-only). Reading layout-dependent properties (`getBoundingClientRect`, `offsetTop`, `getComputedStyle` of a layout value) *after* a write forces a synchronous recalc+layout — the root of **layout thrashing**."
+  ,
+    "syntax": [
+      {
+        "caption": "Reading the CSSOM: stylesheets, rules, declarations",
+        "lang": "js",
+        "code": "// All stylesheets the browser parsed (link + style + adopted)\nconst sheets = document.styleSheets;          // StyleSheetList\nconst sheet = sheets[0];                       // CSSStyleSheet\n\n// Walk the ordered rule list of a sheet\nfor (const rule of sheet.cssRules) {          // CSSRuleList\n  if (rule instanceof CSSStyleRule) {\n    rule.selectorText;                        // '.card > h2'\n    rule.style.color;                         // 'navy' (declared value)\n    rule.style.getPropertyValue('--gap');     // custom property\n  }\n  if (rule instanceof CSSMediaRule) {\n    rule.conditionText;                        // '(min-width: 600px)'\n    rule.cssRules;                             // nested rules\n  }\n}\n\n// IMPORTANT: this is the *declared* rule database,\n// NOT the resolved result for a given element.\nconst el = document.querySelector('.card');\ngetComputedStyle(el).color;                   // 'rgb(0, 0, 128)'  <- the cascade's winner"
+      },
+      {
+        "caption": "Mutating the CSSOM at runtime (insert / delete / toggle)",
+        "lang": "js",
+        "code": "const sheet = document.styleSheets[0];\n\n// Insert a rule at a given index (append at the end here)\nconst i = sheet.insertRule(\n  '.badge { background: tomato; color: #fff; }',\n  sheet.cssRules.length\n);\n\n// Edit an existing rule's declaration in place\nsheet.cssRules[0].style.setProperty('padding', '1rem');\nsheet.cssRules[0].style.removeProperty('margin');\n\n// Remove a rule by index\nsheet.deleteRule(i);\n\n// Disable an entire sheet (e.g. a theme) without removing it\nconst theme = [...document.styleSheets]\n  .find(s => s.href?.includes('dark'));\nif (theme) theme.disabled = true;"
+      },
+      {
+        "caption": "Constructable stylesheets + media queries (modern CSSOM)",
+        "lang": "js",
+        "code": "// Constructable stylesheet: build a sheet in JS, share across roots\nconst sheet = new CSSStyleSheet();\nsheet.replaceSync(':root { --accent: #06f; } .pill { color: var(--accent); }');\n\n// Adopt into the document or a shadow root (no <style> tag needed)\ndocument.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];\nshadowRoot.adoptedStyleSheets = [sheet];   // same object, shared, dedup'd\n\n// matchMedia is the CSSOM view API for breakpoints in JS\nconst mq = window.matchMedia('(min-width: 600px)');\nmq.matches;                                 // boolean now\nmq.addEventListener('change', e => render(e.matches));"
+      }
+    ],
+    "properties": [
+      {
+        "name": "document.styleSheets",
+        "values": "live StyleSheetList of CSSStyleSheet",
+        "description": "Ordered collection of every parsed sheet (link/style). Indexable; reflects source order, which matters for the cascade."
+      },
+      {
+        "name": "CSSStyleSheet.cssRules",
+        "values": "live CSSRuleList",
+        "description": "The ordered rules of one sheet. Reading cross-origin sheets throws a SecurityError unless CORS-enabled."
+      },
+      {
+        "name": "sheet.insertRule() / deleteRule()",
+        "values": "(cssText, index) -> number / (index)",
+        "description": "Add or remove a rule at a position. The fast, allocation-light way to mutate styles versus re-setting cssText."
+      },
+      {
+        "name": "CSSStyleRule.style",
+        "values": "CSSStyleDeclaration",
+        "description": "The declaration block of a rule. Read/write the DECLARED values via .color, .setProperty(), getPropertyValue()."
+      },
+      {
+        "name": "getComputedStyle(el)",
+        "values": "(Element[, pseudo]) -> read-only CSSStyleDeclaration",
+        "description": "The RESOLVED, post-cascade computed values for an element — not the CSSOM rule text. Reading layout values can force reflow."
+      },
+      {
+        "name": "element.style",
+        "values": "CSSStyleDeclaration (inline)",
+        "description": "Only the element's inline style= attribute. Highest non-!important specificity; not a view of the matching rules."
+      },
+      {
+        "name": "document.adoptedStyleSheets",
+        "values": "array of constructable CSSStyleSheet",
+        "description": "Share one CSSStyleSheet object across document/shadow roots with no parsing duplication; ideal for design tokens and web components."
+      },
+      {
+        "name": "window.matchMedia()",
+        "values": "(mediaQueryString) -> MediaQueryList",
+        "description": "CSSOM-view API to evaluate and subscribe to media queries from JS, mirroring @media in the CSSOM."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "CSS source text vs the CSSOM tree the browser builds",
+        "ascii": "CSS source:                 CSSOM (objects):\nbody { color: #222; }       document.styleSheets[0]\n.card {                       (CSSStyleSheet)\n  margin: 1rem;                 |\n  color: navy;          cssRules[0] CSSStyleRule\n}                              | selectorText: 'body'\n@media (min-width:600px){      | style: { color:'#222' }\n  .card { color: teal; }       |\n}                       cssRules[1] CSSStyleRule\n                               | selectorText: '.card'\n                               | style:{margin:'1rem',\n                               |        color:'navy'}\n                        cssRules[2] CSSMediaRule\n                               | conditionText:'(min-width:600px)'\n                               +- cssRules[0] '.card'->teal"
+      },
+      {
+        "caption": "Where the CSSOM sits in the pixel pipeline",
+        "ascii": "HTML bytes -> [Tokenize] -> [Tree build] ----> DOM\nCSS  bytes -> [Tokenize] -> [Rule build] ----> CSSOM\n                                   |             |\n                                   +-- merge ----+\n                                          |\n                                 Recalc Style (cascade,\n                                 inheritance, computed vals)\n                                          |\n                                    Render Tree\n                                          |\n                                   Layout (reflow)     <- geometry\n                                          |\n                                       Paint           <- pixels\n                                          |\n                                     Composite (GPU)   <- layers\n                                          |\n                                        SCREEN"
+      },
+      {
+        "caption": "Chrome DevTools: Styles vs Computed (the two CSSOM views)",
+        "ascii": "+-- Elements -------------------------------------------+\n| <div class=\"card\"> == $0                              |\n+--- Styles --- Computed --- Layout --- Event Listeners +\n| Styles                                    :hov .cls + |\n| element.style {                                       |\n| }                                                     |\n| .card {                          styles.css:12        |\n|   color: navy;                                        |\n|   margin: 1rem;                                       |\n| }                                                     |\n| body {                           styles.css:1         |\n|   color: #222;  <- struck through (overridden)        |\n| }                                                     |\n+-------------------------------------------------------+\n| Computed  [ Show all ]  filter: ____                  |\n|  > color          rgb(0,0,128)   <- resolved winner   |\n|  > margin-top     16px           (1rem computed)      |\n|  > font-size      16px (inherited from body)          |\n+-------------------------------------------------------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the CSSOM, and how is it different from the DOM?",
+        "a": "The **CSSOM (CSS Object Model)** is the browser's in-memory, scriptable tree of parsed CSS — stylesheets containing ordered rules, each with a selector and a declaration block. The **DOM** is the analogous tree for HTML content.\n\nThey're complementary halves of the page model: the DOM describes *what* is on the page and how it nests; the CSSOM describes *which style rules exist* and in what order. Neither renders anything alone — the browser **merges** them to compute, per element, which declarations win, producing the render tree.\n\nKey API distinction: you walk the DOM with `document.querySelector`/`children`, and you walk the CSSOM with `document.styleSheets`/`cssRules`. Both are live and mutable from JS.",
+        "level": "junior"
+      },
+      {
+        "q": "Why is CSS render-blocking, and how does that differ from being parser-blocking?",
+        "a": "CSS is **render-blocking**: the browser builds the DOM as HTML streams in, but it will not *paint* meaningful pixels until it has constructed the CSSOM. Painting first and restyling later would cause a flash of unstyled content and wasted work, so the browser waits for the CSSOM to be ready before the first meaningful paint. The CSSOM is therefore on the **critical rendering path**.\n\nThe nuance interviewers want: CSS is normally **not parser-blocking** — HTML parsing continues while stylesheets download (the parser keeps building the DOM). The exception is the **script coupling**: a classic synchronous `<script>` that comes *after* a pending stylesheet is delayed until the CSSOM finishes, because the script might call `getComputedStyle` and must read correct values. So a stylesheet can *indirectly* block parsing by blocking a script that blocks the parser.\n\nMitigations: inline critical CSS, defer non-critical CSS (`media=\"print\"` swap, or `rel=preload`), use `defer`/`async`/`type=module` on scripts, and avoid `@import` (it serializes fetches and delays CSSOM completion).",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through exactly what happens, stage by stage in the pixel pipeline, when JS sets `el.style.width = '300px'` versus `el.style.transform = 'translateX(40px)'`.",
+        "a": "Both writes mutate the CSSOM (the element's inline `CSSStyleDeclaration`) and **invalidate style** for that element, scheduling a **recalc style**. What differs is how far down the pipeline the change propagates.\n\n**`width = '300px'`** changes a *geometric* property. After recalc, the browser must run **layout (reflow)** to recompute the element's box and potentially its siblings/descendants/ancestors, then **paint** the affected area, then **composite**. That's the full pipeline: Style -> Layout -> Paint -> Composite. Expensive, and the scope of reflow depends on how much of the tree the size change perturbs.\n\n**`transform = 'translateX(40px)'`** is a **composite-only** property on most engines. If the element is on its own compositor layer, the browser can skip layout and paint entirely and just hand the new transform matrix to the **compositor thread / GPU**: Style -> Composite. This runs off the main thread and is why transform/opacity are the recommended animation properties.\n\nThe senior add-on: the *timing* of the write matters too. These writes are batched — the browser coalesces invalidations and does the recalc/layout at the next style/layout flush (typically before the next paint). But if you *read* a layout property (`offsetWidth`, `getBoundingClientRect`, `getComputedStyle` of a layout value) right after the write, you **force a synchronous reflow** immediately, defeating batching. Alternating such reads and writes in a loop is **layout thrashing**.",
+        "level": "senior"
+      },
+      {
+        "q": "You need to theme a large component library at runtime and ship a web-component design system. How do you architect the CSSOM side, and what are the trade-offs versus alternatives?",
+        "a": "I'd lean on **CSS custom properties driving the cascade** plus **constructable stylesheets** for distribution.\n\n1. **Theming via custom properties**: define tokens on `:root` (or a theme scope) and reference them everywhere (`color: var(--fg)`). Switching themes is then a single CSSOM write — flip the values on one element — and the cascade re-resolves *computed* styles for the whole subtree in one recalc, with **no rule re-matching**. This is far cheaper than rewriting hundreds of rules, and it crosses the shadow DOM boundary because custom properties inherit through it.\n2. **Distribution via constructable stylesheets**: build one `CSSStyleSheet` with `new CSSStyleSheet()` + `replaceSync`, then assign it to `document.adoptedStyleSheets` *and* each component's `shadowRoot.adoptedStyleSheets`. The same parsed object is shared and deduplicated across hundreds of component instances — no per-instance `<style>` parsing, lower memory, faster instantiation.\n3. **Avoid per-instance inline `<style>`** in shadow roots: it re-parses for every element and bloats the CSSOM.\n\nTrade-offs: custom properties are dynamic but can't be used in a few places (e.g. media-query conditions, some `@`-rule contexts) and have a tiny resolution cost. Constructable stylesheets are Baseline now but you'd polyfill or fall back to `<style>` for very old engines. The CSS-in-JS alternative (runtime style injection per render) inserts/edits CSSOM rules constantly, which thrashes recalc and ships a runtime — I'd prefer build-time extraction or the tokens+adopted-sheets approach for a design system at scale. Measure recalc-style cost in the Performance panel to validate.",
+        "level": "senior"
+      },
+      {
+        "q": "What's the difference between `element.style.color`, a `CSSStyleRule`'s `.style.color`, and `getComputedStyle(element).color`?",
+        "a": "All three return a `CSSStyleDeclaration`-flavored value but from different layers of the model:\n\n- **`element.style.color`** reads only the element's **inline** `style=` attribute. If the color was set in a stylesheet, this is empty. It's a write target with high specificity.\n- **`CSSStyleRule.style.color`** (e.g. `document.styleSheets[0].cssRules[2].style.color`) reads the **declared** value inside one specific rule in the CSSOM. It tells you what *that rule* says, not whether that rule wins.\n- **`getComputedStyle(element).color`** returns the **resolved, post-cascade computed value** for the element — the actual winner after origin, layers, specificity, order, inheritance, and value resolution. It's normalized (e.g. `navy` becomes `rgb(0, 0, 128)`) and read-only.\n\nThe practical rule: use the rule/inline objects to *inspect or edit declarations*, and `getComputedStyle` to ask \"what is this element actually rendering?\". And remember reading certain computed values (anything layout-dependent) can force a synchronous reflow.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Live theming by mutating a CSSOM custom property",
+        "html": "<div class=\"panel\">\n  <h3>Theme me</h3>\n  <p>This panel reads its colors from CSS variables.</p>\n  <button id=\"toggle\">Toggle theme</button>\n</div>",
+        "css": ":root {\n  --bg: #ffffff;\n  --fg: #1a1a1a;\n  --accent: #0066ff;\n}\n.panel {\n  background: var(--bg);\n  color: var(--fg);\n  border: 2px solid var(--accent);\n  padding: 1rem;\n  border-radius: 8px;\n}\n.panel button {\n  background: var(--accent);\n  color: #fff;\n  border: 0;\n  padding: .5rem 1rem;\n  border-radius: 6px;\n  cursor: pointer;\n}",
+        "explanation": "The button (add a small script: `document.documentElement.style.setProperty('--bg', '#1a1a1a')` etc.) flips three custom properties on `:root` via the CSSOM. Because every color references `var(--...)`, that single CSSOM write makes the cascade **re-resolve computed values** for the whole subtree in one recalc-style pass — no selector re-matching, no rule rewriting. This is why token-based theming is the cheapest way to restyle large UIs at runtime."
+      },
+      {
+        "title": "Inspecting and editing the rule database from JS",
+        "html": "<p class=\"note\" id=\"out\">Read my rules from the CSSOM.</p>",
+        "css": ".note {\n  color: navy;\n  padding: 8px 12px;\n  background: #eef;\n  font-family: monospace;\n}\n.note.highlight {\n  background: #fff4cc;\n  font-weight: 700;\n}",
+        "explanation": "Walking `document.styleSheets[0].cssRules` reveals two `CSSStyleRule`s with `selectorText` `.note` and `.note.highlight`. Reading `rules[0].style.color` returns the **declared** `'navy'`, whereas `getComputedStyle(document.getElementById('out')).color` returns the **resolved** `'rgb(0, 0, 128)'` — same color, different layer of the model. You could append `document.styleSheets[0].insertRule('.note { letter-spacing: .5px; }', n)` to mutate the database live and watch the paragraph restyle without editing the source file."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Treating getComputedStyle() as a view of the CSSOM rules, then being surprised it returns rgb() not the keyword you wrote, or numbers you never set.",
+        "fix": "getComputedStyle returns RESOLVED computed values after the full cascade and value resolution, not your declared text. Read declared values from rule.style; read winners from getComputedStyle."
+      },
+      {
+        "mistake": "Reading layout properties (offsetWidth, getBoundingClientRect, getComputedStyle of a layout value) right after writing styles, in a loop — causing layout thrashing.",
+        "fix": "Batch: do all CSSOM writes first, then all reads (or use requestAnimationFrame / a measure-then-mutate pattern). Each interleaved read forces a synchronous recalc + reflow."
+      },
+      {
+        "mistake": "Iterating sheet.cssRules on a cross-origin stylesheet and getting a SecurityError.",
+        "fix": "The CSSOM blocks reading rules from cross-origin sheets unless served with proper CORS (crossorigin attribute + Access-Control-Allow-Origin). Host critical CSS same-origin or add CORS headers."
+      },
+      {
+        "mistake": "Using @import inside CSS to split files for organization, then wondering why first paint is slow.",
+        "fix": "@import serializes downloads (the importing sheet must parse before the imported one is even discovered) and delays CSSOM completion, blocking render. Use multiple <link> tags or a bundler instead."
+      },
+      {
+        "mistake": "Injecting a fresh <style> tag (or new CSSOM rules) on every render in a CSS-in-JS runtime, bloating the rule list and forcing repeated recalc.",
+        "fix": "Extract static styles at build time, or share one constructable stylesheet via adoptedStyleSheets and drive variants with CSS custom properties instead of generating new rules."
+      }
+    ],
+    "performance": "The CSSOM sits on the **critical rendering path**, so its cost shows up in two places: how fast it's *built* (first paint) and how often it's *recomputed* (runtime).\n\n- **Build cost / render-blocking**: CSS blocks first paint. Keep the critical CSSOM small — inline above-the-fold critical CSS, load the rest non-blocking (`rel=preload` then swap, or `media` toggling), and avoid `@import` which serializes fetches. Fewer/larger bundled sheets beat many sequential requests.\n- **Selector matching cost**: building the render tree means matching selectors against the DOM. Browsers match **right-to-left**, so a deeply descendant key selector that's broad (e.g. `* `, or `div div div span`) is more work. In practice modern engines are fast; the bigger win is keeping the DOM small (style recalc scales with elements x rules).\n- **Recalc style**: any CSSOM mutation (`rule.style.x`, `insertRule`, toggling a class, flipping a custom property) invalidates affected elements and schedules **Recalculate Style** — visible as purple bars in the DevTools Performance panel. Custom-property flips re-resolve computed values without re-matching selectors, which is cheaper than rewriting rules.\n- **How far it cascades**: changing a geometric property -> Style + Layout + Paint + Composite; a paint-only property (color, background) -> Style + Paint + Composite; `transform`/`opacity` on a layer -> Style + Composite only. Choose composite-only properties for animation.\n- **Layout thrashing**: interleaving CSSOM/style reads and writes forces synchronous reflows. Separate read and write passes; use the DevTools \"Forced reflow\" warnings to find offenders.\n- **Constructable stylesheets** (`adoptedStyleSheets`) avoid re-parsing the same CSS across many shadow roots and reduce memory in component-heavy apps.\n\nMeasure with the Performance panel (Recalculate Style, Layout bars), the Coverage tab (unused CSS bloating the CSSOM), and `PerformanceObserver`."
+  ,
+    "browserCompat": "The **core CSSOM** — `document.styleSheets`, `CSSStyleSheet`, `cssRules`, `insertRule`/`deleteRule`, `CSSStyleRule`/`CSSMediaRule`, `element.style`, and `getComputedStyle` — is **universally supported** and has been for well over a decade. Treat it as Baseline across Chrome, Firefox, Safari/WebKit, and Edge, mobile included.\n\nThe **CSSOM-view** APIs (`getBoundingClientRect`, `matchMedia`, scroll/offset metrics) are likewise Baseline-widely-available.\n\nModern additions to know in 2026: **Constructable stylesheets** (`new CSSStyleSheet()`, `replaceSync`, `adoptedStyleSheets`) are **Baseline widely available** — Chromium for years, Firefox and Safari shipped them (Safari 16.4+). `adoptedStyleSheets` became a mutable array (push/splice) rather than requiring full reassignment in newer engines; if you support older Safari, assign a new array to be safe. The **CSS Typed OM** (`element.attributeStyleMap`, `CSSStyleValue`, `CSS.px()`) is supported in Chromium and shipping/partially in others — verify on caniuse before relying on it cross-browser. **Cross-origin rule reads** require CORS everywhere (a security invariant, not a gap). As always, confirm any specific feature on caniuse / the Baseline widget rather than trusting memory; I'm flagging these as widely supported, not citing exact version floors I can't be certain of."
+  ,
+    "bestPractices": [
+      "Keep the critical CSSOM small and render-blocking only where it must be: inline critical CSS, load the rest non-blocking, and avoid @import.",
+      "Read winners with getComputedStyle and read/edit declarations with rule.style or element.style — don't conflate the two layers.",
+      "Theme and vary UI by flipping CSS custom properties (one CSSOM write -> one recalc) instead of rewriting or injecting many rules.",
+      "Batch CSSOM writes and reads separately to avoid forced synchronous reflow (layout thrashing); measure in the Performance panel.",
+      "Prefer insertRule/deleteRule over re-assigning cssText, and share a single constructable stylesheet via adoptedStyleSheets across shadow roots.",
+      "Animate composite-only properties (transform, opacity) so CSSOM changes skip layout and paint.",
+      "Serve stylesheets same-origin (or with CORS) if you need to read cssRules from JS.",
+      "Audit unused rules with the DevTools Coverage tab so dead CSS doesn't bloat the CSSOM and recalc cost."
+    ],
+    "relatedConcepts": ["dom", "render-tree", "reflow", "paint", "composite", "css-variables", "specificity", "cascade", "theming", "devtools"],
+    "exercises": [
+      "Log document.styleSheets, pick one sheet, and iterate its cssRules printing selectorText and style.cssText for each CSSStyleRule.",
+      "For one element, print rule.style.color from the matching CSSStyleRule and getComputedStyle(el).color side by side; explain why they differ in format.",
+      "Use insertRule to add a '.flash { outline: 3px solid red; }' rule at runtime, toggle the class on an element, then deleteRule it — confirm in DevTools Styles pane.",
+      "Build a CSSStyleSheet with new CSSStyleSheet()+replaceSync and adopt it into a shadow root; compare CSSOM/memory cost versus injecting a <style> per instance.",
+      "Open the Performance panel, flip a CSS custom property vs rewriting 10 rules, and compare the Recalculate Style and Layout bars.",
+      "Reproduce layout thrashing: loop reading offsetWidth and writing width on N elements, then refactor to read-all-then-write-all and compare timings."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a runtime theme switcher that flips CSS custom properties via the CSSOM, and add a JS readout that prints both the DECLARED accent value (from the rule) and the COMPUTED accent on the .card. Light and dark themes must require only a single CSSOM write to switch.",
+      "starterHtml": "<button id=\"theme\">Toggle theme</button>\n<div class=\"card\">\n  <h3>Card</h3>\n  <p id=\"readout\"></p>\n</div>\n<script>\n  // TODO: on click, switch theme with ONE CSSOM write.\n  // Then print declared --accent (from a rule) and the\n  // computed color of .card into #readout.\n  const root = document.documentElement;\n  document.getElementById('theme').addEventListener('click', () => {\n    // ...your code here...\n  });\n</script>",
+      "starterCss": ":root { --bg:#fff; --fg:#111; --accent:#0066ff; }\n.card {\n  background: var(--bg);\n  color: var(--accent);\n  border: 2px solid var(--accent);\n  padding: 1rem; border-radius: 8px;\n}\n/* TODO: define a dark scope, e.g. :root.dark { ... } */",
+      "solution": ":root { --bg:#fff; --fg:#111; --accent:#0066ff; }\n:root.dark { --bg:#111; --fg:#eee; --accent:#4da3ff; }\n.card {\n  background: var(--bg);\n  color: var(--accent);\n  border: 2px solid var(--accent);\n  padding: 1rem; border-radius: 8px;\n}\n/* JS for reference:\n   document.getElementById('theme').addEventListener('click', () => {\n     root.classList.toggle('dark');          // ONE CSSOM-relevant write\n     // declared value from the matching rule:\n     const sheet = document.styleSheets[0];\n     const rootRule = [...sheet.cssRules].find(\n       r => r.selectorText === (root.classList.contains('dark')\n         ? ':root.dark' : ':root'));\n     const declared = rootRule.style.getPropertyValue('--accent').trim();\n     // resolved/computed value on the card:\n     const card = document.querySelector('.card');\n     const computed = getComputedStyle(card).color;\n     document.getElementById('readout').textContent =\n       'declared --accent: ' + declared + '  |  computed color: ' + computed;\n   }); */",
+      "hint": "Toggling one class on :root re-resolves every var() in one recalc — no rule rewriting. Read the DECLARED token from the matching CSSStyleRule's style, and the RESOLVED color from getComputedStyle(card)."
+    },
+    "cheatSheet": [
+      {"item": "document.styleSheets / sheet.cssRules", "note": "Live, ordered list of parsed sheets / the rules inside one sheet."},
+      {"item": "sheet.insertRule(text, i) / deleteRule(i)", "note": "Add/remove a rule in the CSSOM at index i; cheaper than rewriting cssText."},
+      {"item": "rule.style.setProperty / getPropertyValue", "note": "Read/write the DECLARED values of one rule's declaration block."},
+      {"item": "getComputedStyle(el).prop", "note": "RESOLVED post-cascade value (normalized to rgb/px); reading layout values can force reflow."},
+      {"item": "element.style", "note": "Inline style= only; a write target, not a view of matching rules."},
+      {"item": "new CSSStyleSheet() + replaceSync()", "note": "Constructable sheet built in JS; no <style> tag, parse once."},
+      {"item": "document/root.adoptedStyleSheets", "note": "Share one sheet across document + shadow roots, deduplicated."},
+      {"item": "window.matchMedia(q).matches / change", "note": "Evaluate and subscribe to @media breakpoints from JS."},
+      {"item": "sheet.disabled = true", "note": "Toggle a whole stylesheet (e.g. a theme) on/off without removing it."},
+      {"item": "CSS render-blocking != parser-blocking", "note": "CSS blocks first paint; it blocks the parser only via a following sync script."},
+      {"item": "Cross-origin cssRules read -> SecurityError", "note": "Need CORS to read rules from another origin's sheet."},
+      {"item": "@import serializes fetches", "note": "Delays CSSOM completion and first paint; prefer <link> / bundling."}
+    ],
+    "summary": "- The **CSSOM** is the browser's live, scriptable tree of parsed CSS (stylesheets -> rules -> declarations); it's the style half that merges with the DOM to build the render tree.\n- It's **render-blocking** (on the critical rendering path) but normally **not parser-blocking** — it blocks the parser only indirectly via a following synchronous script.\n- Distinguish layers: `rule.style`/`element.style` are **declared** values; `getComputedStyle` is the **resolved** post-cascade winner (normalized, sometimes forces reflow).\n- Mutating the CSSOM schedules **recalc style**, which may cascade into layout/paint/composite — geometric props go full pipeline, transform/opacity are composite-only.\n- Theme cheaply by flipping **custom properties** (one write, one recalc), share styles via **constructable stylesheets / adoptedStyleSheets**, avoid `@import` and layout thrashing, and serve same-origin/CORS to read `cssRules`."
+  },
+  "demos": []
+}

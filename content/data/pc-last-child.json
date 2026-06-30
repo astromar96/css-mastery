@@ -1,0 +1,168 @@
+{
+  "id": "pc-last-child",
+  "category": "pseudo",
+  "title": ":last-child",
+  "icon": "🔚",
+  "level": "beginner",
+  "summary": "Matches an element that is the last child of its parent — perfect for trimming trailing borders, margins, and separators.",
+  "tags": ["pseudo-class", "last-child", "selectors", "siblings", "structural"],
+  "sections": {
+    "definition": "`:last-child` is a structural pseudo-class that matches an element only when it is the **very last element child** of its parent. \"Last\" is purely positional — it has nothing to do with the element's tag name, class, or content.\n\nIn plain English: pick the element if no element sibling comes after it. So `li:last-child` selects the final `<li>` in a list, and the rule applies to whichever element currently occupies that position. If you add a new item to the end of the list, the match moves to the new element automatically.\n\nGoing a bit deeper: `:last-child` is shorthand for `:nth-last-child(1)`. It only counts **element** nodes — text nodes, comments, and whitespace are ignored. Crucially, it is *type-agnostic*: `p:last-child` does **not** mean \"the last paragraph\"; it means \"an element that is both a `<p>` **and** the last child.\" If a `<div>` follows the last `<p>`, then `p:last-child` matches nothing. For \"last of its type\" use the sibling pseudo-class `:last-of-type` instead.",
+    "whyItExists": "Before structural pseudo-classes, there was no pure-CSS way to single out the final item in a collection. Developers either hard-coded a `.last` class onto the markup (brittle, and impossible when the list is rendered dynamically) or used JavaScript to find and tag the last element on the fly. Both approaches coupled presentation to markup or scripting.\n\nThe classic problem `:last-child` solves is the \"trailing divider\" pattern: you put a `border-bottom` or `margin-bottom` on every list item to separate them, but the last one gets an extra border/space that hangs off the end. `:last-child` lets you remove that one edge case declaratively. It also powers rounded-corner groups (button groups, table rows), spacing systems, and any layout where the final element needs to behave differently.\n\nIntroduced with CSS Selectors Level 3 (early 2010s), it has been universally supported for over a decade, so today it is a baseline tool with no fallbacks required.",
+    "howItWorks": "When the browser builds the DOM, each element has an ordered list of child nodes. The selector engine evaluates `:last-child` against an element `E` by asking a single question: **is `E` the last element child of its parent?** This is an O(1) check per candidate — the engine simply looks at `E.nextElementSibling`; if it is `null`, the pseudo-class matches.\n\nKey mechanics to internalize:\n\n- **Element-only counting.** The DOM distinguishes node types. `:last-child` ignores text nodes, comments, and whitespace. So `<p>a</p><p>b</p>\\n` — the trailing newline text node does not stop the second `<p>` from being `:last-child`.\n- **Type is matched separately.** A compound selector like `p:last-child` is evaluated as two independent conditions ANDed together: \"is a `<p>`\" and \"is the last child.\" Both must be true on the *same* element.\n- **Resolution order & specificity.** A pseudo-class contributes the same specificity as a class: `(0,1,0)`. `li:last-child` has specificity `(0,1,1)` (one type + one pseudo-class). This matters when it competes with other rules — see `specificity`.\n- **Live re-evaluation.** Because matching is positional, the browser re-runs the check whenever the DOM mutates. Append a child and the previous `:last-child` match silently moves to the new last element, with no JS or class juggling required.\n- **No reflow trigger by itself.** Matching the selector is part of style resolution; it doesn't force layout on its own. Layout cost comes from the *properties* you apply, not from the pseudo-class.",
+    "syntax": [
+      {
+        "caption": "Basic forms: any last child, vs. a last child of a specific type",
+        "lang": "css",
+        "code": "/* The last element child, regardless of tag */\n:last-child {\n  margin-bottom: 0;\n}\n\n/* An element that is BOTH an <li> AND the last child */\nli:last-child {\n  border-bottom: none;\n}\n\n/* Scoped to a container: last item inside .menu */\n.menu > .item:last-child {\n  border-right: none;\n}"
+      },
+      {
+        "caption": "The trailing-divider pattern and equivalence to :nth-last-child(1)",
+        "lang": "css",
+        "code": "/* Give every row a separator... */\n.list-item {\n  padding: 12px 0;\n  border-bottom: 1px solid #e5e7eb;\n}\n\n/* ...then strip it from the final row */\n.list-item:last-child {\n  border-bottom: none;\n}\n\n/* :last-child is exactly :nth-last-child(1) */\n.list-item:nth-last-child(1) {\n  border-bottom: none; /* identical match */\n}"
+      },
+      {
+        "caption": "HTML showing what counts as 'last child' (type-agnostic)",
+        "lang": "html",
+        "code": "<ul>\n  <li>First</li>\n  <li>Middle</li>\n  <li>Last</li>      <!-- li:last-child matches THIS -->\n</ul>\n\n<div class=\"card\">\n  <p>Intro</p>\n  <p>Body</p>        <!-- p:last-child matches: it's the last child -->\n</div>\n\n<div class=\"card\">\n  <p>Intro</p>\n  <span>Footer</span> <!-- p:last-child matches NOTHING here:\n                           the last child is a <span>, not a <p> -->\n</div>"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":last-child",
+        "values": "no arguments",
+        "description": "Matches an element that has no element siblings after it (the last element child of its parent)."
+      },
+      {
+        "name": ":first-child",
+        "values": "no arguments",
+        "description": "The mirror image: matches the first element child. Pair the two to style both ends of a group."
+      },
+      {
+        "name": ":only-child",
+        "values": "no arguments",
+        "description": "Matches an element that is both first AND last child — i.e. the sole element child. Equivalent to `:first-child:last-child`."
+      },
+      {
+        "name": ":last-of-type",
+        "values": "no arguments",
+        "description": "Matches the last sibling of its element type. Use when you want 'the last paragraph' even if a different element follows it."
+      },
+      {
+        "name": ":nth-last-child()",
+        "values": "An+B | even | odd | <integer>",
+        "description": "Counts from the end. `:nth-last-child(1)` equals `:last-child`; `:nth-last-child(-n+3)` selects the last three."
+      },
+      {
+        "name": "specificity",
+        "values": "(0,1,0) for the pseudo-class alone",
+        "description": "`:last-child` weighs the same as a class. `li:last-child` is `(0,1,1)`; plan overrides accordingly."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Which sibling :last-child matches inside a parent",
+        "ascii": "  parent <ul>\n  +-------------------------------------------+\n  |  <li> First   |  :first-child  ✓          |\n  |  <li> Middle  |  (no match)               |\n  |  <li> Middle  |  (no match)               |\n  |  <li> Last    |  :last-child   ✓  <======= |\n  +-------------------------------------------+\n\n  nextElementSibling of 'Last' === null  -> match"
+      },
+      {
+        "caption": "Type-agnostic gotcha: p:last-child vs p:last-of-type",
+        "ascii": "  <div>                  p:last-child   p:last-of-type\n  +-------------------+  -------------   --------------\n  |  <p>  A        |  |     no             no\n  |  <p>  B        |  |     no             YES  (last <p>)\n  |  <span> C      |  |     no (span!)     -\n  +-------------------+\n            ^ last child is <span>, so p:last-child = 0 matches"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `li:last-child` select, and how is it different from `li:last-of-type`?",
+        "a": "`li:last-child` matches an `<li>` **only if it is the last element child of its parent**. `li:last-of-type` matches the **last `<li>` among its siblings**, even if non-`li` elements come after it.\n\nIn a clean list where every child is an `<li>`, they behave identically. They diverge the moment a different element trails the list. Given `<ul><li>a</li><li>b</li><p>note</p></ul>`, `li:last-child` matches **nothing** (the last child is the `<p>`), but `li:last-of-type` matches `b` (the last `<li>`).\n\nRule of thumb: use `:last-child` for \"the final item in this container\" and `:last-of-type` for \"the final item of this kind.\"",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `p:last-child` sometimes fail to match what you expect, and how do you debug it?",
+        "a": "Because `:last-child` is **type-agnostic in its positional test but type-specific in the compound selector**. `p:last-child` means \"an element that is *both* a `<p>` *and* the last child.\" If any element — even a hidden `<script>`, a `<br>`, or a stray `<div>` injected by a framework — comes after your last paragraph, the `<p>` is no longer the last child, and the rule silently does nothing.\n\nTo debug: open DevTools, inspect the parent, and check `parent.lastElementChild`. If it isn't your `<p>`, you've found the culprit. Common offenders are trailing `<script>` tags, framework comment/marker nodes (e.g. some SSR hydration markers), and editor-inserted elements.\n\nThe fix depends on intent. If you truly want \"the last paragraph regardless of what follows,\" switch to `p:last-of-type`. If you want \"the last child, and it happens to be a `<p>`,\" keep `:last-child` and fix the markup so the `<p>` really is last. Note: whitespace/text/comment nodes do **not** break `:last-child` — only **element** siblings do.",
+        "level": "mid"
+      },
+      {
+        "q": "How do `:last-child`, `:nth-last-child`, and specificity interact when you need to style the last N items? Walk through a real example.",
+        "a": "`:last-child` is sugar for `:nth-last-child(1)`. To style the **last three** items you reach for `:nth-last-child(-n+3)`, which counts from the end: `n=0 -> 3rd from end`, `n=1 -> 2nd from end`, `n=2 -> last`. (Negative resolved positions are discarded.)\n\nSpecificity-wise, all structural pseudo-classes weigh `(0,1,0)` — same as a class. So `li:last-child` and `li:nth-last-child(-n+3)` both have specificity `(0,1,1)`. When two structural rules both match the same element, the cascade falls back to **source order**, not pseudo-class \"strength.\" That trips people up: putting `:last-child` before `:nth-last-child(-n+3)` in the stylesheet means the latter wins on the actual last item.\n\nStaff-level nuance: combine with `:only-child` and `:first-child` to handle edge cases (one item, two items). For example, a tag group might want `:first-child` and `:last-child` to round outer corners, but `:only-child` to round all four. Because `:only-child` is `:first-child:last-child` it has *higher* specificity `(0,2,0)` than either alone, so it cleanly overrides. Knowing the exact specificity lets you order rules deliberately instead of reaching for `!important`.",
+        "level": "senior"
+      },
+      {
+        "q": "You're building a reusable component library. When is `:last-child` the wrong tool, and what do you use instead?",
+        "a": "`:last-child` is fragile in three component scenarios:\n\n1. **Unknown or mixed children.** If consumers can drop arbitrary elements into a slot (including comments, portals, or trailing utility elements), positional matching breaks. Prefer **owl/lobotomized-selector spacing** `.stack > * + *` (apply `margin-top` to every child except the first) so you never need to trim a trailing margin at all — there is no trailing margin to trim. This is the modern default for vertical rhythm; `gap` on a flex/grid container is even better when layout permits.\n\n2. **You want gaps, not edge-trimming.** `display: flex; gap: 16px` or `display: grid; gap: 16px` puts space *between* items only, automatically. No `:last-child` margin reset needed, and it survives reordering, wrapping, and dynamic counts. This is the preferred 2026 approach for spacing.\n\n3. **Logical-property layouts (RTL/vertical writing modes).** `:last-child` is order-aware, which is usually fine, but if you pair it with physical properties (`border-right`) you'll break in RTL. Pair `:last-child` with logical properties (`border-inline-end`) instead.\n\nWhere `:last-child` still shines: trimming a **border** or **divider** between items (borders can't be expressed by `gap`), grouping rounded corners, and one-off 'final row' tweaks. Reach for it deliberately, not reflexively.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Trailing-divider cleanup",
+        "html": "<ul class=\"feed\">\n  <li>Deployed v2.1 to staging</li>\n  <li>Merged PR #412</li>\n  <li>Reviewed design tokens</li>\n  <li>Closed flaky test issue</li>\n</ul>",
+        "css": ".feed {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n  font-family: system-ui, sans-serif;\n  max-width: 320px;\n}\n.feed li {\n  padding: 12px 4px;\n  border-bottom: 1px solid #d1d5db;\n}\n/* Remove the dangling border on the final row */\n.feed li:last-child {\n  border-bottom: none;\n}",
+        "explanation": "Every `<li>` gets a `border-bottom`, then `:last-child` removes it from the final row so the list ends cleanly. Add or remove items and the match follows the new last row automatically — no `.last` class, no JavaScript. Try deleting the last `<li>` in the editor and watch the divider move up."
+      },
+      {
+        "title": "Rounded button group with :first-child / :last-child / :only-child",
+        "html": "<div class=\"group\">\n  <button>Cut</button>\n  <button>Copy</button>\n  <button>Paste</button>\n</div>\n<div class=\"group\">\n  <button>Solo</button>\n</div>",
+        "css": ".group {\n  display: inline-flex;\n  margin: 8px;\n  font-family: system-ui, sans-serif;\n}\n.group button {\n  border: 1px solid #6366f1;\n  border-inline-start-width: 0;\n  background: #eef2ff;\n  padding: 8px 14px;\n  cursor: pointer;\n}\n/* outer corners only */\n.group button:first-child {\n  border-inline-start-width: 1px;\n  border-start-start-radius: 8px;\n  border-end-start-radius: 8px;\n}\n.group button:last-child {\n  border-start-end-radius: 8px;\n  border-end-end-radius: 8px;\n}\n/* a lone button needs all four corners + its left border back */\n.group button:only-child {\n  border-inline-start-width: 1px;\n  border-radius: 8px;\n}",
+        "explanation": "`:first-child` rounds the leading edge, `:last-child` rounds the trailing edge, and they collapse internal double-borders via `border-inline-start-width: 0`. The single-button group is handled by `:only-child`, which has higher specificity `(0,2,0)` than `:first-child` or `:last-child` alone, so it wins and restores all four corners plus the missing left border. Logical properties (`border-inline-start`, `border-start-end-radius`) keep it correct in RTL."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming `p:last-child` means 'the last paragraph.' It actually means 'a `<p>` that is also the last child,' so a trailing `<div>`, `<script>`, or `<br>` makes it match nothing.",
+        "fix": "Use `p:last-of-type` when you mean 'the last element of this type.' Reserve `:last-child` for 'the final child of the container,' and verify with `parent.lastElementChild` in DevTools."
+      },
+      {
+        "mistake": "Worrying that whitespace or comments will 'break' `:last-child`. People add hacks to strip newlines from their HTML unnecessarily.",
+        "fix": "`:last-child` only counts **element** nodes; text, whitespace, and comments are ignored. No need to minify or strip newlines — only a trailing *element* sibling matters. (This differs from the old `:last-child` IE quirks that no longer exist.)"
+      },
+      {
+        "mistake": "Reaching for `:last-child` to create spacing between items, then fighting trailing-margin bugs when the list count changes.",
+        "fix": "Prefer `gap` on a flex/grid parent, or the owl selector `.stack > * + *` for margins. These add space *between* items only, so there is never a trailing margin to reset with `:last-child`."
+      },
+      {
+        "mistake": "Relying on `:last-child` source order accidentally: writing `li:last-child` after `li:nth-last-child(-n+3)`, expecting `:last-child` to 'win' because it's more specific.",
+        "fix": "All structural pseudo-classes share the same specificity. When both match, **source order decides**. Put the more specific intent (the single last item) *after* the broader rule, or use distinct selectors with intentional specificity."
+      }
+    ],
+    "performance": "`:last-child` is cheap. The match is an O(1) check on `nextElementSibling` per candidate element, performed during style resolution — the same pass that handles every other selector. It does not, by itself, trigger reflow, repaint, or compositing; cost comes entirely from the **properties** you apply (changing `border` or `border-radius` repaints; changing `margin`/`padding` reflows the surrounding flow).\n\nThe one thing worth knowing: structural pseudo-classes are re-evaluated when the DOM mutates near them. Appending or removing a child re-runs the `:last-child` test for the affected siblings and restyles whichever element gains or loses the match. For typical lists this is negligible. In pathological cases — thousands of siblings restyled on every keystroke in a virtualized-but-not list — it can show up. Measure with the **Performance** panel (look for 'Recalculate Style' spikes) and the **Layout** counters before optimizing.\n\nBottom line: never avoid `:last-child` for performance reasons in normal UI. If you see style-recalc cost, the fix is reducing DOM churn (batch mutations, virtualize), not removing the selector.",
+    "browserCompat": "`:last-child` is **Baseline: widely available** and has been for well over a decade — it shipped in Selectors Level 3 and works in every modern engine (Chrome/Edge, Firefox, Safari, and all current mobile browsers). No vendor prefixes, no polyfills. Even legacy Internet Explorer 9+ supported it; IE7's quirks are long irrelevant.\n\nThere are essentially no compatibility gaps today. The only historical caveat — that very old IE handled `:last-child` and dynamic DOM updates inconsistently — does not apply to any browser in current support. Logical-property *radii* used alongside it (`border-start-end-radius`, etc.) are also widely supported now. If you ever need to confirm an exotic combination, check caniuse, but for `:last-child` itself you can treat support as universal.",
+    "bestPractices": [
+      "Use `:last-child` to trim trailing **borders/dividers** between items — that's its sweet spot, since `gap` can't draw separators.",
+      "Prefer `gap` on flex/grid containers or the owl selector `* + *` for inter-item **spacing**, so you never create a trailing margin that needs resetting.",
+      "When you mean 'last element of a given type regardless of what follows,' reach for `:last-of-type`, not `:last-child`.",
+      "Pair `:last-child` with **logical properties** (`border-inline-end`, `border-end-end-radius`) so layouts stay correct in RTL and vertical writing modes.",
+      "Handle the single-item edge case with `:only-child` (it's `:first-child:last-child`, specificity `(0,2,0)`), so a lone item doesn't inherit half-applied first/last styling.",
+      "Remember specificity is `(0,1,0)` — same as a class. When multiple structural rules match, order them deliberately because source order breaks ties.",
+      "Verify matches in DevTools via `parent.lastElementChild` when a `:last-child` rule mysteriously doesn't apply; a trailing element node is usually the cause."
+    ],
+    "relatedConcepts": ["pc-first-child", "pc-only-child", "pc-nth-child", "pc-last-of-type", "pc-nth-last-child", "specificity", "flex-container"],
+    "exercises": [
+      "Build a 5-item navigation bar where each item has a `border-right` divider, then remove the divider from only the last item using `:last-child`. Confirm it still works after you delete one item.",
+      "Create a card with three `<p>` elements and give every paragraph `margin-bottom: 1rem` except the last. Then add a `<span>` after the last `<p>` and explain (in a comment) why your `:last-child` rule changed behavior.",
+      "Refactor a vertically-stacked list that uses `:last-child` margin-resets to instead use `gap`. Note which lines of CSS you were able to delete.",
+      "Style a button group so the first and last buttons have rounded outer corners, internal borders collapse, and a single lone button gets all four corners — using `:first-child`, `:last-child`, and `:only-child`.",
+      "Using `:nth-last-child(-n+3)`, highlight the last three rows of a table with a tinted background, then verify it overrides a plain `tr` background by checking source order.",
+      "Take an RTL test page (`dir=\"rtl\"`) and prove that a `:last-child { border-right: none }` rule breaks, then fix it with `border-inline-end`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'breadcrumb' trail: each crumb is separated by a ' / ' divider rendered via a pseudo-element, and the last crumb must NOT have a trailing separator and should appear in a muted, non-link color. Use `:last-child`. Make it correct in both LTR and RTL.",
+      "starterHtml": "<nav class=\"crumbs\" aria-label=\"Breadcrumb\">\n  <a href=\"#\">Home</a>\n  <a href=\"#\">Library</a>\n  <a href=\"#\">CSS</a>\n  <span>:last-child</span>\n</nav>",
+      "starterCss": ".crumbs {\n  font-family: system-ui, sans-serif;\n  display: flex;\n  gap: 6px;\n}\n.crumbs a {\n  color: #4f46e5;\n  text-decoration: none;\n}\n/* TODO: add ' / ' separators after each crumb */\n/* TODO: remove the separator after the last crumb */\n/* TODO: mute the last crumb */",
+      "solution": ".crumbs {\n  font-family: system-ui, sans-serif;\n  display: flex;\n  gap: 6px;\n}\n.crumbs a {\n  color: #4f46e5;\n  text-decoration: none;\n}\n/* separator after every crumb */\n.crumbs > *::after {\n  content: \"/\";\n  margin-inline-start: 6px;\n  color: #9ca3af;\n}\n/* no separator after the final crumb */\n.crumbs > *:last-child::after {\n  content: \"\";\n  margin-inline-start: 0;\n}\n/* mute the current (last) crumb */\n.crumbs > *:last-child {\n  color: #6b7280;\n}",
+      "hint": "Put the separator in a `::after` pseudo-element on every crumb, then override it on `:last-child::after`. Use `margin-inline-start` (not `margin-left`) so it mirrors correctly in RTL."
+    },
+    "cheatSheet": [
+      {"item": ":last-child", "note": "Element that is the last element child of its parent. Ignores text/comments."},
+      {"item": "li:last-child", "note": "An <li> that is ALSO the last child. Fails if any element follows it."},
+      {"item": ":last-child == :nth-last-child(1)", "note": "Exact equivalents."},
+      {"item": ":last-of-type", "note": "Use this for 'last <p>' even when other elements follow."},
+      {"item": ":only-child", "note": "= :first-child:last-child. Specificity (0,2,0) — beats either alone."},
+      {"item": ":nth-last-child(-n+3)", "note": "Last three items, counting from the end."},
+      {"item": "specificity (0,1,0)", "note": "Same weight as a class; source order breaks ties between structural rules."},
+      {"item": "li:last-child { border-bottom: none }", "note": "Canonical trailing-divider trim."},
+      {"item": "gap / * + *", "note": "Prefer these for inter-item spacing instead of :last-child margin resets."},
+      {"item": "border-inline-end, border-end-end-radius", "note": "Pair with :last-child for RTL-safe edges."}
+    ],
+    "summary": "- `:last-child` matches an element **only if it is the last element child** of its parent; it ignores text/comment nodes but is broken by a trailing *element* sibling.\n- It is type-agnostic in position but type-specific in a compound: `p:last-child` = 'a `<p>` that is also the last child' — use `:last-of-type` for 'the last paragraph.'\n- Equivalent to `:nth-last-child(1)`; specificity is `(0,1,0)` (same as a class), so source order breaks ties between structural rules.\n- Best use: trimming trailing **borders/dividers** and rounding outer corners. For **spacing**, prefer `gap` or the owl selector so there's no trailing margin to reset.\n- Pair with `:only-child` for single-item cases and with **logical properties** for RTL correctness. Support is universal (Baseline: widely available)."
+  },
+  "demos": ["live-editor"]
+}

@@ -1,0 +1,164 @@
+{
+  "id": "blend-modes",
+  "category": "styling",
+  "title": "Blend Modes",
+  "icon": "🫧",
+  "level": "advanced",
+  "summary": "How mix-blend-mode and background-blend-mode mathematically combine pixels with what's behind them, plus isolation and gotchas.",
+  "tags": ["blend-mode", "mix-blend-mode", "background-blend-mode", "isolation", "compositing", "multiply", "screen"],
+  "sections": {
+    "definition": "A blend mode is a formula for combining the color of a pixel you are painting (the *source*) with the color already there (the *backdrop*) to produce the final pixel. Normally CSS just paints source over backdrop (`source-over` alpha compositing), so the top layer simply covers what's below. A blend mode replaces that with a per-channel math operation — `multiply`, `screen`, `overlay`, `difference`, and so on — borrowed straight from Photoshop's layer modes.\n\nCSS exposes two properties. `mix-blend-mode` blends an *element* with everything painted behind it in the page (its backdrop). `background-blend-mode` blends an element's *own* background layers (multiple images, or images with the background color) against each other, staying inside that one element.\n\nThe key mental shift: a blend mode is not opacity. Opacity linearly fades a layer toward transparent; a blend mode keeps full coverage but changes the *color math* — `multiply` always darkens, `screen` always lightens, `overlay` boosts contrast, `difference` inverts. The result depends on both layers, so the same overlay looks different over light vs. dark content.\n\nUnder the hood the spec defines a `blending` step (CSS Compositing and Blending Level 1) that runs *before* the normal alpha compositing, so blending and transparency cooperate rather than conflict.",
+    "whyItExists": "Before blend modes shipped in CSS, designers achieved these effects by baking them into raster images in Photoshop and exporting a flattened PNG/JPEG. A duotone photo, a colored gradient over an image, knockout text, or a 'multiply' watermark all had to be pre-rendered. That meant no responsiveness, no theming, no animation, larger downloads, and a round-trip to a designer for every tweak.\n\nThe other workaround was stacking translucent layers with `opacity` and `rgba()`, but plain alpha compositing can only ever darken-toward-or-lighten-toward by *fading*; it cannot multiply or invert colors. There was simply no way in CSS to say 'darken whatever is behind this' or 'subtract these two layers'.\n\nCSS Compositing and Blending brought Photoshop's separable and non-separable blend formulas to the live DOM. Now a single photo can be recolored, a logo can knock through a hero image, hover states can invert, and all of it stays text-selectable, accessible, responsive, animatable, and tiny. It moved a whole class of 'static design asset' decisions into the cascade.",
+    "howItWorks": "Blending is one stage in how the browser composes a page. Simplified, painting a layer onto its backdrop is: **blend** the source color with the backdrop color using the chosen formula, then **alpha-composite** that blended result over the backdrop (default `source-over`). So even with a blend mode, alpha still matters.\n\n- **What counts as the backdrop for `mix-blend-mode`:** everything already painted within the element's *stacking context*, in paint order, up to that element. This is why blending interacts so tightly with stacking contexts and `z-index`.\n- **Separable modes** operate channel-by-channel: `B(Cb, Cs)` is applied to R, G, B independently. `multiply` = `Cb·Cs`, `screen` = `Cb + Cs − Cb·Cs`, `difference` = `|Cb − Cs|`, etc. (Channel values are 0–1.)\n- **Non-separable modes** (`hue`, `saturation`, `color`, `luminosity`) work in HSL-like color space using all three channels together — e.g. `color` takes hue+saturation from the source and luminosity from the backdrop, which is how duotones and tints are built.\n- **Premultiplied alpha:** the spec composites blending with the formula `Co = αs · (1 − αb) · Cs + αs · αb · B(Cb, Cs) + (1 − αs) · αb · Cb`, so partially transparent pixels blend correctly toward the backdrop rather than toward black.\n- **`isolation: isolate`** forces an element to create a new stacking context, which becomes a fresh, isolated backdrop. Children that blend then see only their siblings inside that context, not the rest of the page.\n- **`background-blend-mode`** never looks outside the element. It blends the background layers (`background-image` list, then the `background-color`) against one another, bottom-up.\n- **Color space:** blending math runs in the element's color space (typically sRGB). The result is then alpha-composited and gamut-mapped to the display like any other color.",
+    "syntax": [
+      {
+        "caption": "mix-blend-mode: blend an element with the page behind it",
+        "lang": "css",
+        "code": ".heading {\n  /* darkens text against the photo behind it */\n  mix-blend-mode: multiply;\n}\n\n.cutout-text {\n  background: black;\n  color: white;\n  /* knockout: text becomes a window to the backdrop */\n  mix-blend-mode: screen;\n}\n\n/* all valid mix-blend-mode keywords */\n.x {\n  mix-blend-mode: normal;       /* default, no blending */\n  mix-blend-mode: multiply;\n  mix-blend-mode: screen;\n  mix-blend-mode: overlay;\n  mix-blend-mode: darken;\n  mix-blend-mode: lighten;\n  mix-blend-mode: color-dodge;\n  mix-blend-mode: color-burn;\n  mix-blend-mode: hard-light;\n  mix-blend-mode: soft-light;\n  mix-blend-mode: difference;\n  mix-blend-mode: exclusion;\n  mix-blend-mode: hue;\n  mix-blend-mode: saturation;\n  mix-blend-mode: color;\n  mix-blend-mode: luminosity;\n}"
+      },
+      {
+        "caption": "background-blend-mode + isolation",
+        "lang": "css",
+        "code": ".duotone {\n  background-image: url(photo.jpg);\n  background-color: #1f3aff;   /* tint color */\n  background-size: cover;\n  /* blend the image against the color, inside this box only */\n  background-blend-mode: luminosity;\n}\n\n.tinted-stack {\n  background:\n    linear-gradient(#f0f, #0ff),\n    url(photo.jpg) center / cover;\n  /* one mode per layer (top->bottom), comma-separated */\n  background-blend-mode: screen, normal;\n}\n\n.card {\n  /* contain blending children so they don't blend\n     with the rest of the page */\n  isolation: isolate;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "mix-blend-mode",
+        "values": "normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity | plus-lighter | plus-darker",
+        "description": "Blends the whole element (including its descendants and box decorations) with the backdrop painted behind it in the same stacking context."
+      },
+      {
+        "name": "background-blend-mode",
+        "values": "Comma list of the same keywords as mix-blend-mode (one per background layer, normal not plus-darker on all engines)",
+        "description": "Blends an element's own background layers and background color against each other. Never reaches outside the element. List maps top-to-bottom over the background-image stack."
+      },
+      {
+        "name": "isolation",
+        "values": "auto | isolate",
+        "description": "`isolate` creates a new stacking context, fencing off a fresh backdrop so descendant `mix-blend-mode` only blends with siblings inside, not the whole page."
+      },
+      {
+        "name": "multiply / screen / overlay (separable)",
+        "values": "per-channel: multiply=Cb·Cs; screen=Cb+Cs−Cb·Cs; overlay=hard-light with layers swapped",
+        "description": "The most-used trio. `multiply` always darkens (white is a no-op), `screen` always lightens (black is a no-op), `overlay` increases contrast around mid-tones."
+      },
+      {
+        "name": "difference / exclusion",
+        "values": "difference=|Cb−Cs|; exclusion=Cb+Cs−2·Cb·Cs",
+        "description": "Subtractive/inverting modes. `difference` over white inverts the backdrop — handy for guaranteed-contrast cursors or overlays on unknown content."
+      },
+      {
+        "name": "hue / saturation / color / luminosity (non-separable)",
+        "values": "operate on HSL components jointly",
+        "description": "`color` = source hue+sat, backdrop luminosity (duotone/tint). `luminosity` = source lightness, backdrop color. Used for recoloring photos."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The two blend properties: where each one looks for its backdrop",
+        "ascii": "mix-blend-mode  -> blends element with the PAGE behind it\n\n  page bg .............[ backdrop ]\n  hero img ............[ backdrop ]\n  +-------------------------------+\n  |  .title (mix-blend-mode:      |  blends DOWN into\n  |          multiply)            |  everything above\n  +-------------------------------+\n\nbackground-blend-mode -> blends layers INSIDE one box\n\n  +-------------------------------+\n  |  bg layer 1 (gradient)  ---,  |  blend each layer\n  |  bg layer 2 (image)     ---+->|  against the one\n  |  background-color        ---'  | below it, no\n  +-------------------------------+  page involvement"
+      },
+      {
+        "caption": "Separable formulas: what multiply vs screen do to one channel",
+        "ascii": "Channel values normalized 0(black) .. 1(white)\n\n MULTIPLY  Co = Cb * Cs        (result <= both)\n   Cs=1.0 (white)  -> Co = Cb   no change\n   Cs=0.0 (black)  -> Co = 0    forces black\n   Cs=0.5 over 0.8 -> Co = 0.40 darker\n\n SCREEN    Co = Cb + Cs - Cb*Cs (result >= both)\n   Cs=0.0 (black)  -> Co = Cb   no change\n   Cs=1.0 (white)  -> Co = 1    forces white\n   Cs=0.5 over 0.8 -> Co = 0.90 lighter\n\n  multiply | ###########.......  darkens\n  screen   | .......###########  lightens"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between `mix-blend-mode` and `background-blend-mode`?",
+        "a": "`mix-blend-mode` blends an entire *element* (its text, borders, children, the lot) with whatever is painted **behind it on the page** — its backdrop within the current stacking context. So it reaches outside the element. `background-blend-mode` is self-contained: it blends an element's **own background layers** (the comma-separated `background-image` list, then the `background-color`) against each other and never looks at the rest of the page. A quick rule: use `background-blend-mode` to tint or duotone an image inside one box; use `mix-blend-mode` when you want an element to interact with the content underneath it (knockout text over a photo, a 'difference' cursor over arbitrary content).",
+        "level": "junior"
+      },
+      {
+        "q": "How is `multiply` different from just lowering `opacity` on a dark overlay?",
+        "a": "`opacity` does linear alpha compositing: it fades the overlay toward transparent, so the result is a weighted average of overlay and backdrop. The overlay's color still 'shows' proportionally regardless of what's behind it. `multiply` instead multiplies the two colors channel-by-channel (`Co = Cb · Cs`), which *always darkens* and is content-dependent: white in the overlay disappears (multiplying by 1 is a no-op), black forces black, and mid-tones darken the backdrop without graying it. That is why a `multiply` overlay preserves the texture and highlights of a photo while a translucent black overlay just washes everything toward flat gray. They are different operations: opacity is 'how much of me is visible'; multiply is 'combine my color with the backdrop's color using this formula'. You often combine them — a `multiply` layer at `opacity: 0.6` to soften the effect.",
+        "level": "mid"
+      },
+      {
+        "q": "You apply `mix-blend-mode` to an element but it blends with the whole page, not just the card it lives in. Why, and how do you scope it?",
+        "a": "`mix-blend-mode` blends with everything painted behind the element **within its stacking context**. If the card doesn't establish its own stacking context, that backdrop is effectively the page, so your element happily blends with the body background, sibling sections, etc. The fix is `isolation: isolate` on the container: it forces a new stacking context, which the spec defines as a fresh isolated backdrop. Now the blending element only sees its siblings *inside* that container. Other ways to create a stacking context work too (`transform`, `opacity < 1`, `filter`, `will-change`, `position: fixed`, etc.), and people sometimes rely on those accidentally — but `isolation: isolate` is the explicit, side-effect-free, intent-revealing tool designed exactly for this. A senior tell is naming the stacking-context cause rather than just 'add isolation' by rote.",
+        "level": "senior"
+      },
+      {
+        "q": "Walk through how a partially transparent element is composited when it has a blend mode. Where do blending and alpha each happen, and what are the performance and accessibility implications?",
+        "a": "Two stages run in order. First **blending**: the source color is combined with the backdrop using the mode's formula `B(Cb, Cs)`. Then **compositing**: that blended color is alpha-composited over the backdrop, weighted by source and backdrop alpha. The spec's combined formula is `Co = αs·(1−αb)·Cs + αs·αb·B(Cb, Cs) + (1−αs)·αb·Cb`, which means a 40%-opacity multiply layer blends-then-fades, and fully transparent source pixels fall back to the backdrop (not to black). Practically: blend math is per-pixel and must read the backdrop, so the browser usually has to render the backdrop into a buffer and run a non-trivial fragment operation. `mix-blend-mode` typically forces the element onto its own composited layer and can defeat some compositor fast-paths because the result depends on pixels below it — animating it (or `backdrop-filter` nearby) is a common cause of paint/composite jank, especially on large areas and mobile GPUs. For **accessibility**: blend modes change *rendered* color but not the accessibility tree, so contrast is no longer something you can read off the declared colors — `multiply`/`difference` over varied photos can push text below WCAG/APCA thresholds in some regions. Always verify contrast on the actual composited output and provide a solid fallback (e.g. a scrim) where text legibility must be guaranteed.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Duotone photo with background-blend-mode",
+        "html": "<figure class=\"duotone\">\n  <span class=\"label\">OAXACA</span>\n</figure>",
+        "css": ".duotone {\n  width: 280px;\n  height: 180px;\n  margin: 0;\n  display: grid;\n  place-items: end start;\n  /* a synthetic 'photo' via a radial+linear gradient so the\n     demo is self-contained; swap for url(photo.jpg) */\n  background-image:\n    radial-gradient(circle at 30% 30%, #fff, #888 40%, #111 90%);\n  background-color: #2b2bff;\n  background-size: cover;\n  /* image keeps its lightness, takes the blue's color */\n  background-blend-mode: luminosity;\n}\n.label {\n  margin: 10px;\n  padding: 2px 8px;\n  font: 700 13px/1 system-ui, sans-serif;\n  letter-spacing: 0.12em;\n  color: #fff;\n  background: #000;\n  mix-blend-mode: screen; /* black box vanishes, text glows */\n}",
+        "explanation": "The box has both an image (here a gradient stand-in) and a `background-color`. `background-blend-mode: luminosity` keeps the image's light/dark structure but recolors it with the blue — a classic duotone, generated live with zero pre-baked assets. The label adds `mix-blend-mode: screen`: because `screen` makes black a no-op, the black box disappears and only the white text remains, glowing over the photo. Swap `#2b2bff` and the whole tint re-themes instantly."
+      },
+      {
+        "title": "Knockout / cutout headline over a colorful backdrop",
+        "html": "<div class=\"stage\">\n  <h1 class=\"knockout\">FUTURE</h1>\n</div>",
+        "css": ".stage {\n  /* the backdrop the text will knock through */\n  background: linear-gradient(120deg, #ff008c, #ffb000 50%, #00d4ff);\n  padding: 48px 24px;\n  /* fence off the backdrop so the blend stays in here */\n  isolation: isolate;\n}\n.knockout {\n  margin: 0;\n  text-align: center;\n  font: 900 clamp(40px, 12vw, 96px)/1 system-ui, sans-serif;\n  /* white text on a white block; multiply lets the\n     letters punch a hole revealing the gradient */\n  color: #fff;\n  background: #fff;\n  mix-blend-mode: multiply;\n}",
+        "explanation": "The `.stage` carries a vivid gradient and `isolation: isolate` so the blend can't leak onto the page. The `<h1>` is white text on a white background; with `mix-blend-mode: multiply`, white multiplies to a no-op so the white block becomes invisible — but the letterforms (also white) multiply against the colorful gradient and let it show through, producing crisp 'cutout' type. Notice the text is still real, selectable, and accessible — no SVG or PNG. Try `screen` with black-on-black for the inverse effect."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting `mix-blend-mode` to only affect the card it's inside, then being surprised it blends with the whole page.",
+        "fix": "`mix-blend-mode` blends within the element's stacking context. Add `isolation: isolate` to the container to create a fresh, scoped backdrop so the element only blends with its siblings inside."
+      },
+      {
+        "mistake": "Treating a blend mode like opacity — e.g. using `multiply` to 'fade' an overlay and getting an unpredictably dark, content-dependent result.",
+        "fix": "Blend modes do color math, not fading. Use `opacity` (or alpha in the color) to fade; use a blend mode to combine colors. Combine them (`multiply` + `opacity: 0.6`) when you want a softened blend, and remember the result changes with the backdrop."
+      },
+      {
+        "mistake": "Assuming declared text/background colors guarantee contrast when a blend mode is applied, causing illegible text over photos.",
+        "fix": "Blending changes the rendered pixels, not the declared colors. Check contrast on the actual composited output, and add a solid scrim or a `@supports`/fallback path so text stays legible over unknown imagery."
+      },
+      {
+        "mistake": "Listing one `background-blend-mode` value and expecting it to apply to every background layer the same way, or mismatching the count.",
+        "fix": "`background-blend-mode` is a comma list mapped top-to-bottom over `background-image` layers (plus the color). Provide one mode per layer; a single value applies to the first layer and the rest fall back to `normal` per the list-repeat rules — be explicit."
+      }
+    ],
+    "performance": "Blending is a paint/composite-time operation, not layout: it never triggers reflow, but it does add per-pixel GPU work and changes how layers are composited. `mix-blend-mode` is the expensive one — because the result depends on the pixels behind the element, the browser typically renders the backdrop into an intermediate buffer and runs the blend fragment shader against it, often promoting the element to its own composited layer. Large blended areas, many blended elements, or blending combined with `filter`/`backdrop-filter` multiply that cost and can break compositor fast-paths.\n\nAnimating a `mix-blend-mode` element (moving it, fading it) forces the backdrop and blend to be recomputed each frame, a classic source of dropped frames on mobile GPUs. `background-blend-mode` is generally cheaper because it stays inside one element's backgrounds and doesn't depend on page content, but big cover images still cost fill rate.\n\nTo keep things smooth: keep blended regions as small as you can; prefer static blends over animated ones; use `isolation: isolate` to limit how much backdrop must be buffered; avoid stacking blend modes with `backdrop-filter` over large areas; and measure in the DevTools Performance panel — watch for long 'Paint'/'Composite Layers' bars and enable 'Layer borders' and 'Paint flashing' to see what's being re-rendered. If an effect can be pre-baked and never changes, a static image may still beat a live blend on low-end devices.",
+    "browserCompat": "`mix-blend-mode`, `background-blend-mode`, and `isolation` are all Baseline and have been interoperable across Chrome, Firefox, Safari, and Edge for years — safe to use without prefixes in 2026. The separable modes plus the non-separable `hue/saturation/color/luminosity` are universally supported.\n\nNotable nuances: `plus-lighter` and `plus-darker` (used heavily by Safari's own UI and in some `<canvas>` work) have spottier support for `mix-blend-mode` than the core set — verify on caniuse before relying on them and provide a `normal` fallback. Historically, an ancestor that *creates a stacking context* (via `opacity`, `transform`, `filter`, `will-change`, etc.) changes what a blended element treats as its backdrop — that's spec behavior, not a bug, but it's the most common cross-engine 'why did my blend change?' surprise. Mobile Safari renders blend modes well but is the most sensitive to the performance pitfalls above (large animated blends, blend + `backdrop-filter`). When a blend is purely decorative, wrap risky combos in `@supports (mix-blend-mode: multiply)` is unnecessary today, but keep an accessible solid fallback for text legibility regardless of support. Always confirm edge keywords on caniuse rather than assuming.",
+    "bestPractices": [
+      "Use `isolation: isolate` on the container to scope `mix-blend-mode` so it blends only with intended siblings, not the whole page.",
+      "Reach for `background-blend-mode` (not `mix-blend-mode`) when the effect is self-contained inside one box, like tinting or duotoning an image — it's simpler and cheaper.",
+      "Remember blend results are content-dependent: test `multiply`/`difference` overlays against the lightest AND darkest content they'll sit on.",
+      "Never rely on declared colors for contrast under a blend mode — verify legibility on the composited output and add a solid scrim where text must stay readable.",
+      "Keep blended regions small and avoid animating `mix-blend-mode`; prefer static blends, and don't stack them with `backdrop-filter` over large areas.",
+      "Combine a blend mode with `opacity` (or color alpha) to soften an effect, rather than picking a weaker mode that fights the content.",
+      "Provide one `background-blend-mode` value per background layer, mapped top-to-bottom, instead of relying on implicit `normal` fallbacks.",
+      "Treat blend modes as enhancement: ensure the design is acceptable if a browser or low-power mode renders `normal`."
+    ],
+    "relatedConcepts": ["colors", "gradients", "opacity-blending", "filters", "backgrounds", "specificity"],
+    "exercises": [
+      "Tint a photo two different brand colors using only `background-color` + `background-blend-mode: luminosity`, swapping the color to re-theme without touching the image.",
+      "Create knockout headline text over a gradient using white-on-white text with `mix-blend-mode: multiply`, then make the inverse (black-on-black with `screen`).",
+      "Reproduce the 'page is the whole backdrop' bug: apply `mix-blend-mode: difference` to a fixed cursor element, watch it blend with everything, then scope it with `isolation: isolate` and explain the stacking-context cause.",
+      "Build a duotone by stacking two gradient layers over an image with `background-blend-mode: screen, luminosity` and tune the two modes until you get a clean shadow/highlight tint split.",
+      "Layer a `multiply` overlay at `opacity: 1`, `0.6`, and `0.3` over the same photo and document how the look changes — distinguishing the blend math from the fade.",
+      "Measure performance: animate a large `mix-blend-mode: difference` panel across the viewport, capture a Performance trace, then refactor to a static blend and compare frame times."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a hero 'feature' card with a tinted background photo and a knockout headline. The image area must be tinted by a single `--tint` custom property using `background-blend-mode`, and the headline must punch through to reveal the tinted image via a blend mode — without leaking the blend onto the rest of the page. Re-theming should require changing only `--tint`.",
+      "starterHtml": "<section class=\"hero\">\n  <h1 class=\"title\">LAUNCH</h1>\n</section>",
+      "starterCss": ".hero {\n  --tint: #1f6fff;\n  width: 320px;\n  height: 200px;\n  display: grid;\n  place-items: center;\n  background-image:\n    radial-gradient(circle at 35% 30%, #fff, #777 45%, #111 95%);\n  background-size: cover;\n  background-color: var(--tint);\n  /* TODO: blend image with tint, and scope the headline blend */\n}\n.title {\n  margin: 0;\n  font: 900 64px/1 system-ui, sans-serif;\n  color: #fff;\n  background: #fff;\n  /* TODO: make the letters knock through to the tinted image */\n}",
+      "solution": ".hero {\n  --tint: #1f6fff;\n  width: 320px;\n  height: 200px;\n  display: grid;\n  place-items: center;\n  background-image:\n    radial-gradient(circle at 35% 30%, #fff, #777 45%, #111 95%);\n  background-size: cover;\n  background-color: var(--tint);\n  /* tint the image with the color, staying inside the box */\n  background-blend-mode: luminosity;\n  /* fence off the backdrop so the headline blend can't leak */\n  isolation: isolate;\n}\n.title {\n  margin: 0;\n  font: 900 64px/1 system-ui, sans-serif;\n  color: #fff;\n  background: #fff;\n  /* white multiplies to a no-op -> letters reveal the tint */\n  mix-blend-mode: multiply;\n}",
+      "hint": "Two different properties do two different jobs: `background-blend-mode` mixes the image with `--tint` inside the box, and `mix-blend-mode: multiply` on white-on-white text reveals the backdrop. Add `isolation: isolate` so that reveal is scoped to the hero."
+    },
+    "cheatSheet": [
+      {"item": "mix-blend-mode: multiply", "note": "Blend element with page backdrop; always darkens, white is a no-op."},
+      {"item": "mix-blend-mode: screen", "note": "Always lightens; black is a no-op. Great for glow/knockout."},
+      {"item": "mix-blend-mode: difference", "note": "|Cb−Cs|; over white it inverts the backdrop — guaranteed-contrast overlays."},
+      {"item": "mix-blend-mode: overlay", "note": "Boosts contrast around mid-tones (multiply darks, screen lights)."},
+      {"item": "background-blend-mode: luminosity", "note": "Recolor an image with background-color -> duotone/tint, inside one box."},
+      {"item": "background-blend-mode: a, b", "note": "Comma list maps top->bottom over background-image layers."},
+      {"item": "isolation: isolate", "note": "New stacking context = fresh backdrop; scopes mix-blend-mode."},
+      {"item": "hue / saturation / color / luminosity", "note": "Non-separable HSL modes; `color` = src hue+sat, backdrop lightness."},
+      {"item": "blend != opacity", "note": "Opacity fades; blend does color math. Combine to soften."},
+      {"item": "Stacking-context ancestors change backdrop", "note": "opacity/transform/filter on a parent alters what a blend sees."}
+    ],
+    "summary": "- A blend mode replaces normal 'paint over' compositing with per-pixel color math (`multiply`, `screen`, `difference`, etc.) between a source and its backdrop.\n- `mix-blend-mode` blends an element with the page behind it (within its stacking context); `background-blend-mode` blends an element's own background layers only.\n- Blending is not opacity: it does color math (content-dependent) instead of fading; you can combine the two.\n- `isolation: isolate` creates a fresh stacking context to scope a blend so it doesn't bleed onto the whole page — and stacking-context ancestors silently change a blend's backdrop.\n- It's a paint/composite operation (no reflow) but can be GPU-costly; keep blended areas small and avoid animating `mix-blend-mode`.\n- Blends change rendered color, not declared color, so re-check contrast and keep a legible fallback for text."
+  },
+  "demos": ["live-editor"]
+}

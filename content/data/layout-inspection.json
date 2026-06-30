@@ -1,0 +1,248 @@
+{
+  "id": "layout-inspection",
+  "category": "debugging",
+  "title": "Layout Inspection",
+  "icon": "🔬",
+  "level": "intermediate",
+  "summary": "Use DevTools overlays, the box-model diagram, and Computed pane to see exactly why a box is the size and position it is.",
+  "tags": [
+    "devtools",
+    "debugging",
+    "flexbox",
+    "grid",
+    "box-model",
+    "overlays",
+    "computed"
+  ],
+  "sections": {
+    "definition": "**Layout inspection** is the discipline of using browser DevTools to answer one question precisely: *why is this box the size, shape, and position it actually has?* Instead of guessing from your source CSS, you read the browser's own resolved truth.\n\nThe everyday tools are the **Elements/Inspector panel** (the live DOM tree), the **Styles pane** (declared rules, cascade order, what won and what got struck through), the **Computed pane** (the single final value the browser resolved for every property), and the **box-model diagram** (the content/padding/border/margin nested rectangles with real pixel numbers).\n\nFor modern layout you add **overlays**: the **flex badge** and **grid badge** next to elements in the tree toggle colored line/track overlays directly on the page, with gap highlighting, track sizes, and line numbers. Firefox adds dedicated **Flexbox** and **Grid** sub-panels in the Layout tab.\n\nThe mental shift: stop staring at your `.scss`. The browser already computed the answer. Layout inspection is learning to *read that answer* — what value won, what stretched the box, where the extra 17px came from, why `width: 100%` overflowed.",
+    "whyItExists": "**The problem:** CSS is declarative and the final geometry of a box is the product of dozens of inputs — the cascade, specificity, inheritance, `box-sizing`, percentage resolution against an ancestor, flex/grid distribution, intrinsic content size, and margin collapse. When a box is 20px too wide or refuses to center, the cause is almost never in the one rule you're staring at.\n\n**Before DevTools layout tooling:** people added `outline: 1px solid red` to everything, dropped `* { background: rgba(255,0,0,.1) }` debug rules, console-logged `getBoundingClientRect()`, and binary-searched by commenting out CSS. It was slow and lied to you (`border` debugging shifts every box via the box model).\n\n**After:** the box-model diagram shows the exact content/padding/border/margin in pixels with no DOM mutation. The Computed pane shows the *resolved* value and — crucially — lets you expand each property to see **which rule from which file:line won**. Flex/grid overlays render the algorithm's own track lines on the page. You go from \"I think the padding is the problem\" to \"content is 320, padding is 16+16, border 1+1, so the border-box is 354 — and the parent only gives 340, hence overflow\" in seconds.\n\nLayout inspection exists to make the invisible resolution pipeline **observable and non-destructive**.",
+    "howItWorks": "DevTools reads from the **live, resolved render state**, not your source files. Here is the chain it surfaces:\n\n1. **DOM tree** (Elements panel) — the parsed document plus any JS mutations, mirrored live. Selecting a node sets the magic `$0` reference in the Console.\n\n2. **Styles pane** — every matching rule in **cascade order, most-specific/most-recent first**. Overridden declarations are shown **struck through**. The source `file:line` link beside each rule tells you origin. Invalid values get a yellow warning triangle. The `:hov` toggle lets you force `:hover/:focus/:active/:visited` states so you can inspect transient styles.\n\n3. **Computed pane** — the browser's **resolved value** for every property after the full cascade + inheritance + relative-unit resolution. Each row expands to a *trace* of the contributing declarations. This is the source of truth: `width` here is the actual used pixel value, `color` is the final rgb.\n\n4. **Box-model diagram** — a nested-rectangle visualization of the *used* box: content size in the center, then padding, border, margin rings, each with live pixel numbers. Hovering a ring highlights that region on the page.\n\n5. **Layout engine overlays** — when an element is a flex or grid container, a **flex**/**grid** badge appears in the tree. Toggling it tells the rendering engine to paint the **layout algorithm's own geometry** on top of the page: grid track lines + line numbers + gap shading; flex main/cross axis, free space, and item alignment. This is the actual output of the layout step, not a reconstruction.\n\nUnder the hood the page already went through **Style → Layout → Paint → Composite**. The box-model numbers come from the *Layout* (reflow) result; the overlays are drawn by the same engine on a debug layer. Because it reads computed state, DevTools never has to mutate your CSS to show you the truth.",
+    "syntax": [
+      {
+        "caption": "Console workflow on the selected node ($0 = currently selected element)",
+        "lang": "js",
+        "code": "// Select a node in Elements, then in Console:\n$0;                          // the selected DOM element\ngetComputedStyle($0).width;  // resolved used width, e.g. \"354px\"\ngetComputedStyle($0).boxSizing;\n$0.getBoundingClientRect();   // border-box geometry in viewport px\n$0.offsetWidth;               // border-box width (incl. border + padding)\n$0.clientWidth;               // padding-box width (excl. border + scrollbar)\n\n// Find what is overflowing a container:\n[...$0.children].filter(c => c.scrollWidth > $0.clientWidth);"
+      },
+      {
+        "caption": "Quick non-destructive debug overlays you can paste in the Styles pane",
+        "lang": "css",
+        "code": "/* Outline does NOT affect layout (drawn outside the box, no reflow) */\n* { outline: 1px solid rgba(255, 0, 0, .4); }\n\n/* NEVER use border for this — it adds to the box and shifts everything */\n/* * { border: 1px solid red; }  <-- causes layout shift, lies to you */\n\n/* Surface accidental overflow sources */\n* { outline: 1px solid lime; }\nbody { overflow-x: hidden; } /* hides the symptom; find the cause first */"
+      },
+      {
+        "caption": "Force element states so you can inspect hover/focus styles",
+        "lang": "css",
+        "code": "/* In the Styles pane click ':hov' and tick the state.\n   DevTools then applies these as if the pointer were there: */\n.btn:hover  { background: #1d4ed8; }   /* now visible & inspectable */\n.btn:focus-visible { outline: 2px solid #2563eb; }\n.field:invalid { border-color: #dc2626; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "Box-model diagram",
+        "values": "content / padding / border / margin (px)",
+        "description": "Nested-rectangle view of the USED box. Center number = content size, rings = padding/border/margin. Hovering a ring highlights that exact region on the page. Reads from the Layout (reflow) result."
+      },
+      {
+        "name": "Computed pane",
+        "values": "resolved value per property + expandable trace",
+        "description": "The browser's single final value after cascade + inheritance + unit resolution. Expand a row to see which declarations contributed and which won (with file:line). This is ground truth, not your source."
+      },
+      {
+        "name": "Styles pane",
+        "values": "matched rules, struck-through losers, file:line",
+        "description": "All matching rules in cascade order. Overridden declarations are struck through; invalid ones get a warning triangle. The :hov toggle forces :hover/:focus/:active/:visited for inspection."
+      },
+      {
+        "name": "Grid overlay",
+        "values": "track lines, line numbers, gaps, area names",
+        "description": "Toggle via the 'grid' badge next to a grid container in the tree. Renders the grid algorithm's own track lines, numbered grid lines (positive & negative), gap shading, and named areas directly on the page."
+      },
+      {
+        "name": "Flex overlay",
+        "values": "main/cross axis, free space, item alignment",
+        "description": "Toggle via the 'flex' badge. Shows main and cross axes, distributed free space, and how each item aligns/justifies. Reveals why items stretch, wrap, or refuse to shrink (min-content)."
+      },
+      {
+        "name": "$0 / getComputedStyle()",
+        "values": "selected element ref + resolved CSSStyleDeclaration",
+        "description": "$0 is the currently selected node in Console. getComputedStyle($0) returns resolved used values; getBoundingClientRect()/offsetWidth/clientWidth/scrollWidth give precise geometry for scripting checks."
+      },
+      {
+        "name": "Device toolbar",
+        "values": "viewport size, DPR, throttling, media emulation",
+        "description": "Ctrl/Cmd+Shift+M. Sets an exact viewport so you can inspect which @media/@container branch is active and reproduce a breakpoint bug deterministically."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The box-model diagram as DevTools draws it (live used-box pixels)",
+        "ascii": "+-------------------- margin ---------------------+\n|  24                                              |\n|     +------------- border 1 ---------------+     |\n|     |   +--------- padding 16 ---------+   |     |\n| 32  |16 |                             |16 | 32  |\n|     |   |        content              |   |     |\n|     |   |        320 x 180            |   |     |\n|     |   +-----------------------------+   |     |\n|     |              16                 |   |     |\n|     +---------------------------------+   |     |\n|  24                                              |\n+-------------------------------------------------+\n border-box width = 16+320+16 + 1+1 = 354px"
+      },
+      {
+        "caption": "Elements tree with flex/grid badges + Styles & Computed panes",
+        "ascii": "ELEMENTS                          | STYLES\n v <div class=\"row\"> flex [grid]   | element.style { }\n     <div class=\"card\">            | .row {            styles.css:42\n     <div class=\"card\">            |   display: flex;\n                                   |   gap: 16px;\n----------------------------------| .card {           styles.css:90\nCOMPUTED   [ ] Show all            |   width: 100%;  <- struck (lost)\n  width        354px  >            |   padding: 16px;\n    -- .card padding+content       | .card {           reset.css:7\n  display      flex                |   box-sizing: border-box;\n  box-sizing   border-box          | :hov  .cls  +"
+      },
+      {
+        "caption": "Grid overlay: numbered lines, gaps, and track sizes on the page",
+        "ascii": "  1     2          3          4   <- positive line numbers\n  +-----+----------+----------+\n  |120px |  1fr     |  1fr     |  row 1\n  +-----+----------+----------+  <- gap (shaded)\n  |     |          |          |  row 2\n  +-----+----------+----------+\n -4    -3         -2         -1   <- negative line numbers\n  hover a track -> DevTools shows '1fr = 248px'"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "A box renders wider than the `width` you set. Where in DevTools do you look first, and what's the usual cause?",
+        "a": "Open the **box-model diagram** in the Elements panel. The center number is the content size; the rings are padding/border/margin. If the visible box is wider than your declared `width`, the classic cause is **`box-sizing: content-box`** (the default) where `width` sets *content* only, so padding and border are added on top.\n\nConfirm in the **Computed pane**: check `box-sizing`, then read the `width` row (resolved value). The fix is usually `box-sizing: border-box` so `width` includes padding + border. The whole investigation is non-destructive and takes about ten seconds.",
+        "level": "junior"
+      },
+      {
+        "q": "You set `width: 100%` on a child and it overflows its parent horizontally. Walk me through diagnosing it.",
+        "a": "First, **`100%` resolves against the parent's content-box width**, not its border-box. In the box-model diagram of the child, check whether the child has its own padding/border while `box-sizing` is `content-box` — then `100%` + padding + border exceeds the parent.\n\nSecond, check **margins**: a horizontal margin on the child adds outside the `100%`, pushing it past the parent. The margin ring in the box model makes this obvious.\n\nThird, use the Console: select the parent (`$0`), run `[...$0.children].filter(c => c.scrollWidth > $0.clientWidth)` to pinpoint the overflowing child, and compare `child.offsetWidth` (border-box) to `parent.clientWidth` (padding-box). The fix is typically `box-sizing: border-box` on the child, removing the stray margin, or using `width: auto` (block default) instead of forcing `100%`.",
+        "level": "mid"
+      },
+      {
+        "q": "A flex item won't shrink below its content width even though you set `width: 0` / `flex: 1`. How do you find and fix it with DevTools?",
+        "a": "Toggle the **flex overlay** via the `flex` badge on the container. You'll see the item is being held at its **min-content size** — flex items have an implied `min-width: auto`, which is the content's intrinsic minimum, and `flex-basis`/`width` can't override it.\n\nIn the **Computed pane** check `min-width`: if it shows `auto`, that's the culprit. The overlay shows no free space being given to the item because it's pinned at its minimum.\n\nThe fix is `min-width: 0` (or `overflow: hidden`) on the flex item, which releases the auto minimum and lets `flex: 1` actually shrink it. This is the #1 cause of text-truncation-with-ellipsis failing inside flex layouts. Verify by re-checking the overlay: free space should now distribute.",
+        "level": "mid"
+      },
+      {
+        "q": "Two engineers see different layouts for the same code. The Styles pane shows your rule but the property has no effect. Give me three resolution-pipeline reasons and how DevTools reveals each.",
+        "a": "**1. The cascade overrode it.** In the Styles pane your declaration is **struck through** — a more specific or later rule won. Read the rule that's *not* struck and its `file:line`. Use the Computed pane's expandable trace to see the exact winner. Often it's specificity, source order, or a `!important` from a vendor stylesheet.\n\n**2. The property doesn't apply to this box.** E.g. `width`/`height` on a non-replaced `display: inline` element are ignored; `vertical-align` on a block; `align-items` on a non-flex/grid parent. DevTools shows the declaration as valid (not struck) yet Computed shows the ignored/default value because the formatting context discards it. Check `display` in Computed.\n\n**3. It's resolving against something you didn't expect** — a percentage against an ancestor with no definite size, a `vh` differing because of mobile dynamic toolbars, or an inherited custom property that resolved to its fallback. The Computed trace shows the resolved value and the registered `@property`/variable chain. Combine with the **Device toolbar** to confirm both engineers are at the same viewport/DPR, and the `:hov` forced-state toggle to rule out a state difference. The senior move is to always trust **Computed**, not the source, and to reproduce the exact viewport.",
+        "level": "senior"
+      },
+      {
+        "q": "Describe how the DevTools grid/flex overlays relate to the browser's rendering pipeline, and why they're trustworthy.",
+        "a": "The overlays are drawn by the **same layout engine** that produced the page geometry, on a dedicated debug/overlay layer composited above the content. The page has already run **Style → Layout (reflow) → Paint → Composite**; the box-model numbers and the grid track lines come straight out of the **Layout** step's used values, so they reflect the algorithm's actual output rather than a re-implementation in JS.\n\nThat's why they're trustworthy and why they update live: change a value in the Styles pane, the engine re-runs Layout, and the overlay reflects the new tracks/axes immediately. It also means overlays cost a (tiny) extra paint/composite while active. For grid, the overlay exposes line numbers (including negative), `fr` resolved pixel sizes on hover, gaps, and named areas; for flex it exposes the main/cross axes, distributed free space, and per-item alignment. A senior should connect this to debugging perf too: the **Performance panel** flags forced synchronous layout (reading `offsetWidth` after a write), which is the same Layout step being triggered repeatedly — the overlay shows you geometry, the Performance panel shows you the cost of recomputing it.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Find the phantom 34px: content-box vs border-box overflow",
+        "html": "<div class=\"parent\">\n  <div class=\"child\">I overflow my parent by exactly the padding+border</div>\n</div>",
+        "css": ".parent {\n  width: 320px;\n  border: 2px dashed #888;\n}\n.child {\n  /* box-sizing defaults to content-box */\n  width: 100%;        /* = 320px of CONTENT */\n  padding: 16px;      /* +32 */\n  border: 1px solid;  /* +2  -> border-box = 354px > 320 */\n}",
+        "explanation": "Select `.child`, open the **box-model diagram**: content `320`, padding `16` each side, border `1`. The Computed pane shows `box-sizing: content-box`. So `width: 100%` only sized the *content*; padding + border pushed the border-box to **354px**, overflowing the 320px parent by 34.\n\nThe non-destructive fix: add `box-sizing: border-box` to `.child` in the Styles pane and watch the diagram collapse to a 320px border-box. No source edits needed to prove the theory first."
+      },
+      {
+        "title": "Why the ellipsis never appears: flex min-width: auto",
+        "html": "<div class=\"row\">\n  <div class=\"label\">A very very very long label that should truncate</div>\n  <button class=\"action\">Buy</button>\n</div>",
+        "css": ".row { display: flex; gap: 12px; width: 260px; }\n.label {\n  flex: 1;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  /* missing: min-width: 0; */\n}\n.action { flex: 0 0 auto; }",
+        "explanation": "The ellipsis won't show and the button gets pushed off-screen. Toggle the **flex overlay** on `.row`: the `.label` item is pinned at its **min-content** width because flex items default to `min-width: auto`. `overflow: hidden` can't shrink the box because the flex algorithm refuses to go below the intrinsic minimum.\n\nIn the **Computed pane**, `min-width` shows `auto`. Add `min-width: 0` to `.label`; the overlay now shows free space distributing, the item shrinks, and `text-overflow: ellipsis` finally engages."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Debugging with `* { border: 1px solid red }` and trusting the result.",
+        "fix": "Border adds to the box model and reflows everything, so it *changes* the layout you're trying to debug. Use `outline` instead — it's drawn outside the box and triggers no reflow — or better, just read the non-destructive **box-model diagram** in DevTools."
+      },
+      {
+        "mistake": "Reading the Styles pane (your source rules) instead of the Computed pane and assuming your declaration is what's applied.",
+        "fix": "The Styles pane shows what you *wrote*; the **Computed pane** shows what the browser actually *resolved* after cascade, inheritance, and unit resolution. Always confirm the final value (and expand the trace to see which rule won) in Computed."
+      },
+      {
+        "mistake": "Concluding \"my CSS is ignored\" without checking `display` and whether the property even applies to that box.",
+        "fix": "`width`/`height` on inline elements, `margin-top`/`bottom` on inline, `align-items` on a non-flex/grid parent — these are silently dropped. Check `display` in Computed first; the property may be valid but inapplicable to that formatting context."
+      },
+      {
+        "mistake": "Forgetting the viewport/DPR/forced state, so you can't reproduce a breakpoint or hover bug.",
+        "fix": "Use the **Device toolbar** (Cmd/Ctrl+Shift+M) to pin the exact viewport and device-pixel-ratio that triggers the bug, and the **:hov** toggle to force `:hover/:focus/:active` so transient styles become inspectable."
+      },
+      {
+        "mistake": "Hiding overflow with `overflow-x: hidden` before finding what overflows.",
+        "fix": "That hides the symptom and can clip legitimate content. First locate the offender: select the container as `$0` and run `[...$0.children].filter(c => c.scrollWidth > $0.clientWidth)` in the Console, then fix the box-sizing/margin/width root cause."
+      }
+    ],
+    "performance": "Layout inspection itself is cheap, but a few things to know. **Active flex/grid overlays cost a small extra paint/composite** each frame they're shown — fine for debugging, but turn them off before profiling. **Forcing element states** (`:hov`) and toggling rules re-runs **Style + Layout** on that subtree, which is exactly what you want to observe but adds work.\n\nThe deeper performance link is **forced synchronous layout (layout thrashing)**: when JS reads a layout property (`offsetWidth`, `getBoundingClientRect()`, `clientHeight`) after writing to the DOM, the browser must run Layout *immediately* to answer. The **Performance panel** flags this with a red-triangle 'Forced reflow is a likely bottleneck' warning and a purple **Layout** bar, pointing at the offending JS line. Layout inspection and performance profiling are the same Layout step viewed two ways: the overlay shows you the *geometry*, the Performance panel shows you the *cost of recomputing it*. When auditing, batch reads-then-writes and prefer `ResizeObserver`/`IntersectionObserver` over polling geometry in a loop.",
+    "browserCompat": "The core tooling — Elements/Inspector, Styles, Computed, and the box-model diagram — has existed in Chrome, Firefox, Safari, and Edge for many years and is universally available. **Grid overlays** with line numbers and area names are mature in Chrome/Edge (Blink) and Firefox; Firefox's dedicated **Grid** and **Flexbox** sub-panels in the Layout tab are the most detailed. **Flex overlays** are widely available in Chromium and Firefox.\n\nSafari's Web Inspector offers the box model, computed styles, and a node overlay; its flex/grid visualizations are present but historically less elaborate than Firefox/Chrome — if you're doing heavy grid debugging, Firefox or Chrome give the richest line-number/track overlays.\n\nThe scripting hooks (`getComputedStyle`, `getBoundingClientRect`, `offsetWidth`/`clientWidth`/`scrollWidth`, `$0` in the console) are Baseline and behave consistently across engines. As of 2026 these workflows are stable; expect minor UI label/position differences between browser versions rather than capability gaps. Always verify a final value in the target browser's own Computed pane — resolved values (especially `vh` with dynamic toolbars, and subpixel rounding) can differ slightly per engine.",
+    "bestPractices": [
+      "Trust the **Computed pane** as ground truth; treat the Styles pane as 'what I wrote', Computed as 'what the browser resolved'.",
+      "Reach for the **box-model diagram** before adding any debug CSS — it's instant, exact, and non-destructive.",
+      "Toggle the **flex/grid overlay** the moment a flex/grid layout misbehaves; the algorithm's own lines beat guessing every time.",
+      "When a declaration 'does nothing', first check `display` and whether the property applies to that formatting context before blaming the cascade.",
+      "Use `outline`, never `border`, for ad-hoc visual debugging so you don't reflow the very layout you're inspecting.",
+      "Pin the exact **viewport + DPR** with the Device toolbar and force states with **:hov** so bugs are reproducible, not intermittent.",
+      "Use `$0` + `getComputedStyle`/`getBoundingClientRect` in the Console to script precise geometry checks and find overflowing children programmatically.",
+      "Turn overlays off before opening the **Performance panel** to profile — and watch for the red 'Forced reflow' marker to catch layout thrashing."
+    ],
+    "relatedConcepts": [
+      "box-model",
+      "cascade",
+      "specificity",
+      "reflow",
+      "flex-container",
+      "grid-container",
+      "devtools",
+      "cssom",
+      "render-tree",
+      "performance-optimization"
+    ],
+    "exercises": [
+      "Build a card with `padding: 24px; border: 2px solid; width: 300px` and use the box-model diagram to state its exact border-box width with both `content-box` and `border-box`. Verify with `$0.offsetWidth`.",
+      "Create a flex row where one item refuses to shrink. Use the flex overlay + Computed `min-width` to diagnose, then fix with `min-width: 0` and confirm free space now distributes in the overlay.",
+      "Make a 3-column grid with `grid-template-columns: 120px 1fr 1fr; gap: 16px`. Turn on the grid overlay and read the resolved pixel size of each `1fr` track at two different viewport widths via the Device toolbar.",
+      "Reproduce a horizontal-scroll bug, then write a one-liner in the Console using `$0` to list every descendant whose `scrollWidth` exceeds the container's `clientWidth`.",
+      "Take an element whose `width: 100%` overflows and, using only the Styles pane (no source edits), prove the fix is `box-sizing: border-box` by editing live and watching the box-model diagram.",
+      "Pick a button, force `:hover` and `:focus-visible` via the :hov toggle, and confirm in Computed which rule wins for `outline` and `background` in each state."
+    ],
+    "miniChallenge": {
+      "prompt": "The `.bar` should be a centered, fixed-width 200px box, but it renders 240px wide and is shoved to the right, overflowing `.wrap`. Using your knowledge of the box-model diagram, fix `.bar` so its visible (border-box) width is exactly 200px and it sits centered — without changing `.wrap`.",
+      "starterHtml": "<div class=\"wrap\">\n  <div class=\"bar\">status</div>\n</div>",
+      "starterCss": ".wrap {\n  width: 240px;\n  border: 1px solid #999;\n  padding: 8px;\n}\n.bar {\n  width: 200px;\n  padding: 0 20px;     /* +40 */\n  margin-left: 40px;   /* shoves it right */\n  background: #2563eb;\n  color: white;\n}",
+      "solution": ".wrap {\n  width: 240px;\n  border: 1px solid #999;\n  padding: 8px;\n}\n.bar {\n  width: 200px;\n  box-sizing: border-box; /* 200px now INCLUDES the 20px padding */\n  padding: 0 20px;\n  margin: 0 auto;         /* center, remove the right-shove */\n  background: #2563eb;\n  color: white;\n}",
+      "hint": "Open the box-model diagram on `.bar`: the center shows 200 content + 20+20 padding = 240 border-box (content-box default). Make `width` count the padding, then swap the asymmetric margin for an auto-centering one."
+    },
+    "cheatSheet": [
+      {
+        "item": "Box-model diagram",
+        "note": "Elements panel -> nested content/padding/border/margin rings with live px. Read it first."
+      },
+      {
+        "item": "Computed pane = truth",
+        "note": "Resolved used value per property; expand a row to trace which rule won (file:line)."
+      },
+      {
+        "item": "Struck-through in Styles",
+        "note": "That declaration lost the cascade. Look for the non-struck winner and its specificity."
+      },
+      {
+        "item": "flex / grid badge",
+        "note": "Next to the container in the tree — click to toggle the on-page overlay."
+      },
+      {
+        "item": "Grid overlay shows",
+        "note": "Numbered lines (+ and -), fr->px on hover, gaps, named areas."
+      },
+      {
+        "item": "Flex won't shrink?",
+        "note": "min-width defaults to auto (min-content). Set min-width: 0 to release it."
+      },
+      {
+        "item": "100% overflows?",
+        "note": "Resolves vs parent content-box; add box-sizing: border-box or remove margin."
+      },
+      {
+        "item": ":hov toggle",
+        "note": "Force :hover/:focus/:active/:visited to inspect transient styles."
+      },
+      {
+        "item": "Device toolbar",
+        "note": "Cmd/Ctrl+Shift+M — pin viewport + DPR to reproduce breakpoint bugs."
+      },
+      {
+        "item": "$0 in Console",
+        "note": "Selected node; getComputedStyle($0), getBoundingClientRect(), offset/client/scrollWidth."
+      },
+      {
+        "item": "offset vs client vs scroll",
+        "note": "offsetWidth=border-box; clientWidth=padding-box (no scrollbar); scrollWidth=content incl. overflow."
+      },
+      {
+        "item": "Debug with outline",
+        "note": "outline (no reflow), never border (adds to box, shifts layout)."
+      },
+      {
+        "item": "Forced reflow flag",
+        "note": "Performance panel red triangle = JS read geometry after a write (layout thrash)."
+      }
+    ],
+    "summary": "- **Layout inspection answers 'why is this box this size/position?'** using DevTools' live resolved state — never by guessing from your source CSS.\n- **Box-model diagram** = instant, non-destructive content/padding/border/margin in real pixels; **Computed pane** = the browser's final resolved value (the ground truth), with a trace of which rule won.\n- **Flex/grid overlays** (the badges in the Elements tree) paint the layout engine's own axes/tracks/line-numbers/gaps on the page — trustworthy because they come straight from the Layout step.\n- **Top fixes you'll find:** `box-sizing: border-box` for content-box overflow, `min-width: 0` for flex items that won't shrink, stray margins breaking `width: 100%`.\n- **Use `outline` not `border`** for ad-hoc debugging, pin viewport/DPR + force states for reproducibility, and watch the **Performance panel** for forced-reflow (layout thrashing)."
+  },
+  "demos": []
+}

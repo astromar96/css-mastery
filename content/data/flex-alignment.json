@@ -1,0 +1,187 @@
+{
+  "id": "flex-alignment",
+  "category": "flexbox",
+  "title": "Flex Alignment",
+  "icon": "🎚️",
+  "level": "intermediate",
+  "summary": "Position flex items along the main axis with justify-content and across the cross axis with align-items, align-self, and align-content.",
+  "tags": ["flexbox", "justify-content", "align-items", "align-self", "align-content", "alignment", "centering"],
+  "sections": {
+    "definition": "Flex alignment is how you control where flex items sit *inside* a flex container along two perpendicular axes. The **main axis** runs in the direction of `flex-direction` (a row across, or a column down), and the **cross axis** runs perpendicular to it. Once `display: flex` makes a container, three families of properties decide positioning: `justify-content` moves items along the **main axis**, `align-items`/`align-self` move them along the **cross axis**, and `align-content` distributes *wrapped lines* along the cross axis.\n\nThe critical mental model: alignment is always described relative to the **axes**, not to \"horizontal\" and \"vertical\". When `flex-direction: row`, the main axis is horizontal so `justify-content` looks horizontal; flip to `flex-direction: column` and `justify-content` now controls vertical positioning. Internalizing \"main = justify, cross = align\" is what makes flexbox click.\n\nThe famous `display: flex; justify-content: center; align-items: center` recipe centers a child both ways precisely because it centers on the main axis (justify) and the cross axis (align) at once. Before flexbox, true two-axis centering was one of CSS's hardest tricks; now it is three lines."
+  ,
+    "whyItExists": "Flex alignment exists to solve the alignment and space-distribution problems that plagued CSS for over a decade. Centering vertically, distributing items with equal gaps, pushing one item to the far edge while others stay left, or making a row of cards all match the tallest one — every one of these required hacks: `margin: 0 auto` only centered horizontally, vertical centering meant `position: absolute` + negative margins or `display: table-cell; vertical-align: middle`, and equal spacing meant manually computing percentages or using `text-align: justify` on inline-blocks.\n\nThe Flexbox spec introduced a single coherent alignment system built around content-aware axes. Instead of faking layout with floats, tables, and absolute positioning, you declare *intent* (\"center these\", \"space them evenly\", \"stretch them to equal height\") and the browser computes positions and leftover space for you. These same alignment keywords were later adopted by CSS Grid and standardized in the **Box Alignment** specification, so `justify-content`, `align-items`, and friends now behave consistently across flex and grid — learn them once, use them everywhere."
+  ,
+    "howItWorks": "When a flex container lays out, the browser runs a defined algorithm, and alignment is one of its final phases:\n\n1. **Determine axes.** `flex-direction` sets the main axis (and writing-mode/`direction` decide which end is the start). The cross axis is perpendicular.\n2. **Size the items along the main axis.** `flex-grow`, `flex-shrink`, and `flex-basis` resolve item main-sizes and consume available space. Crucially, **`justify-content` only distributes the space left over after flexible growth** — if items have `flex-grow` that fills the line, there is no free space to justify and `justify-content` appears to do nothing.\n3. **Break into lines.** With `flex-wrap`, items overflowing the line wrap onto new lines. A single-line container has exactly one flex line.\n4. **Cross-axis align within each line (`align-items` / `align-self`).** Each item is positioned in its line's cross-size. `stretch` (the default) makes items fill the line's cross-size *unless* a cross-size is set; `baseline` aligns text baselines; `center`/`flex-start`/`flex-end` place the item's margin box.\n5. **Main-axis align (`justify-content`).** Leftover main-axis free space is distributed before/between/after items per the keyword.\n6. **Pack the lines (`align-content`).** If there are **multiple** flex lines and free space on the cross axis, `align-content` distributes that space between lines. With a single line it has **no effect** (the classic gotcha).\n\nTwo subtleties separate juniors from seniors: (a) `auto` **margins** win over `justify-content` — an item with `margin-left: auto` absorbs all free main-axis space and pushes itself to the end, overriding the keyword; and (b) the modern `gap` property adds fixed spacing *between* items and interacts with `justify-content` (gap is reserved first, then remaining free space is justified). The new `place-content`/`place-items` shorthands combine the align/justify pair in one declaration."
+  ,
+    "syntax": [
+      {
+        "caption": "The core alignment properties on a flex container",
+        "lang": "css",
+        "code": ".container {\n  display: flex;\n  flex-direction: row;        /* main axis = horizontal */\n\n  /* MAIN axis: distribute items / leftover space */\n  justify-content: space-between;\n\n  /* CROSS axis: align items within their line */\n  align-items: center;\n\n  /* CROSS axis: pack multiple WRAPPED lines (needs flex-wrap) */\n  flex-wrap: wrap;\n  align-content: space-around;\n\n  gap: 16px;                  /* fixed spacing between items */\n}"
+      },
+      {
+        "caption": "Per-item override with align-self, and the auto-margin trick",
+        "lang": "css",
+        "code": ".container { display: flex; align-items: flex-start; }\n\n/* One item opts out of the container's align-items */\n.special {\n  align-self: stretch;   /* this item stretches; siblings stay at top */\n}\n\n/* auto margin pushes a single item to the far end of the main axis,\n   overriding justify-content. Great for a nav 'logo left, links right'. */\n.push-right {\n  margin-inline-start: auto;\n}"
+      },
+      {
+        "caption": "Dead-simple centering and the place-* shorthands",
+        "lang": "css",
+        "code": "/* The canonical 'center one thing both ways' */\n.center {\n  display: flex;\n  justify-content: center;  /* main axis */\n  align-items: center;      /* cross axis */\n  min-height: 100vh;\n}\n\n/* Shorthands: place-items = align-items + justify-items (flex ignores\n   justify-items, so use place-content for the both-axis combo on flex) */\n.center-short {\n  display: flex;\n  place-content: center;    /* align-content + justify-content */\n  align-items: center;      /* still needed for single-line cross centering */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "justify-content",
+        "values": "flex-start | flex-end | center | space-between | space-around | space-evenly | start | end | left | right",
+        "description": "Distributes free space along the MAIN axis. Only acts when there is leftover space (no flex-grow consuming it). space-between pins ends; space-evenly gives equal gaps everywhere."
+      },
+      {
+        "name": "align-items",
+        "values": "stretch | flex-start | flex-end | center | baseline | start | end | self-start | self-end",
+        "description": "Default alignment of every item along the CROSS axis (per line). Default is stretch: items fill the line's cross-size unless they have a fixed cross-size."
+      },
+      {
+        "name": "align-self",
+        "values": "auto | stretch | flex-start | flex-end | center | baseline | start | end",
+        "description": "Per-item override of align-items on the CROSS axis. auto (default) inherits the container's align-items. Set it on the item, not the container."
+      },
+      {
+        "name": "align-content",
+        "values": "stretch | flex-start | flex-end | center | space-between | space-around | space-evenly | start | end",
+        "description": "Packs MULTIPLE wrapped lines along the CROSS axis. Requires flex-wrap AND more than one line AND free cross space — otherwise no effect."
+      },
+      {
+        "name": "gap / row-gap / column-gap",
+        "values": "<length> | <percentage> | normal",
+        "description": "Fixed spacing reserved BETWEEN items/lines (not outside). Subtracted from free space before justify/align distribute. Never collapses. row-gap is cross-axis spacing, column-gap is main-axis spacing in a row."
+      },
+      {
+        "name": "place-content / place-items",
+        "values": "<align> <justify> (one value applies to both)",
+        "description": "Shorthands from Box Alignment. place-content = align-content + justify-content; place-items = align-items + justify-items (justify-items is ignored by flex)."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Main vs cross axis flips when flex-direction changes",
+        "ascii": "flex-direction: row  -> main axis = horizontal\n\n  cross start\n     |\n     v\n  +-------------------------------------------+\n  | [item] [item] [item]   --main axis-->     |\n  +-------------------------------------------+\n     justify-content moves items left<->right\n     align-items    moves items up <-> down\n\nflex-direction: column -> main axis = vertical\n\n  +----------------+\n  | [item]         |   |\n  | [item]         |   | main axis (down)\n  | [item]         |   v\n  +----------------+\n   <-- cross axis -->\n   justify-content now moves items up<->down\n   align-items    now moves items left<->right"
+      },
+      {
+        "caption": "justify-content keywords on the main axis (| = container edge)",
+        "ascii": "flex-start     |[A][B][C]            |\nflex-end       |            [A][B][C]|\ncenter         |       [A][B][C]      |\nspace-between  |[A]      [B]      [C]|\nspace-around   |  [A]    [B]    [C]  |\nspace-evenly   |   [A]   [B]   [C]   |\n\n(between: 0 outer, equal inner; around: half-size outer;\n evenly: all gaps equal, including the outer ones)"
+      },
+      {
+        "caption": "align-items keywords on the cross axis (items of mixed height)",
+        "ascii": "container cross-size = 6 rows tall; each box is one flex line\n\nflex-start    flex-end      center        stretch\n+--------+    +--------+    +--------+    +--------+\n|[A][B]  |    |        |    |        |    |[A][B] |\n|        |    |        |    |[A]     |    |[A][B] |\n|        |    |        |    |[B][C]  |    |[A][B] |\n|        |    |        |    |        |    |[A][B] |\n|        |    |[A][B]  |    |        |    |[A][B] |\n+--------+    +--------+    +--------+    +--------+\n(top)         (bottom)      (centered)    (fill cross)\n\nbaseline: align each item's TEXT baseline, not its box edge\n+----------------------+\n| Aaa  Bb   Cccc       |  <- all three baselines on one line\n| ___  ___  ____       |     even though boxes differ in height\n+----------------------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "How do you center a single element both horizontally and vertically with flexbox?",
+        "a": "Make the parent a flex container and center on both axes:\n\n```css\n.parent {\n  display: flex;\n  justify-content: center; /* main axis */\n  align-items: center;     /* cross axis */\n  min-height: 100vh;       /* give it height to center within */\n}\n```\n\n`justify-content: center` centers along the main axis and `align-items: center` along the cross axis, so the child ends up dead center regardless of its size. The only catch is the container needs a height (here `min-height: 100vh`) for vertical centering to be visible — otherwise the container is only as tall as its content and there's nothing to center within.",
+        "level": "junior"
+      },
+      {
+        "q": "What is the difference between justify-content and align-items, and how does flex-direction affect them?",
+        "a": "`justify-content` distributes items and free space along the **main axis**; `align-items` aligns items along the **cross axis**. Which physical direction each controls depends entirely on `flex-direction`.\n\n- With `flex-direction: row` (default): main axis is horizontal, so `justify-content` is horizontal and `align-items` is vertical.\n- With `flex-direction: column`: main axis is vertical, so `justify-content` becomes vertical and `align-items` becomes horizontal.\n\nThe takeaway interviewers want: don't memorize \"justify = horizontal\". Memorize \"**justify = main axis, align = cross axis**\", then read `flex-direction` to know which is which. This is also why a common bug — \"I set `align-items: center` but my column didn't center horizontally\" — is usually a confusion between the two when the direction is `column`.",
+        "level": "mid"
+      },
+      {
+        "q": "Why does align-content sometimes appear to do nothing, and when should you use it instead of align-items?",
+        "a": "`align-content` only has an effect when there are **multiple flex lines** AND there is **free space on the cross axis** to distribute. That requires `flex-wrap: wrap` (or `wrap-reverse`) and enough items to actually wrap onto 2+ lines, plus a container taller (in row mode) than the lines need. On a single-line flex container it does **nothing** — a frequent source of confusion.\n\nUse `align-items` to align items **within their own line** along the cross axis (e.g. center each item vertically in a single row). Use `align-content` to position the **group of wrapped lines** as a block within the leftover cross space (e.g. push all wrapped rows to the top, center the whole grid of lines, or space lines apart). They can combine: `align-content` spaces the lines, then `align-items` aligns each item inside its line. If you find `align-content` doing nothing, check: is `flex-wrap` set? Are there actually 2+ lines? Is there spare cross-axis space?",
+        "level": "mid"
+      },
+      {
+        "q": "Explain how auto margins interact with justify-content. Give a real layout where you'd reach for auto margins.",
+        "a": "Auto margins on a flex item are resolved **before** `justify-content` and they greedily absorb **all** positive free space on the main axis in their direction. If any flex item has an `auto` margin on the main axis, `justify-content` effectively does nothing because there's no free space left for it to distribute.\n\nThe canonical use case is a navbar: logo on the left, a cluster of links on the right, all in one flex row. Instead of `justify-content: space-between` (which breaks the moment you add a third group), you push just the right cluster over:\n\n```css\n.nav { display: flex; align-items: center; gap: 16px; }\n.nav .links { margin-inline-start: auto; } /* shove this group to the end */\n```\n\nAnother elegant trick: `margin: auto` on a single flex item centers it on both axes by itself (auto margins absorb space on every side). Auto margins are also the cleanest way to pin a 'footer' item to the bottom of a `flex-direction: column` card while the rest stay top-aligned: `margin-block-start: auto` on the footer. The senior insight is that auto margins give you *per-item* control of free space, which `justify-content` (a whole-container keyword) cannot.",
+        "level": "senior"
+      },
+      {
+        "q": "A row of flex items won't respect justify-content: space-between. Walk through every reason that can happen and how you'd debug it.",
+        "a": "`space-between` distributes **leftover** main-axis free space, so it appears to fail whenever there is no free space, only one item, or something else is consuming the space. Systematic causes:\n\n1. **Items fill the line via `flex-grow`.** If items have `flex: 1` (or any grow), they expand to consume all free space, leaving nothing to distribute. Fix: remove the grow, or accept that grow already fills the row.\n2. **An `auto` margin** on an item ate the free space (see above). Remove the stray `margin: auto`.\n3. **Only one flex line / one item.** With a single item, `space-between` puts it at the start (it pins first to start, last to end — same element). Expected behavior.\n4. **`gap` plus content is wider than the container**, so items shrink/overflow and there's negative free space — nothing to space out. Check for overflow in DevTools.\n5. **Wrong axis / direction.** If `flex-direction` is `column`, `space-between` spaces vertically; you may be looking at the wrong axis. Or the element isn't actually a flex container (`display` got overridden).\n6. **`white-space`/inline confusion** — you styled the wrong element; the flex container must be the direct parent of the items.\n\nDebug method: open DevTools, confirm the parent shows the flex badge and `display: flex`, toggle off `flex-grow`/`flex` on children, look for `margin: auto`, and check whether the row has free space (the items shouldn't already fill or overflow it). The Chrome/Firefox flex inspector overlays the free-space distribution, which makes this obvious at a glance.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "All justify-content values stacked for comparison",
+        "html": "<div class=\"demo\">\n  <div class=\"row start\"><b>flex-start</b><span>A</span><span>B</span><span>C</span></div>\n  <div class=\"row center\"><b>center</b><span>A</span><span>B</span><span>C</span></div>\n  <div class=\"row between\"><b>space-between</b><span>A</span><span>B</span><span>C</span></div>\n  <div class=\"row around\"><b>space-around</b><span>A</span><span>B</span><span>C</span></div>\n  <div class=\"row evenly\"><b>space-evenly</b><span>A</span><span>B</span><span>C</span></div>\n</div>",
+        "css": ".row { display: flex; align-items: center; gap: 8px; background: #eef2ff; border: 1px solid #c7d2fe; margin-bottom: 8px; padding: 6px; font: 13px system-ui; }\n.row b { width: 110px; flex: 0 0 110px; color: #4338ca; }\n.row span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: #6366f1; color: #fff; }\n.start  { justify-content: flex-start; }\n.center { justify-content: center; }\n.between{ justify-content: space-between; }\n.around { justify-content: space-around; }\n.evenly { justify-content: space-evenly; }",
+        "explanation": "Each row uses a different `justify-content` value on the same three boxes. Notice the outer-gap differences: **space-between** has zero gap at the container edges (ends pinned), **space-around** gives each item half-size space on both sides (so edge gaps are half the inner gaps), and **space-evenly** makes *every* gap equal, including the edges. The label uses `flex: 0 0 110px` so it doesn't participate in the spacing — only the A/B/C boxes get distributed."
+      },
+      {
+        "title": "Navbar with auto-margin and an align-self override",
+        "html": "<nav class=\"bar\">\n  <span class=\"logo\">Acme</span>\n  <a href=\"#\">Home</a>\n  <a href=\"#\">Docs</a>\n  <a class=\"cta\" href=\"#\">Sign up</a>\n</nav>",
+        "css": ".bar {\n  display: flex;\n  align-items: center;     /* vertically center every item */\n  gap: 20px;\n  padding: 12px 20px;\n  background: #0f172a;\n  font: 15px system-ui;\n}\n.bar .logo { font-weight: 700; color: #fff; }\n.bar a { color: #cbd5e1; text-decoration: none; }\n/* push everything AFTER the logo to the right edge */\n.bar a:first-of-type { margin-inline-start: auto; }\n.bar .cta {\n  align-self: stretch;     /* this one item fills the bar's height */\n  display: flex; align-items: center;\n  padding-inline: 14px;\n  background: #6366f1; color: #fff; border-radius: 8px;\n}",
+        "explanation": "`align-items: center` vertically centers the logo and links. The `margin-inline-start: auto` on the first link absorbs all free main-axis space and shoves the link cluster to the right — cleaner and more robust than `justify-content: space-between` when you have one left group and one right group. The CTA uses `align-self: stretch` to opt out of centering and fill the bar's full height, demonstrating per-item cross-axis control that overrides the container's `align-items`."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting `align-content` to align items in a single-row flex container (it does nothing there).",
+        "fix": "For a single line, use `align-items` (or `align-self` per item) to control cross-axis alignment. `align-content` only affects the spacing *between multiple wrapped lines*, so it needs `flex-wrap: wrap` and 2+ lines plus spare cross space."
+      },
+      {
+        "mistake": "Setting `justify-content` and being surprised it has no effect because items use `flex: 1` and already fill the row.",
+        "fix": "`justify-content` only distributes *leftover* space. If items grow to fill the line, there is none. Remove `flex-grow`, or use `gap`/auto-margins, or accept that grow already controls the layout."
+      },
+      {
+        "mistake": "Putting `align-self` on the flex container instead of on the individual item.",
+        "fix": "`align-self` is an *item* property — set it on the child you want to override. Use `align-items` on the container for the default, and `align-self` only on the specific child that should differ."
+      },
+      {
+        "mistake": "Trying to center vertically with `align-items: center` but the container has no height, so nothing visibly moves.",
+        "fix": "Give the container a height (e.g. `min-height: 100vh`, a fixed height, or let it stretch in a parent flex/grid). With zero spare cross-axis space there is nothing to center within."
+      },
+      {
+        "mistake": "Confusing the axes after switching to `flex-direction: column` — using `justify-content` to center horizontally.",
+        "fix": "Remember justify = main axis. In a column, the main axis is vertical, so use `align-items: center` for horizontal centering and `justify-content: center` for vertical."
+      }
+    ],
+    "performance": "Flex alignment is computed during the **layout** pass, so changing an alignment property triggers a reflow of the flex container and its items. The cost is proportional to the number of flex items, because the algorithm makes up to a couple of passes per line (size resolution, then alignment). For typical UI counts (tens of items) this is negligible; it only becomes measurable with very large flex containers (hundreds to thousands of items) — at which point you should question whether flex is the right tool and consider virtualization or grid.\n\nAvoid animating alignment-driven geometry. Transitioning `justify-content`/`align-items` between keywords does not smoothly interpolate (they're discrete keywords) and any property that moves items by changing layout (gap, flex-basis, alignment) forces relayout each frame. For smooth motion, position items with flex once, then animate `transform: translate()`/`scale()` on the items — transforms run on the compositor and skip layout and paint entirely.\n\nMeasure with Chrome DevTools Performance panel: look for purple **Layout** bars when alignment changes, and use the **flex overlay** in the Elements panel (the little `flex` badge) to visualize free-space distribution and spot accidental `flex-grow` or overflow. Watch for forced synchronous layout: reading `offsetWidth`/`getBoundingClientRect` immediately after toggling a flex class flushes layout mid-frame — batch your reads and writes."
+  ,
+    "browserCompat": "Flexbox alignment is **Baseline / universally supported** in every modern browser and has been for years — `display: flex`, `justify-content`, `align-items`, `align-self`, and `align-content` are safe everywhere with no prefixes for current targets. The old `2009`/`2012` syntaxes (`display: box`, `-webkit-box-pack`, `box-flex`) are only relevant if you must support pre-2015 Android/iOS WebViews; you almost never do in 2026.\n\n`gap` (including `row-gap`/`column-gap`) in **flexbox** shipped later than in grid — it became Baseline once Safari 14.1 (2021) added it. As of 2026 flex `gap` is widely supported; only ancient Safari lacks it. If you target museum browsers, fall back to margins. The `place-content`/`place-items` shorthands and logical alignment values (`start`/`end`, `self-start`) are also Baseline in evergreen browsers — check caniuse only for very old engines.\n\nKnown quirks: very old Flexbox implementations had `min-width: auto`/`min-height: auto` bugs where flex items refused to shrink below content size (fix: `min-width: 0`); this is mostly historical but still worth knowing. Mobile Safari had assorted early-flexbox bugs (percentage heights, `align-items: stretch` on images) that are resolved in modern iOS. When in doubt about a specific value/browser combination, verify on caniuse rather than assuming."
+  ,
+    "bestPractices": [
+      "Think in axes, not directions: memorize 'justify = main axis, align = cross axis', then read flex-direction to know which is horizontal/vertical.",
+      "Use `gap` for spacing between flex items instead of margins — it never collapses, is self-documenting, and plays nicely with justify-content.",
+      "Reach for `auto` margins (`margin-inline-start: auto`, `margin-block-start: auto`) for one-off 'push this item to the edge' layouts instead of restructuring with extra wrappers.",
+      "Use `align-self` to make one item differ from its siblings rather than splitting a row into multiple containers.",
+      "Remember `align-content` needs `flex-wrap: wrap` and 2+ lines; for single-line cross alignment use `align-items`.",
+      "Give a flex container explicit height (or let it stretch) before expecting `align-items: center` to center vertically.",
+      "Prefer logical alignment values (`start`/`end`) and logical margins so layouts mirror correctly in RTL and vertical writing modes.",
+      "Don't animate alignment keywords or layout geometry; position with flex, then animate `transform`/`opacity` for 60fps."
+    ],
+    "relatedConcepts": ["flex-container", "flex-items", "flex-direction", "flex-wrap", "flex-grow-shrink-basis", "gap", "grid-alignment", "box-model", "writing-modes"],
+    "exercises": [
+      "Center a single card both horizontally and vertically in a full-viewport container using `display: flex`, `justify-content: center`, `align-items: center`, and `min-height: 100vh`.",
+      "Build one flex row and cycle its `justify-content` through all six values (flex-start, center, space-between, space-around, space-evenly, flex-end), noting exactly how the edge gaps differ between between/around/evenly.",
+      "Create a navbar with a logo on the left and a link cluster on the right using a single `margin-inline-start: auto`, then prove `justify-content: space-between` is no longer needed.",
+      "Make a row of items of differing heights and demonstrate each `align-items` value (stretch, flex-start, flex-end, center, baseline), then override exactly one item with `align-self`.",
+      "Wrap 9 cards with `flex-wrap: wrap` into a container taller than they need, and use `align-content` to pack the lines to the top, center them, and space them apart — observe how it does nothing until there are 2+ lines.",
+      "Pin a 'footer' row to the bottom of a fixed-height `flex-direction: column` card using `margin-block-start: auto` while the header and body stay at the top."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive product card (fixed height 360px, flex column). The image-area placeholder sits at the top, the title and price fill the middle, and a 'Add to cart' button must always be pinned to the BOTTOM of the card even when the text is short. The whole card should be horizontally centered on the page. Do it without absolute positioning.",
+      "starterHtml": "<div class=\"card\">\n  <div class=\"thumb\">image</div>\n  <h3>Wireless Headphones</h3>\n  <p class=\"price\">$129</p>\n  <button class=\"buy\">Add to cart</button>\n</div>",
+      "starterCss": ".card {\n  display: flex;\n  flex-direction: column;\n  height: 360px;\n  width: 240px;\n  padding: 16px;\n  border: 1px solid #e2e8f0;\n  border-radius: 12px;\n  font: 15px/1.4 system-ui;\n  /* TODO: center the card horizontally on the page */\n}\n.thumb { height: 120px; background: #f1f5f9; display: grid; place-items: center; color: #94a3b8; border-radius: 8px; }\n.buy {\n  /* TODO: pin to the bottom of the card */\n  padding: 10px; border: 0; border-radius: 8px; background: #6366f1; color: #fff;\n}",
+      "solution": ".card {\n  display: flex;\n  flex-direction: column;\n  height: 360px;\n  width: 240px;\n  padding: 16px;\n  border: 1px solid #e2e8f0;\n  border-radius: 12px;\n  font: 15px/1.4 system-ui;\n  margin-inline: auto;          /* center the card horizontally */\n  gap: 8px;\n}\n.thumb { height: 120px; background: #f1f5f9; display: grid; place-items: center; color: #94a3b8; border-radius: 8px; }\n.buy {\n  margin-block-start: auto;     /* auto margin pushes button to the bottom */\n  padding: 10px; border: 0; border-radius: 8px; background: #6366f1; color: #fff;\n}",
+      "hint": "In a flex column, the main axis is vertical — `margin-block-start: auto` on the last child absorbs all leftover vertical space and pins it to the bottom. `margin-inline: auto` centers the fixed-width card horizontally."
+    },
+    "cheatSheet": [
+      {"item": "justify-content: <kw>", "note": "MAIN axis. Distributes leftover space. Only works if there IS leftover space."},
+      {"item": "align-items: <kw>", "note": "CROSS axis, default for all items per line. Default = stretch."},
+      {"item": "align-self: <kw>", "note": "CROSS axis override on a single ITEM. Set on the child, not the container."},
+      {"item": "align-content: <kw>", "note": "Packs MULTIPLE wrapped lines on the cross axis. Needs flex-wrap + 2+ lines."},
+      {"item": "display:flex; justify-content:center; align-items:center", "note": "Center one thing both ways (give the container height)."},
+      {"item": "margin-inline-start: auto", "note": "Push an item to the far (end) edge of the main axis; beats justify-content."},
+      {"item": "margin: auto (on a flex item)", "note": "Center that single item on BOTH axes by itself."},
+      {"item": "gap / row-gap / column-gap", "note": "Fixed spacing between items; reserved before justify/align distribute; never collapses."},
+      {"item": "space-between vs around vs evenly", "note": "between: 0 edge gaps; around: half edge gaps; evenly: all gaps equal."},
+      {"item": "justify = main, align = cross", "note": "Read flex-direction to know which is horizontal/vertical."}
+    ],
+    "summary": "- Alignment is described by **axes**, not directions: **`justify-content` = main axis**, **`align-items`/`align-self` = cross axis**. `flex-direction` decides which is horizontal/vertical.\n- Center anything with `display: flex; justify-content: center; align-items: center` — just give the container some height.\n- `justify-content` only distributes **leftover** main-axis space; if items `flex-grow` to fill the row, it appears to do nothing.\n- `align-items` aligns items within their line (default **stretch**); `align-self` overrides it per item; `align-content` packs **multiple wrapped lines** and needs `flex-wrap` + 2+ lines.\n- **Auto margins** beat `justify-content`: use `margin-*: auto` to push one item to an edge, pin a footer to the bottom of a column, or center a lone item.\n- Use `gap` for between-item spacing (never collapses), prefer logical values for RTL, and animate `transform`/`opacity` — not alignment geometry — for smooth motion."
+  },
+  "demos": ["flexbox-playground"]
+}

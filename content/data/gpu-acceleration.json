@@ -1,0 +1,206 @@
+{
+  "id": "gpu-acceleration",
+  "category": "rendering",
+  "title": "GPU Acceleration",
+  "icon": "🎮",
+  "level": "advanced",
+  "summary": "Promote elements to compositor layers so transform/opacity animate on the GPU, skipping layout and paint.",
+  "tags": ["gpu", "compositing", "layers", "transform", "opacity", "will-change", "performance"],
+  "sections": {
+    "definition": "GPU acceleration in CSS means offloading specific work — the *compositing* of independent layers — from the CPU to the graphics processor. When the browser decides an element should live on its own **compositor layer**, that layer is uploaded to the GPU as a texture (a bitmap in video memory). The GPU can then translate, scale, rotate, and blend that texture every frame extremely cheaply, without the main thread re-running layout or paint.\n\nThe practical upshot: animating `transform` and `opacity` on a promoted element can run at 60fps (or 120fps on high-refresh displays) even while JavaScript is busy, because the work happens on the **compositor thread** plus the GPU, not the main thread.\n\nThe word \"acceleration\" is a little misleading. The GPU does not make *all* CSS faster. It only accelerates the composite stage of the pixel pipeline. Animating `width`, `top`, `box-shadow`, or `background-color` still forces layout or paint on the CPU first — the GPU cannot rescue those. Mastery here is mostly about knowing *which* properties skip straight to compositing and how to make the browser create a layer on purpose.\n\nThe two reliable levers are `will-change` (hint the browser ahead of time) and `transform: translateZ(0)` / `transform: translate3d(0,0,0)` (the legacy \"hack\" that forces a 3D context and therefore a layer)."
+    ,
+    "whyItExists": "**The problem:** the browser's main thread is a single lane. It runs your JavaScript, recalculates styles, does layout (reflow), and paints. If an animation is driven by a property that triggers layout or paint, every frame must squeeze through that one lane — and if JS is also running, frames get dropped and the UI janks.\n\n**Before compositing:** animating a moving element with `left`/`top` meant the browser recomputed geometry and repainted the affected region 60 times a second on the CPU. A long task in JavaScript would block all of it, freezing the animation.\n\n**After compositing:** the browser paints the element *once* into a texture, hands it to the GPU, and from then on the compositor thread just tells the GPU \"draw this texture 200px to the right with 0.5 opacity.\" That matrix transform and alpha blend is what GPUs were literally built to do. The main thread can be completely blocked and the animation still runs.\n\nThis architecture (the **Compositor** in Chromium's Blink/Viz, and the equivalent in Firefox's WebRender) exists so that scrolling and a defined set of CSS animations stay smooth independent of main-thread work. GPU acceleration is the mechanism; the goal is *jank-free 60/120fps motion*."
+    ,
+    "howItWorks": "The browser renders through a fixed **pixel pipeline**:\n\n1. **JavaScript / Style** — compute which CSS rules apply (the CSSOM + Recalc Styles).\n2. **Layout (reflow)** — compute geometry: position and size of every box. Triggered by `width`, `height`, `top`, `margin`, `display`, font changes, etc.\n3. **Paint** — fill in pixels: text, colors, borders, shadows, images. Produces paint records / display lists. Triggered by `color`, `background`, `box-shadow`, `border-radius`, `visibility`, etc.\n4. **Composite** — assemble painted layers in the right order, applying each layer's transform and opacity, then draw to screen.\n\nGPU acceleration targets **stage 4 only**. The trick is to animate properties that *only* need re-compositing — `transform` and `opacity` — so the browser can skip stages 2 and 3 entirely.\n\n**Layer creation (compositing).** Blink's compositor builds a tree of **GraphicsLayers / cc::Layers**. A separate \"layer\" (its own GPU texture) is created when an element meets a *compositing trigger*, e.g.:\n- `will-change: transform` / `will-change: opacity`\n- a 3D transform (`translateZ`, `translate3d`, `rotate3d`, `perspective`)\n- `<video>`, `<canvas>`, `<iframe>`, WebGL/WebGPU contexts\n- `position: fixed`/`sticky` in some scroll scenarios\n- elements with `opacity`/`transform`/`filter` animations driven by the compositor\n- an element with `filter`, `backdrop-filter`, or `mix-blend-mode` in certain cases\n- overlap: an element painted on top of an already-composited layer may itself be promoted (\"overlap reasons\").\n\n**Threads.** The **main thread** does style/layout/paint and records paint commands. The **compositor thread** owns scrolling and composited animations; it can run even when the main thread is jammed. The **GPU process** (Viz) rasterizes tiles and executes the final draw via the GPU.\n\n**Tiling & raster.** Large layers are split into tiles (often 256×256 or 512×512). Tiles are rasterized (turned into bitmaps) on raster worker threads, possibly GPU-rasterized, then uploaded as textures. The compositor then composites tiles + layers using the GPU.\n\n**The cost.** Each layer consumes GPU memory: roughly `width × height × 4 bytes` (RGBA), times device pixel ratio squared. A full-screen layer on a 2x retina laptop is several megabytes. Too many layers → **layer explosion** → texture-upload thrash and *worse* performance than no acceleration."
+    ,
+    "syntax": [
+      {
+        "caption": "The modern, correct way: hint with will-change just before animating",
+        "lang": "css",
+        "code": ".card {\n  /* Tell the browser this element's transform/opacity will change. */\n  will-change: transform, opacity;\n}\n\n.card.is-animating {\n  transition: transform 300ms ease, opacity 300ms ease;\n  transform: translate3d(40px, 0, 0);\n  opacity: 0.6;\n}"
+      },
+      {
+        "caption": "Legacy layer-promotion hacks (still work, avoid as a permanent fixture)",
+        "lang": "css",
+        "code": "/* Forces a compositor layer by creating a 3D rendering context. */\n.layer-hack { transform: translateZ(0); }\n\n/* Equivalent older form. */\n.layer-hack-2 { transform: translate3d(0, 0, 0); }\n\n/* backface-visibility used to coax layers in old WebKit. */\n.layer-hack-3 { backface-visibility: hidden; }"
+      },
+      {
+        "caption": "Add will-change dynamically in JS, then REMOVE it when done",
+        "lang": "js",
+        "code": "const el = document.querySelector('.card');\n\n// Promote right before interaction (e.g. on hover/pointerdown).\nel.addEventListener('pointerenter', () => {\n  el.style.willChange = 'transform';\n});\n\n// Drop the hint after the animation so the GPU can reclaim the texture.\nel.addEventListener('transitionend', () => {\n  el.style.willChange = 'auto';\n});"
+      }
+    ],
+    "properties": [
+      {
+        "name": "will-change",
+        "values": "auto | <property-name>+ | scroll-position | contents",
+        "description": "The intended, declarative way to hint upcoming changes so the browser can promote/optimize ahead of time. Use sparingly and remove when idle — it allocates real GPU memory."
+      },
+      {
+        "name": "transform",
+        "values": "translate3d() | translateZ() | scale() | rotate() | matrix3d() ...",
+        "description": "Compositor-friendly. Animating transform skips layout AND paint on a promoted layer. 3D values (translateZ/translate3d) also force layer creation."
+      },
+      {
+        "name": "opacity",
+        "values": "0 .. 1",
+        "description": "The other compositor-only animatable property. Changing opacity on a layer is a cheap GPU alpha blend — no repaint of the element's content."
+      },
+      {
+        "name": "filter / backdrop-filter",
+        "values": "blur() | brightness() | drop-shadow() ...",
+        "description": "GPU-composited in modern engines and usually creates a layer, but filters can be expensive to raster (especially blur/backdrop-filter) and are not as cheap as transform/opacity."
+      },
+      {
+        "name": "contain",
+        "values": "layout | paint | size | strict | content",
+        "description": "Not GPU per se, but isolates an element's layout/paint so changes don't escape — reduces the cost of paint and helps the compositor reason about independence."
+      },
+      {
+        "name": "backface-visibility",
+        "values": "visible | hidden",
+        "description": "Legacy layer-promotion lever (hidden forced a layer in old WebKit). Mostly historical now; prefer will-change."
+      },
+      {
+        "name": "perspective / translateZ",
+        "values": "<length> | translateZ(0)",
+        "description": "Establishes a 3D rendering context, which is itself a compositing trigger. translateZ(0) is the classic null-3D \"force a layer\" hack."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The pixel pipeline — GPU only accelerates the last stage",
+        "ascii": "  MAIN THREAD                         COMPOSITOR + GPU\n  ----------------------------------  -------------------\n  JS  -> Style -> Layout -> Paint  ->  Composite -> Screen\n  (recalc) (reflow)  (rasterize)       (GPU blend/xform)\n\n  Animate width/top  => Layout+Paint+Composite (slow)\n  Animate color/bg   => Paint+Composite        (medium)\n  Animate transform  => Composite only         (fast, GPU)\n  Animate opacity    => Composite only         (fast, GPU)"
+      },
+      {
+        "caption": "Compositor layer tree: a promoted card lives in its own texture",
+        "ascii": "  Document layer (root)\n  +-----------------------------------------+\n  | header (painted into root)              |\n  | text, background ...                    |\n  |   +---------------------------+         |\n  |   | .card  [OWN GPU LAYER]    | <= will-change:transform\n  |   |  texture WxH x4 bytes     |         |\n  |   +---------------------------+         |\n  +-----------------------------------------+\n\n  GPU memory:  [root tex] [card tex] [video tex] ...\n  Compositor:  draw root, then translate+blend card tex"
+      },
+      {
+        "caption": "Chrome DevTools > Rendering tab: Layer Borders overlay",
+        "ascii": "  +-- DevTools ----------------------------------------+\n  | Elements  Console  Sources  ...  >> [Rendering]    |\n  +----------------------------------------------------+\n  | [x] Paint flashing                                 |\n  | [x] Layer borders                                  |\n  | [ ] Frame Rendering Stats                          |\n  | [ ] Scrolling performance issues                   |\n  +----------------------------------------------------+\n  Overlay on page:\n   - ORANGE/OLIVE border  = a compositor layer (tile grid)\n   - CYAN border          = a separate GraphicsLayer\n   - GREEN flash          = region just repainted (paint)\n"
+      },
+      {
+        "caption": "Chrome DevTools > Layers panel: inspect each layer + its reason",
+        "ascii": "  +-- Layers ------------------+  +-- Details ------------+\n  | v Document                 |  | Size: 1280 x 320      |\n  |   > #hero                  |  | Memory: 1.6 MB        |\n  |   > .card  (selected)  ----+->| Compositing reasons:  |\n  |   > <video>                |  |  willChange: transform|\n  |                            |  |  Paint count: 1       |\n  +----------------------------+  +-----------------------+\n   3D rotatable view of the layer stack shown center-panel."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "Which CSS properties can be animated 'on the GPU', and why those?",
+        "a": "`transform` and `opacity` are the two that the compositor can animate without involving the main thread's layout or paint stages. `transform` only changes the *matrix* applied to an already-painted texture; `opacity` only changes the alpha used when blending that texture. Both are pure compositor operations the GPU does natively.\n\nContrast with `left`/`top`/`width`/`margin` (force **layout**), and `color`/`background`/`box-shadow` (force **paint**) — those must run on the main thread first, so they cannot be \"GPU animated\" in the same cheap way. `filter` is GPU-composited and can be cheap, but blur-type filters can be expensive to rasterize.",
+        "level": "junior"
+      },
+      {
+        "q": "What is `will-change`, and what is the danger of `will-change: transform` on `*` or many elements?",
+        "a": "`will-change` is a hint that tells the browser an element's given property is about to change, so it can do preparatory work — typically promoting the element to its own compositor layer ahead of time, avoiding a hitch at animation start.\n\nThe danger is **memory and layer explosion**. Each promoted layer is a GPU texture costing ~`w × h × 4 × dpr²` bytes. Applying `will-change` broadly (or globally) creates hundreds of textures, exhausting GPU memory, causing texture-upload thrash, and ironically making things *slower* — sometimes forcing the browser to fall back to software rendering. Best practice: apply `will-change` narrowly and **transiently** (add it just before, remove it after), or rely on the browser's own heuristics for short transitions.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through exactly what happens, thread by thread, when a composited `transform` animation runs while the main thread is blocked by a 2-second JS task.",
+        "a": "Setup: the element was already promoted to a compositor layer (via `will-change: transform`, a 3D transform, or because the animation is compositor-eligible). Its content was painted once into a GPU texture.\n\nFrame loop during the blocked period:\n1. **Main thread** is stuck in the 2s JS task — it does no style/layout/paint and cannot tick the animation if the animation were main-thread driven.\n2. Because the animation is **compositor-driven** (declarative CSS transition/animation of `transform`), the **compositor thread** owns its timeline. Each vsync it computes the current transform matrix from the animation curve.\n3. The compositor thread tells the **GPU process (Viz)** to draw the existing texture with the new matrix and composite it with the other layers.\n4. Pixels hit the screen at 60/120fps — smooth — *despite* the blocked main thread.\n\nKey caveat: this only holds while nothing requires the main thread. If the animation needs a property that isn't compositable, or JS reads layout (`getBoundingClientRect`) and the compositor must sync, you lose the isolation. Also, a `requestAnimationFrame`-driven JS animation would freeze, because rAF runs on the main thread.",
+        "level": "senior"
+      },
+      {
+        "q": "How do you confirm in DevTools that an element is actually on its own GPU layer, and diagnose 'too many layers'?",
+        "a": "In **Chrome DevTools**:\n- Open the **Layers** panel (under the `>>` overflow / More tools). It shows the layer tree, a 3D view, and per-layer **Compositing reasons** (e.g. \"willChange: transform\", \"has a 3D transform\", \"overlaps a composited layer\"), plus memory and paint count.\n- Open the **Rendering** tab and toggle **Layer borders** — composited layers get orange/cyan borders on the page; toggle **Paint flashing** to see green repaint regions (if your 'fast' animation flashes green every frame, it's repainting, not just compositing).\n- Use the **Performance** panel: record, then inspect the Frames/Main track. Composited frames show little main-thread work; look for \"Composite Layers\", \"Update Layer Tree\", and the GPU track.\n\nDiagnosing **layer explosion**: the Layers panel lists every layer with its memory — sum it up; if you have dozens of unexpected layers, look at each layer's compositing reason. \"Overlap\" reasons often mean one promotion is cascading to siblings drawn on top. Fixes: remove stray `will-change`/`translateZ(0)`, restructure stacking/`z-index`, or use `contain: paint` to isolate.",
+        "level": "senior"
+      },
+      {
+        "q": "Why might `transform: translateZ(0)` actually hurt performance, and what is the modern alternative?",
+        "a": "`translateZ(0)` was the canonical hack to force a layer. Problems: (1) it promotes the element **permanently**, holding GPU memory for the element's whole lifetime even when nothing is animating; (2) sprinkled widely it causes layer explosion; (3) it can pull *other* elements into compositing via overlap reasons; (4) promoting an element can change subpixel text rendering (text on a composited layer may be rasterized differently, looking slightly fuzzier).\n\nModern alternative: `will-change: transform` expresses intent (the browser may promote and may also un-promote when idle), and ideally applied **transiently** via JS around the interaction. For short CSS transitions, often you need *nothing* — the browser auto-promotes for the duration of the animation and tears the layer down afterward. Reach for explicit promotion only when you measure a start-of-animation hitch.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Slide-in panel: transform vs left (compositor vs layout)",
+        "html": "<button id=\"toggle\">Toggle panel</button>\n<aside class=\"panel\" id=\"panel\">\n  <h2>Settings</h2>\n  <p>This panel slides in on the GPU.</p>\n</aside>",
+        "css": ".panel {\n  position: fixed;\n  top: 0; right: 0;\n  width: 320px; height: 100vh;\n  background: #1e293b; color: #fff;\n  /* GOOD: animate transform, not `right`/`left`. */\n  transform: translateX(100%);\n  transition: transform 250ms ease;\n  will-change: transform;\n}\n.panel.open { transform: translateX(0); }",
+        "explanation": "Sliding via `transform: translateX()` means each frame is a pure compositor matrix change — no layout, no paint. The `will-change: transform` promotes the panel to its own layer so the first frame has no setup hitch.\n\nThe naive version animates `right: -320px -> 0`, which forces **layout** every frame (the panel's box geometry recomputes), then **paint**, then composite — janky and main-thread-bound. Toggle `.open` with JS to flip the class."
+      },
+      {
+        "title": "Transient will-change on hover (promote, then release)",
+        "html": "<ul class=\"grid\">\n  <li class=\"tile\">A</li>\n  <li class=\"tile\">B</li>\n  <li class=\"tile\">C</li>\n</ul>",
+        "css": ".tile {\n  transition: transform 180ms ease;\n}\n/* Promote only while the pointer is over the tile. */\n.tile:hover { will-change: transform; transform: scale(1.06); }\n/* When not hovered, will-change reverts to auto => layer reclaimed. */",
+        "explanation": "Putting `will-change` inside `:hover` means the layer exists only during the interaction; when the pointer leaves, `will-change` returns to `auto` and the browser can drop the texture. This avoids permanently holding a layer per tile (which a global `will-change` or `translateZ(0)` would do), while still removing the start-of-hover hitch.\n\nFor very large grids, even this can promote many layers at once on a busy hover; for those cases, add/remove `will-change` from JS on `pointerenter`/`pointerleave` and debounce."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting `will-change: transform` (or `translateZ(0)`) on everything 'to make it fast'.",
+        "fix": "Promote only the few elements that actually animate, and ideally only while they animate. Broad promotion causes layer explosion, exhausts GPU memory, and can be slower than no promotion at all."
+      },
+      {
+        "mistake": "Animating `left`/`top`/`width`/`height`/`margin` and expecting the GPU to make it smooth.",
+        "fix": "Those trigger layout every frame and cannot be composited. Rewrite motion as `transform: translate()/scale()` and size changes as scale where possible. Use the Performance panel to confirm layout isn't firing per frame."
+      },
+      {
+        "mistake": "Leaving `will-change` on permanently after the animation ends.",
+        "fix": "Set it back to `auto` (or remove the rule) once the animation is done so the browser can reclaim the texture. Treat `will-change` like a short-lived reservation, not a permanent decoration."
+      },
+      {
+        "mistake": "Animating `box-shadow` or `filter: blur()` for hover effects and calling it 'GPU accelerated'.",
+        "fix": "`box-shadow` repaints every frame (expensive). Fake it with an absolutely-positioned pseudo-element holding the shadow and animate *its* `opacity`. For blur, prefer animating opacity of a pre-blurred layer over animating the blur radius."
+      },
+      {
+        "mistake": "Assuming any element with a layer is repainted-free, while DevTools Paint flashing shows green every frame.",
+        "fix": "A layer that still changes a painted property repaints. Verify with Rendering > Paint flashing: a truly composited transform/opacity animation should NOT flash green. If it does, you're animating a paint-triggering property."
+      }
+    ],
+    "performance": "The whole point is to keep animation off the main thread. Rules of thumb:\n\n- **Stick to `transform` and `opacity`** for any 60/120fps animation. These are the only properties guaranteed to skip layout and paint.\n- **Promotion is not free.** Each layer is a GPU texture costing ~`w × h × 4 bytes × dpr²`. A handful is fine; dozens-to-hundreds cause upload thrash, memory pressure, and possible fallback to slower paths. Audit total layer memory in the **Layers** panel.\n- **Measure before promoting.** Use the **Performance** panel: a composited animation shows minimal main-thread work and activity on the Compositor/GPU tracks. Only add `will-change` if you see a hitch at animation start.\n- **Prefer transient promotion** (add `will-change` on interaction start, remove on end) over permanent `translateZ(0)`.\n- **Watch for forced sync layout.** Reading layout (`offsetWidth`, `getBoundingClientRect`) right after a style write forces a synchronous layout (\"layout thrashing\") and can defeat compositor isolation. Batch reads then writes.\n- **`contain: paint` / `content-visibility`** reduce paint cost and help the compositor treat subtrees as independent — complementary to GPU acceleration.\n- **High-refresh displays** (120Hz) cut your per-frame budget from ~16.6ms to ~8.3ms, making compositor-only animation even more important."
+    ,
+    "browserCompat": "Compositing is universal and has been for many years — Chrome/Edge (Blink), Firefox (WebRender), and Safari (WebKit) all GPU-composite `transform`/`opacity` animations. This is Baseline-safe; you don't need fallbacks for the *capability*.\n\n`will-change` is Baseline / widely supported across all current evergreen browsers. The main caveat is behavioral, not support: engines differ in how aggressively they promote and un-promote, so don't rely on exact layer counts.\n\nThe `translateZ(0)` / `translate3d(0,0,0)` hack works everywhere because it's just a transform; it's a heuristic, not a spec guarantee, so treat it as legacy.\n\nDevTools specifics differ: the **Layers** panel and **Rendering** tab (Layer borders, Paint flashing) are Chrome/Edge. Firefox exposes related tooling via its Performance profiler and `about:config` paint flashing; Safari's Web Inspector has a **Layers** sidebar in the Elements tab and compositing borders via the develop menu. Compositor-driven animation eligibility (which animations the compositor will run off-main-thread) varies subtly between engines, so always verify in each target browser."
+    ,
+    "bestPractices": [
+      "Animate only `transform` and `opacity` for smooth motion; redesign any layout/paint-driven animation to use them.",
+      "Use `will-change` narrowly and transiently — add it right before the interaction and reset to `auto` when done.",
+      "Avoid `translateZ(0)`/`translate3d(0,0,0)` as a permanent fixture; treat it as a legacy hack and prefer `will-change`.",
+      "Verify with DevTools: Rendering > Paint flashing should NOT flash for a composited animation; the Layers panel should show the expected (small) number of layers.",
+      "Budget GPU memory: keep an eye on total layer memory in the Layers panel; collapse/avoid unnecessary promotions.",
+      "Avoid layout thrashing: batch DOM reads before writes so a composited animation isn't forced into sync layout.",
+      "Fake expensive effects: animate the opacity of a pseudo-element shadow instead of animating `box-shadow`.",
+      "Combine with `contain: paint` / `content-visibility` to isolate subtrees and lower paint cost alongside compositing."
+    ],
+    "relatedConcepts": [
+      "composite",
+      "paint",
+      "reflow",
+      "render-tree",
+      "animation-performance",
+      "performance-optimization",
+      "contain",
+      "content-visibility",
+      "devtools"
+    ],
+    "exercises": [
+      "Build a slide-in drawer two ways — once animating `right`, once animating `transform: translateX()`. Record both in the Performance panel and compare main-thread time per frame and dropped frames.",
+      "Open the Layers panel on a page of your choice. Find an element on its own layer, read its 'Compositing reasons' and memory, then make a sibling overlap it and watch a new 'overlap' layer appear.",
+      "Toggle Rendering > Paint flashing and build a hover effect that does NOT flash green (transform/opacity), then deliberately break it with a `box-shadow` transition and observe the green repaints.",
+      "Write JS that adds `will-change: transform` on `pointerenter` and resets it to `auto` on `transitionend`. Confirm in the Layers panel that the layer appears and disappears.",
+      "Apply `will-change: transform` to 200 elements and measure total layer memory and FPS; then remove it and re-measure to feel layer explosion firsthand.",
+      "Take a `top`-animated tooltip and convert it to a compositor-only animation; verify in DevTools that layout no longer fires per frame."
+    ],
+    "miniChallenge": {
+      "prompt": "The card below animates on hover but janks because it animates layout/paint properties. Refactor it to run entirely on the compositor (transform + opacity only), and promote it efficiently so there's no start-of-hover hitch and no permanent layer.",
+      "starterHtml": "<article class=\"card\">\n  <h3>Hover me</h3>\n  <p>I should glide smoothly.</p>\n</article>",
+      "starterCss": ".card {\n  width: 240px;\n  padding: 16px;\n  background: #fff;\n  box-shadow: 0 2px 6px rgba(0,0,0,.15);\n  transition: top 200ms ease, box-shadow 200ms ease, opacity 200ms ease;\n  position: relative;\n  top: 0;\n}\n.card:hover {\n  top: -8px;                 /* triggers layout */\n  box-shadow: 0 12px 24px rgba(0,0,0,.25); /* triggers paint */\n  opacity: 0.95;\n}",
+      "solution": ".card {\n  width: 240px;\n  padding: 16px;\n  background: #fff;\n  position: relative;\n  /* Compositor-only transitions. */\n  transition: transform 200ms ease, opacity 200ms ease;\n  transform: translateY(0);\n}\n/* Pre-rendered shadow we fade with opacity (no box-shadow repaint). */\n.card::after {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  border-radius: inherit;\n  box-shadow: 0 12px 24px rgba(0,0,0,.25);\n  opacity: 0;\n  transition: opacity 200ms ease;\n  pointer-events: none;\n}\n/* Promote transiently only while hovered. */\n.card:hover {\n  will-change: transform;\n  transform: translateY(-8px);\n  opacity: 0.95;\n}\n.card:hover::after { opacity: 1; }",
+      "hint": "Replace `top` with `transform: translateY()`, replace the animated `box-shadow` with a pseudo-element whose `opacity` you fade, and put `will-change: transform` inside `:hover` so the layer is created only during the interaction."
+    },
+    "cheatSheet": [
+      { "item": "Composited (cheap) properties", "note": "transform, opacity — skip layout & paint, run on GPU." },
+      { "item": "Paint-triggering", "note": "color, background, box-shadow, border-radius, visibility — repaint." },
+      { "item": "Layout-triggering", "note": "width, height, top/left, margin, padding, font-size, display." },
+      { "item": "will-change: transform", "note": "Declarative promotion hint; use narrowly + transiently, reset to auto." },
+      { "item": "translateZ(0) / translate3d(0,0,0)", "note": "Legacy force-a-layer hack; permanent, prefer will-change." },
+      { "item": "Layer cost", "note": "~ w × h × 4 bytes × dpr² of GPU memory per layer." },
+      { "item": "DevTools: Layers panel", "note": "See layer tree, compositing reasons, memory, paint count." },
+      { "item": "DevTools: Rendering tab", "note": "Layer borders + Paint flashing (green = repaint)." },
+      { "item": "Compositing triggers", "note": "3D transform, will-change, video/canvas/iframe, filter, overlap." },
+      { "item": "Anti-pattern", "note": "Layer explosion — too many promoted layers = slower + memory pressure." }
+    ],
+    "summary": "- **GPU acceleration = the compositor stage.** Only `transform` and `opacity` skip layout/paint and animate on the GPU; everything else still hits the main thread.\n- **Promote on purpose, sparingly.** Use `will-change: transform` narrowly and transiently; avoid permanent `translateZ(0)` and never apply it broadly (layer explosion).\n- **Each layer costs GPU memory** (~`w×h×4×dpr²`); audit totals in the Layers panel.\n- **Composited animations run on the compositor thread**, so they stay smooth even when the main thread is blocked.\n- **Verify, don't guess:** DevTools Layers panel (compositing reasons + memory) and Rendering tab (Layer borders, Paint flashing) tell you the truth.\n- **Fake the expensive stuff** (e.g. fade a pseudo-element shadow's opacity instead of animating `box-shadow`)."
+  },
+  "demos": []
+}

@@ -1,0 +1,187 @@
+{
+  "id": "pc-visited",
+  "category": "pseudo",
+  "title": ":visited",
+  "icon": "🔗",
+  "level": "intermediate",
+  "summary": "Styles links the user has already opened, but the browser deliberately cripples it to block history sniffing.",
+  "tags": ["visited", "link", "pseudo-class", "privacy", "anchor", "history", "selector"],
+  "sections": {
+    "definition": ":visited is a pseudo-class that matches any link (`<a href>`, `<area href>`, `<link href>`) whose target URL is in the user's browsing history. In plain terms: it styles the links you have already clicked.\n\nIt is one of the four \"link state\" pseudo-classes — `:link`, `:visited`, `:hover`, `:active` — that together describe the lifecycle of a hyperlink. `:link` is an unvisited link; `:visited` is a visited one. A given anchor is matched by exactly one of `:link` or `:visited` at a time.\n\nThe twist that makes `:visited` a senior-interview topic: for privacy reasons, browsers heavily restrict which CSS properties it can actually change, and they lie to JavaScript about its computed style. So `:visited` is not a normal pseudo-class — it lives behind a privacy sandbox.\n\nThink of it as a write-only, color-mostly hook: you can tint a visited link, but you cannot use it to leak the user's history to your scripts."
+  ,
+    "whyItExists": "The web's original purpose was navigating between documents, and a core usability affordance was showing which links you had already followed — the classic \"purple vs. blue\" link. `:visited` exists to give authors control over that affordance so visited links can match a site's design instead of the browser default.\n\nBefore CSS, browsers hard-coded visited-link colors via the `<body vlink=\"...\">` attribute (alongside `link` and `alink`). That was global, inflexible, and presentational. `:visited` replaced it with a real selector you could scope and combine.\n\nBut around 2010 researchers demonstrated \"history sniffing\": a page could style thousands of off-screen links and read back their computed color (via `getComputedStyle`) or measure layout differences to detect which sites you had visited. Every major browser responded by locking `:visited` down: it can only change a small allowlist of color properties, and `getComputedStyle` always reports the unvisited style. That mitigation is now permanent and is the real reason `:visited` behaves so oddly."
+  ,
+    "howItWorks": "Internally browsers split link styling into two passes and apply a privacy filter to the `:visited` one:\n\n- **History match.** When styling an anchor, the engine checks the link's resolved (absolute) URL against the history store. The match is on the *URL*, not the element, so two anchors pointing to the same URL both count as visited.\n- **Restricted property allowlist.** From the matched `:visited` rules, only a handful of properties are honored: `color`, `background-color`, `border-*-color`, `outline-color`, `column-rule-color`, and the SVG `fill`/`stroke`. Everything else (font-size, display, background-image, content, layout) is silently dropped.\n- **Opacity / alpha clamp.** A visited rule cannot introduce a *new* color where there was none. If the unvisited state has a transparent background, a visited `background-color` is still painted, but you cannot use alpha to detect the difference — the rendering is done so timing/compositing don't differ.\n- **Lying to JS.** `getComputedStyle(link)` (and `getComputedStyle(link, ':visited')`) returns the **unvisited** values. There is no API that reveals true visited state. Same for the inspector in most browsers.\n- **No layout signal.** Because only colors are allowed and the alpha behavior is normalized, a visited link occupies the exact same box and triggers the exact same layout/paint timing as an unvisited one, so an attacker cannot infer state from reflow or render timing.\n\nSpecificity and the cascade still apply normally for the colors that *are* allowed. The well-known **LVHA order** (`:link`, `:visited`, `:hover`, `:active`) matters because these selectors have equal specificity, so later rules win ties — put them in that order or `:hover`/`:active` may never show on visited links."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic LVHA link states in the recommended order",
+        "lang": "css",
+        "code": "a:link    { color: #2563eb; }  /* unvisited */\na:visited { color: #7c3aed; }  /* already opened */\na:hover   { color: #1d4ed8; }  /* pointer over */\na:active  { color: #be123c; }  /* being clicked */\n\n/* Mnemonic: LoVe HAte -> Link Visited Hover Active */"
+      },
+      {
+        "caption": "Only color-family properties survive on :visited",
+        "lang": "css",
+        "code": "a:visited {\n  color: rebeccapurple;        /* applied */\n  background-color: #f3e8ff;   /* applied */\n  border-bottom-color: purple; /* applied */\n  outline-color: purple;       /* applied */\n\n  font-weight: bold;           /* IGNORED */\n  text-decoration: none;       /* IGNORED */\n  background-image: url(x.png); /* IGNORED */\n  display: none;               /* IGNORED */\n}"
+      },
+      {
+        "caption": "Scope it like any selector; combine with :is() and classes",
+        "lang": "css",
+        "code": "/* Only inside the article, only for real navigation links */\n.article a:visited { color: #6d28d9; }\n\n/* group with :is() */\nnav :is(a, area):visited { color: #6d28d9; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "color",
+        "values": "<color>",
+        "description": "Foreground/text color of the visited link. The most commonly used and fully honored."
+      },
+      {
+        "name": "background-color",
+        "values": "<color>",
+        "description": "Honored, but you cannot use alpha to leak state; render is normalized for privacy."
+      },
+      {
+        "name": "border-color (and border-*-color)",
+        "values": "<color>",
+        "description": "Border colors are allowed; border-width/style on :visited are not."
+      },
+      {
+        "name": "outline-color",
+        "values": "<color>",
+        "description": "Outline color is honored on visited links; outline-width/style are not."
+      },
+      {
+        "name": "column-rule-color",
+        "values": "<color>",
+        "description": "Color of the rule between multicol columns. Allowed on :visited."
+      },
+      {
+        "name": "fill / stroke (SVG)",
+        "values": "<paint>",
+        "description": "For visited SVG links, fill and stroke colors are honored; other paint props are not."
+      },
+      {
+        "name": "(ignored) everything else",
+        "values": "font-*, text-decoration, display, background-image, content, width, ...",
+        "description": "Silently dropped on :visited to prevent history sniffing via layout/asset requests."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Link state machine — exactly one of :link / :visited at a time",
+        "ascii": "        +-------------------+\n        |   anchor <a href> |\n        +---------+---------+\n                  |\n     URL in history?         URL NOT in history\n                  |                    |\n            +-----v-----+        +------v-----+\n            | :visited   |        |  :link     |\n            +-----+------+        +------+-----+\n                  |                     |\n            (color-only)          (any property)\n                  |                     |\n            +-----v---------------------v-----+\n            |   :hover  (pointer is over it)  |\n            +----------------+----------------+\n                             |\n                     +-------v-------+\n                     |   :active     |\n                     | (mousedown)   |\n                     +---------------+"
+      },
+      {
+        "caption": "The privacy filter: what authors write vs. what JS sees",
+        "ascii": "AUTHOR CSS            ENGINE (paint)        getComputedStyle()\n-----------           --------------        ------------------\n:link  color:blue --> renders PURPLE   -->  reports \"blue\"\n:visited color:purple    (real state)       (lies = unvisited)\n\n           ^ user actually sees purple\n           ^ scripts can never read \"purple\" -> no sniffing"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does the :visited pseudo-class select, and how is it different from :link?",
+        "a": "`:visited` matches links whose target URL is in the browser's history; `:link` matches links that have an `href` and are **not** visited. They are mutually exclusive: any given anchor is matched by exactly one of them at a time. Both only apply to elements with an `href` (`<a>`, `<area>`, `<link>`) — a bare `<a>` with no `href` matches neither. A subtle point: they match on the *URL*, so two different anchors pointing to the same visited page both get `:visited` styling.",
+        "level": "junior"
+      },
+      {
+        "q": "Why can't you change the font-size or add a background-image on :visited?",
+        "a": "Privacy. Around 2010, 'history sniffing' attacks were demonstrated: a page renders many hidden links and uses `getComputedStyle` — or measures layout/timing — to detect which were styled as visited, leaking the user's browsing history. Browsers fixed this by (1) restricting `:visited` to a small allowlist of **color** properties (`color`, `background-color`, `border-*-color`, `outline-color`, `column-rule-color`, SVG `fill`/`stroke`), (2) making `getComputedStyle` always return the *unvisited* style, and (3) normalizing rendering so a visited link causes identical layout and paint timing. Anything that could change box size, fetch a resource, or otherwise be observed (font-size, background-image, display, content) is dropped. So `:visited` is effectively a color-only hook.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the LVHA order. What breaks if you write them as :link, :hover, :visited, :active?",
+        "a": "`:link`, `:visited`, `:hover`, `:active` all have the same specificity (one pseudo-class). When specificity ties, source order decides, so a later rule overrides an earlier one for the same property. The conventional order is **L-V-H-A** ('LoVe HAte'). If you put `:visited` *after* `:hover`, then for a link that is both visited and hovered, the `:visited` color wins and your hover color never appears — visited links would look 'stuck'. Putting `:active` last ensures the click feedback wins. Note `:hover`/`:active` are not subject to the visited color restrictions, but the ordering rule is purely about cascade ties, so it still matters.",
+        "level": "mid"
+      },
+      {
+        "q": "A teammate wants to read which external links the user has visited to personalize the UI. Can you, and if not what would you do?",
+        "a": "You can't, by design — and you shouldn't try. There is no API that exposes `:visited` state to script: `getComputedStyle` returns unvisited values, paint/layout are normalized, and even Resource Timing / paint timing are scrubbed for visited links. Historical tricks (cache timing, render timing, redraw counting, CSS `background` requests on `:visited`, requestAnimationFrame timing) have all been progressively closed; modern browsers also partition state. The correct approach is to track *your own* navigation explicitly — server-side history, first-party storage, or an analytics event when the user clicks — with consent. If you genuinely just want the visual 'already read' affordance, style `:visited` with a color and accept that you (the site) cannot know the state, only the user sees it. Recent browsers (Chrome 2024+) additionally **partition** `:visited` so a link only shows as visited if it was visited *from this same site/frame*, further limiting cross-site inference.",
+        "level": "senior"
+      },
+      {
+        "q": "How would you give visited links a different underline or icon if :visited can't change text-decoration or content?",
+        "a": "You can't change those *conditionally on visited state* — that's the point of the restriction. The workaround is to make the property color-driven so the visible change is purely a color you're allowed to set. For an underline: set `text-decoration: underline` in the **base/`:link`** rule and only change `text-decoration-color` via `:visited` (text-decoration-color is part of the allowed color set in modern engines). For an 'icon', avoid `content`/`background-image`; instead keep the base style identical and rely on the color shift, or use a `currentColor`-driven SVG that's painted via `fill` (allowed). The general principle: design the visited difference to be expressible as a color change of something already present in the unvisited state.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Classic styled link states (LVHA)",
+        "html": "<p>Try clicking, then come back:</p>\n<ul class=\"links\">\n  <li><a href=\"https://example.com/a\">Article A</a></li>\n  <li><a href=\"https://example.com/b\">Article B</a></li>\n  <li><a href=\"https://developer.mozilla.org\">MDN</a></li>\n</ul>",
+        "css": ".links a {\n  text-decoration: none;\n  text-decoration-line: underline;\n  text-underline-offset: 3px;\n  font-weight: 600;\n}\n.links a:link    { color: #2563eb; text-decoration-color: #93c5fd; }\n.links a:visited { color: #7c3aed; text-decoration-color: #c4b5fd; }\n.links a:hover   { color: #1d4ed8; text-decoration-color: currentColor; }\n.links a:active  { color: #be123c; }",
+        "explanation": "Notice the order is strictly L-V-H-A so hover/active always win the tie. The underline color changes on `:visited` via `text-decoration-color` (a color property) — `text-decoration-line` is set once on the base rule because changing the line on `:visited` would be ignored."
+      },
+      {
+        "title": "Visited 'read' badge done with color, not content",
+        "html": "<nav class=\"toc\">\n  <a href=\"https://example.com/ch1\">Chapter 1 - Intro</a>\n  <a href=\"https://example.com/ch2\">Chapter 2 - Cascade</a>\n  <a href=\"https://example.com/ch3\">Chapter 3 - Layout</a>\n</nav>",
+        "css": ".toc a {\n  display: block;\n  padding: 8px 12px 8px 28px;\n  border-left: 4px solid transparent;\n  position: relative;\n  color: #0f172a;\n  text-decoration: none;\n}\n/* dot is ALWAYS present; only its COLOR changes on visit */\n.toc a::before {\n  content: \"\";\n  position: absolute;\n  left: 12px; top: 50%;\n  width: 8px; height: 8px;\n  margin-top: -4px;\n  border-radius: 50%;\n  background: #cbd5e1; /* unread */\n}\n.toc a:visited { border-left-color: #22c55e; }\n.toc a:visited::before { background: #22c55e; }",
+        "explanation": "You can't add `content` or a background-image conditionally, so the dot exists in every state and only its `background` color flips on `:visited`. The left border-color also changes — both are allowed color properties. This is the canonical pattern: bake the geometry into the base state, animate only color via `:visited`."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Writing :visited after :hover (wrong cascade order), so hover never shows on visited links.",
+        "fix": "Always order the four states L-V-H-A: :link, :visited, :hover, :active. They share specificity, so source order breaks the tie."
+      },
+      {
+        "mistake": "Expecting font-size, text-decoration, background-image, or display changes to apply on :visited.",
+        "fix": "Only color-family properties (color, background-color, border-*-color, outline-color, column-rule-color, SVG fill/stroke, text-decoration-color) work. Put non-color styles in the base/:link rule and express the visited difference as a color change."
+      },
+      {
+        "mistake": "Trying to read visited state in JS via getComputedStyle to personalize the UI.",
+        "fix": "Impossible by design — getComputedStyle always reports the unvisited style. Track navigation yourself (first-party storage / analytics with consent); never rely on :visited for logic."
+      },
+      {
+        "mistake": "Using rgba()/transparent on :visited and assuming it can introduce visible alpha differences.",
+        "fix": "Alpha on :visited is normalized so it can't be used to detect state; design with fully opaque colors and don't depend on alpha-based visited effects."
+      },
+      {
+        "mistake": "Styling :visited on elements without an href (e.g. <a> used as a JS button).",
+        "fix": "Only links with an href match :link/:visited. Give navigational anchors a real href, or use <button> for actions and style state explicitly."
+      }
+    ],
+    "performance": ":visited has a small, well-bounded cost and is almost never a performance problem. The browser does an extra history lookup per link while styling, but the history store is optimized for this. Because the privacy model forces **only color** changes and normalizes rendering, a visited link never triggers a reflow/relayout — its box is identical to the unvisited one. The only work is a repaint of the affected color, which is cheap and does not invalidate layout.\n\nThe one place to be mindful: pages with *tens of thousands* of links (giant link farms, virtualized lists rendered all at once) pay the per-link history check during style recalc. If you see slow style recalc in a flame chart, that's about link count, not `:visited` specifically — virtualize the list. To measure, use the Performance panel and look at 'Recalculate Style' / 'Paint'; `:visited`-only color changes should show paint with no layout. There is no compositor or GPU concern unique to `:visited`."
+  ,
+    "browserCompat": ":visited is Baseline and has been supported in every browser for decades (IE4+, all modern engines) — you can use it unconditionally. What varies is the **privacy restriction**, not the selector: since roughly 2010 all of Chrome/Edge (Blink), Firefox (Gecko), and Safari (WebKit) restrict it to color properties and make `getComputedStyle` report unvisited values. Treat 'color-only + JS lies' as universal.\n\nNotable 2024+ change: Chromium introduced **partitioned :visited history** — a link is shown as visited only if it was visited from the same top-level site and frame origin, closing cross-site inference. Firefox and Safari have long had their own partitioning/strict behaviors. Mobile Safari behaves like desktop WebKit here. Don't invent finer-grained support claims; if you need exact property-allowlist details for an edge case, check the current spec/caniuse, but for everyday use: `:visited` works everywhere and only colors apply."
+  ,
+    "bestPractices": [
+      "Order link states L-V-H-A (:link, :visited, :hover, :active) so cascade ties resolve correctly.",
+      "Express the visited difference as a COLOR change only (color, background-color, border-*-color, text-decoration-color); bake geometry/decoration into the base state.",
+      "Always set a :visited color when you customize :link — otherwise visited links fall back to the browser default and may clash with your palette.",
+      "Use fully opaque colors for :visited; don't rely on alpha differences (they're normalized for privacy).",
+      "Ensure visited vs. unvisited differ by more than color alone for accessibility (also vary underline color/weight in the base) and keep adequate contrast.",
+      "Never use :visited for application logic or try to read it in JS — track navigation server-side or in first-party storage with consent.",
+      "Only apply :visited to real anchors with an href; use <button> for actions instead of faking links.",
+      "Test the visited appearance by actually visiting the URLs (or use a profile with history) since devtools may not preview it reliably."
+    ],
+    "relatedConcepts": ["pc-link", "pc-hover", "pc-active", "pc-focus", "specificity", "pe-before-after"],
+    "exercises": [
+      "Build a nav with four anchors and style all four link states in correct LVHA order; verify hover still works after a link is visited.",
+      "Take a link that uses `text-decoration: underline` and make only the underline change color on :visited (without changing the line itself).",
+      "Create a table-of-contents where each visited item gets a green left border and a green status dot, with the dot present (gray) in the unvisited state.",
+      "Prove the privacy model: log `getComputedStyle(link).color` for a link you have and haven't visited and observe they're identical.",
+      "Refactor a design that (incorrectly) tried `a:visited { font-weight: bold; background-image: ... }` into an equivalent color-only :visited treatment.",
+      "Scope :visited so it only applies inside `.content` and never affects the site nav or buttons-styled-as-links."
+    ],
+    "miniChallenge": {
+      "prompt": "Style a reading list so unvisited items are blue with a hollow circle marker and visited items are purple with a filled purple circle and a purple underline. The marker must exist in BOTH states (only its fill changes) and the underline must always be present (only its color changes on visit). Order the states correctly.",
+      "starterHtml": "<ul class=\"reading\">\n  <li><a href=\"https://example.com/1\">Why CSS cascades</a></li>\n  <li><a href=\"https://example.com/2\">Understanding specificity</a></li>\n  <li><a href=\"https://example.com/3\">The box model, really</a></li>\n</ul>",
+      "starterCss": ".reading { list-style: none; padding: 0; }\n.reading a {\n  position: relative;\n  display: inline-block;\n  padding-left: 22px;\n  text-decoration: underline;\n  /* TODO: marker, base color, states */\n}",
+      "solution": ".reading { list-style: none; padding: 0; }\n.reading a {\n  position: relative;\n  display: inline-block;\n  padding-left: 22px;\n  text-decoration: underline;\n  text-underline-offset: 2px;\n}\n.reading a::before {\n  content: \"\";\n  position: absolute;\n  left: 0; top: 50%;\n  width: 10px; height: 10px;\n  margin-top: -5px;\n  border-radius: 50%;\n  border: 2px solid currentColor;\n  background: transparent; /* hollow when unvisited */\n}\n.reading a:link    { color: #2563eb; text-decoration-color: #93c5fd; }\n.reading a:visited { color: #7c3aed; text-decoration-color: #7c3aed; }\n.reading a:visited::before { background: #7c3aed; border-color: #7c3aed; }\n.reading a:hover   { color: #1d4ed8; }\n.reading a:active  { color: #be123c; }",
+      "hint": "The circle and underline must be in the base/:link rule; on :visited you may only flip COLORS (text-decoration-color, the marker's background and border-color)."
+    },
+    "cheatSheet": [
+      {"item": "a:visited { color: purple; }", "note": "The one property that always works."},
+      {"item": "L-V-H-A order", "note": ":link, :visited, :hover, :active — equal specificity, source order wins."},
+      {"item": "Allowed props", "note": "color, background-color, border-*-color, outline-color, column-rule-color, fill, stroke, text-decoration-color."},
+      {"item": "Ignored on :visited", "note": "font-*, display, background-image, content, width/height, text-decoration-line — anything non-color."},
+      {"item": "getComputedStyle lies", "note": "Always returns the unvisited style; no JS can read visited state."},
+      {"item": "Matches by URL", "note": "Two anchors to the same visited URL both get :visited."},
+      {"item": "Needs href", "note": "Only <a>/<area>/<link> with href match :link/:visited."},
+      {"item": "No alpha trick", "note": "Alpha on :visited is normalized; can't leak state."},
+      {"item": "Partitioned (2024+)", "note": "Chrome shows visited only if visited from this same site/frame."}
+    ],
+    "summary": "- `:visited` styles links already in the user's history; it's mutually exclusive with `:link` and matches by URL (needs an `href`).\n- For privacy, only **color** properties apply (color, background/border/outline/column-rule color, SVG fill/stroke, text-decoration-color); everything else is silently ignored.\n- `getComputedStyle` always reports the *unvisited* style and there's no API to read visited state — never use `:visited` for logic.\n- Order states **L-V-H-A** so equal-specificity ties resolve and hover/active still win on visited links.\n- Pattern: bake geometry/decoration into the base state, express the visited difference as a color change; modern browsers also partition visited history per site."
+  },
+  "demos": ["live-editor"]
+}

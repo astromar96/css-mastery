@@ -1,0 +1,167 @@
+{
+  "id": "pc-where",
+  "category": "pseudo",
+  "title": ":where()",
+  "icon": "0️⃣",
+  "level": "advanced",
+  "summary": "A functional pseudo-class that matches any selector in its list but always contributes zero specificity.",
+  "tags": ["where", "specificity", "pseudo-class", "selector-list", "forgiving", "zero-specificity"],
+  "sections": {
+    "definition": ":where() is a functional pseudo-class that takes a comma-separated list of selectors and matches an element if the element matches *any* of them. In that sense it behaves exactly like :is() — it's pure syntactic compression for an OR-list of selectors.\n\nThe one thing that makes :where() special — and the entire reason it exists separately from :is() — is that **it always contributes zero to specificity**. No matter how heavy the selectors inside it are (`#id`, `.a.b.c`, `[data-x]`), the whole `:where(...)` part counts as (0,0,0). The element still has to match, but the rule's weight is unaffected by what's inside the parentheses.\n\nThink of it as a way to *group selectors without paying for them*. `:where(.a, .b, .c) p` reads like \"a `p` inside any of .a/.b/.c\", but the `.a/.b/.c` portion adds nothing to specificity — only the `p` (one type, 0,0,1) counts.\n\nLike `:is()`, `:where()` also uses **forgiving selector parsing**: an invalid or unsupported selector inside the list is simply ignored instead of invalidating the entire rule.",
+    "whyItExists": "Before :where(), library and design-system authors faced a dilemma. To target nested elements you needed compound or descendant selectors, but every class, id, and attribute you added *raised* specificity. A reset like `.prose h1, .prose h2, .prose p { ... }` forced (0,1,1) on every consumer, meaning app authors had to fight back with equal-or-higher specificity (or `!important`) just to override a default. This is the classic 'specificity arms race'.\n\nThe pre-:where() workarounds were all bad: chain `:not(#nope)` hacks to zero things out, lean on `!important`, or restructure HTML to avoid nesting. None expressed intent and all created brittle, hard-to-override CSS.\n\n:where() solves this cleanly. Authors can write expressive grouped selectors for **defaults, resets, and base layers** that consumers can override with the simplest possible selector — even a single class. It pairs perfectly with `@layer` (cascade layers) to build CSS that is easy to theme and extend without specificity wars.",
+    "howItWorks": "The selector engine treats `:where(S1, S2, ...)` as a match test: an element matches the compound containing `:where()` if it matches the rest of the compound AND matches at least one selector in the list. So far this is identical to `:is()`.\n\nThe divergence is in **specificity calculation**. CSS specificity is a triple (a, b, c) = (ids, classes/attributes/pseudo-classes, types/pseudo-elements). For `:is()`, the engine replaces the pseudo-class with the specificity of its *most specific* argument. For `:where()`, the engine substitutes **(0, 0, 0)** unconditionally. The arguments are still parsed and matched; they just contribute nothing to the weight.\n\nKey mechanics to keep precise:\n- **Specificity is the only difference** between `:is()` and `:where()`. Matching semantics, forgiving parsing, and the fact that the selector applies to the subject of the surrounding compound are all the same.\n- **Forgiving parse**: the argument is a `<forgiving-selector-list>`. Unknown/invalid selectors are dropped silently; the rest of the list and the rule still work. (Note: this differs from `:has()`, whose argument is *not* forgiving in the current spec.)\n- **Specificity is computed at parse time, per rule**, not per matched element. `:where(#sidebar) a` always has the specificity of `a` alone, regardless of which element matched.\n- **It does not change the cascade order, source order, layers, or inheritance** — only the specificity component of one selector.",
+    "syntax": [
+      {
+        "caption": "Basic form: group selectors with zero added specificity",
+        "lang": "css",
+        "code": "/* The whole :where() counts as 0,0,0 */\n:where(article, .post, #main) p {\n  line-height: 1.6;\n}\n\n/* Specificity of the rule above = specificity of `p` = (0,0,1) */\n/* Any single class can override it: */\n.lead {\n  line-height: 1.2; /* (0,1,0) wins easily */\n}"
+      },
+      {
+        "caption": ":where() vs :is() specificity side by side",
+        "lang": "css",
+        "code": "/* :is() takes the MOST specific argument -> #id => (1,0,0) for the :is part */\n:is(#main, .box) a { color: red; }   /* total: (1,0,1) */\n\n/* :where() always contributes (0,0,0) */\n:where(#main, .box) a { color: blue; } /* total: (0,0,1) */\n\n/* So a plain `a.link` (0,1,1) beats the :where rule but not the :is one */\na.link { color: green; }"
+      },
+      {
+        "caption": "Zero-specificity reset inside a cascade layer",
+        "lang": "css",
+        "code": "@layer reset, components, app;\n\n@layer reset {\n  :where(ul, ol)[role=\"list\"] {\n    list-style: none;\n    margin: 0;\n    padding: 0;\n  }\n}"
+      },
+      {
+        "caption": "Forgiving list: unknown selector is ignored, rule still applies",
+        "lang": "css",
+        "code": "/* ::unsupported-pseudo is dropped; .valid still matches */\n:where(.valid, ::unsupported-pseudo, :nonsense) span {\n  font-weight: 700;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":where(<forgiving-selector-list>)",
+        "values": "any comma-separated list of complex selectors",
+        "description": "Matches if the element matches any selector in the list. Invalid entries are ignored."
+      },
+      {
+        "name": "specificity contribution",
+        "values": "always (0,0,0)",
+        "description": "The :where() block adds nothing to the rule's specificity, regardless of its contents."
+      },
+      {
+        "name": "nesting :where()",
+        "values": ":where(:where(.a) .b)",
+        "description": "Legal and still zero. Anything nested inside :where() also contributes zero specificity."
+      },
+      {
+        "name": ":where() containing :is()",
+        "values": ":where(:is(#x)) p",
+        "description": "Outer :where() forces zero even though :is(#x) would normally be (1,0,0). The whole thing is (0,0,1) from `p`."
+      },
+      {
+        "name": "forgiving parsing",
+        "values": "invalid selectors dropped",
+        "description": "Unlike a normal selector list, one bad selector does not invalidate the entire rule."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Specificity (a,b,c) of the same selector wrapped in :is() vs :where()",
+        "ascii": "Selector                         a   b   c   notes\n--------------------------------------------------------------\n#main .box a                     1   1   1   raw, no function\n:is(#main, .box) a               1   0   1   takes #main (most\n                                             specific arg)\n:where(#main, .box) a            0   0   1   :where() => 0,0,0\n                                             only `a` counts\n--------------------------------------------------------------\nKey: a=ids  b=classes/attrs/pseudo-classes  c=types/elements"
+      },
+      {
+        "caption": "Override flow: a low-specificity :where() default loses to a single class",
+        "ascii": "  :where(.theme) .btn { color: gray }     specificity (0,1,0)\n            |\n            v   (consumer adds one class)\n  .btn--primary { color: blue }            specificity (0,1,0)\n            |\n            +-- same specificity? -> SOURCE ORDER decides\n            |\n            v   (or bump the class chain)\n  .btn.btn--primary { color: blue }        (0,2,0) ALWAYS wins\n\n  Without :where(), the default would be (0,2,0) and the\n  consumer would need (0,3,0)+ or !important to win. ----+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does :where() do, and how is it different from :is()?",
+        "a": "Both `:where()` and `:is()` take a forgiving selector list and match an element if it matches any selector in the list — so they're identical in *matching* behavior. The single difference is **specificity**: `:is()` adopts the specificity of its most specific argument, while `:where()` always contributes **(0,0,0)**. So `:is(#id)` can make a selector heavy, but `:where(#id)` never adds weight — only the rest of the compound counts.",
+        "level": "junior"
+      },
+      {
+        "q": "Calculate the specificity of `:where(#a) .b:hover` and explain.",
+        "a": "Work through the triple (ids, classes/attrs/pseudo-classes, types/pseudo-elements):\n- `:where(#a)` contributes **(0,0,0)** — the `#a` inside is ignored for specificity.\n- `.b` is a class → (0,1,0).\n- `:hover` is a pseudo-class → (0,1,0).\n\nTotal = **(0,2,0)**. The `#a` looks scary but adds nothing. A common interview trap is to count the id; the whole point of `:where()` is that you don't.",
+        "level": "mid"
+      },
+      {
+        "q": "You're authoring a design system. How would you use :where() with @layer so consumers can override defaults without an arms race?",
+        "a": "Two complementary tools attack the same problem from different angles:\n\n1. **`:where()` flattens specificity** so your base styles sit at the lowest possible weight (often 0,0,0 or 0,0,1). Example: `:where(.ds-card) :where(h2, h3) { margin: 0 }`. A consumer's plain `.card-title` (0,1,0) beats it.\n\n2. **`@layer` controls cascade precedence independently of specificity.** Put resets/defaults in an early layer (`@layer reset, components, app;`). Anything in a later layer beats anything in an earlier layer *regardless of specificity*.\n\nUsed together: ship defaults in a low layer using `:where()` so that even within a layer they're trivially overridable, and let consumer styles live in a later layer. This eliminates `!important` and deep selector chains. The staff-level nuance: layers handle *cross-bucket* precedence; `:where()` handles *intra-bucket* (same-layer) tie-breaking. You usually want both.",
+        "level": "senior"
+      },
+      {
+        "q": "Given the forgiving nature of :where(), when can that bite you, and how does it compare to :has() and old selector lists?",
+        "a": "Forgiving parsing is a double-edged sword. The upside: `:where(.a, ::future-pseudo)` keeps working in old browsers because the unknown pseudo is dropped rather than killing the rule (unlike a plain `.a, ::future-pseudo` list, where one invalid selector historically invalidated the whole list in the old grammar). The downside: **typos fail silently**. `:where(.btn, .buton)` won't error — `.buton` just never matches and you may not notice the missing styles.\n\nComparison points a senior should know:\n- `:is()` is *also* forgiving — same trade-off.\n- `:has()` is **not** forgiving in the current spec: an invalid selector inside `:has()` invalidates the rule. So you can't rely on the same graceful degradation there.\n- Mitigation: lean on linters/build-time validation since the browser won't warn you. Don't put critical, must-match selectors behind forgiving lists if a silent miss would be catastrophic.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Zero-specificity defaults overridden by one class",
+        "html": "<div class=\"card\">\n  <h2 class=\"card-title\">Default heading</h2>\n  <p>Body text inside the card.</p>\n</div>\n<div class=\"card highlight\">\n  <h2 class=\"card-title\">Overridden heading</h2>\n  <p>Body text inside the card.</p>\n</div>",
+        "css": ".card { padding: 1rem; border: 1px solid #ccc; margin-bottom: 1rem; }\n\n/* Default: heading is gray. :where(.card) adds ZERO specificity, */\n/* so the whole selector weighs only as much as `h2` => (0,0,1). */\n:where(.card) h2 { color: #888; }\n\n/* A single class (0,1,0) easily beats the (0,0,1) default. */\n.card-title { color: #0a7d33; }\n\n/* And a context tweak with one more class still wins cleanly. */\n.highlight .card-title { color: #b30059; }",
+        "explanation": "Notice the gray default never has to be fought with `!important`. Because `:where(.card)` contributes nothing, `.card-title` (a lone class) overrides it. Compare what happens if you change `:where(.card)` to `.card` — now the default is (0,1,1) and `.card-title` (0,1,0) would *lose* on source order alone for the same property, forcing a heavier selector."
+      },
+      {
+        "title": ":where() vs :is() shown live",
+        "html": "<nav class=\"menu\" id=\"primary\">\n  <a href=\"#\" class=\"link\">Home</a>\n  <a href=\"#\" class=\"link\">About</a>\n</nav>",
+        "css": "/* :is(#primary) => (1,0,1): the id is counted */\n:is(#primary) a { color: crimson; }\n\n/* :where(#primary) => (0,0,1): the id is ignored */\n:where(#primary) a { color: teal; }\n\n/* A plain class on the link: (0,1,1) */\na.link { color: rebeccapurple; }",
+        "explanation": "Both `:is` and `:where` rules match the same anchors. The links render **rebeccapurple**: `a.link` (0,1,1) beats the `:where(#primary) a` rule (0,0,1) but would *lose* to the `:is(#primary) a` rule (1,0,1) — except `:is` is overridden here because... it isn't: re-read carefully. `a.link` (0,1,1) loses to `:is(#primary) a` (1,0,1) since 1>0 in the id slot. The winning color is decided by the highest specificity rule that sets `color`: `:is(#primary) a` at (1,0,1). Swap `:is` to `:where` and `a.link` takes over. This is the exact mental model interviewers probe."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming :where() changes whether an element matches (e.g. thinking it's 'looser' matching than a plain selector).",
+        "fix": "Matching is identical to :is() and to writing the selectors out. :where() only zeroes specificity — it never expands or restricts what matches."
+      },
+      {
+        "mistake": "Counting the ids/classes inside :where() when calculating specificity during an interview or debugging.",
+        "fix": "Treat the entire :where(...) as (0,0,0). Only the selectors *outside* the :where() add to the triple."
+      },
+      {
+        "mistake": "Relying on forgiving parsing and not noticing a typo'd selector silently dropped, leaving styles unapplied.",
+        "fix": "Lint your CSS. Because :where()/:is() never throw on bad selectors, validate selector names in CI rather than trusting the browser to flag them."
+      },
+      {
+        "mistake": "Using :where() to make important base styles 'always lose', then being unable to make a rule stick when you actually need higher priority.",
+        "fix": "Reserve :where() for defaults/resets you WANT to be easy to override. For rules that must hold, use normal specificity or place them in a later @layer."
+      }
+    ],
+    "performance": ":where() has no meaningful runtime cost beyond ordinary selector matching. Selector matching happens during style resolution (the cascade/recalc-style phase), not during layout or paint, so :where() never directly triggers reflow or repaint — it only affects which rules win and at what specificity.\n\nThe expansion of a large list is the only thing to watch: `:where(a, b, c, ..., z) .child` is conceptually equivalent to N descendant selectors, and selector matching in browsers is evaluated right-to-left, so a giant list combined with a broad key selector (like a bare element or `*`) can mean more candidate matching work on big DOMs. In practice this is negligible for typical lists; it only matters if you generate enormous machine-built selector lists.\n\nTo measure: use DevTools Performance panel and look at 'Recalculate Style' time, or the 'Selector Stats' feature in Chrome DevTools to see slow selectors. If a :where() rule shows up, the fix is the same as for any selector — tighten the key (rightmost) selector, not the :where() list itself. There's no specificity-related perf penalty; specificity is computed once at parse time.",
+    "browserCompat": ":where() is **Baseline: Widely available**. It shipped in all major engines back in 2021 — Chrome/Edge 88, Firefox 78, and Safari 14 — so as of 2026 you can use it without fallbacks in any evergreen target, including iOS/iPadOS Safari 14+.\n\nNotes and quirks:\n- Very early Safari 14.0 had some edge-case bugs around forgiving parsing in selector lists; Safari 14.1+ is solid. If you support truly ancient Safari, sanity-check, but this is rarely relevant in 2026.\n- The forgiving-selector-list behavior is interoperable across modern engines for :where()/:is(). (Remember :has() is the odd one out — non-forgiving.)\n- No vendor prefixes are or were ever needed. If you need to support a pre-2021 browser, there is no polyfill that reproduces zero-specificity; you'd have to hand-write equivalent low-specificity selectors. Always verify current edge cases on caniuse.com / MDN before shipping to legacy.",
+    "bestPractices": [
+      "Use :where() for resets, normalize layers, and design-system defaults you want consumers to override trivially.",
+      "Pair :where() with @layer: layers decide cross-bucket precedence, :where() flattens specificity within a bucket. Use both for override-friendly systems.",
+      "Reach for :is() (not :where()) when you actually WANT the grouped selector to carry specificity weight.",
+      "Keep the rightmost (key) selector outside :where() meaningful and specific; that's what drives match performance and intent.",
+      "Don't hide must-match selectors behind forgiving lists — add a linter so silent drops from typos get caught.",
+      "Prefer :where(...) over hacks like :not(#\\9) or chained classes for deliberately lowering specificity.",
+      "Document why a rule uses :where() (e.g. a comment '// zero specificity so app can override') — future readers won't otherwise know it's intentional.",
+      "Avoid wrapping the whole selector in :where() if you then need !important to win; that's a sign you wanted specificity, not zero."
+    ],
+    "relatedConcepts": ["pc-is", "pc-not", "pc-has", "specificity", "cascade-layers", "selectors"],
+    "exercises": [
+      "Write a rule that styles `p` inside `article`, `.post`, or `#main` with line-height 1.6, such that any single class can override the line-height. Then verify by adding a `.tight` class that wins.",
+      "Compute by hand the specificity of: `:where(.a, #b) ul li`, `:is(.a, #b) ul li`, and `.a ul li`. Confirm in DevTools.",
+      "Build a 3-layer setup (`@layer reset, components, app;`) where a `:where()`-based reset zeroes list styling, a component layer restores it, and the app layer overrides one property with a single class.",
+      "Take an existing stylesheet that uses `!important` to override a vendor default, and refactor the default to use :where() so the !important can be removed.",
+      "Demonstrate forgiving parsing: write `:where(.real, ::totally-fake)` and prove `.real` still matches while the rule doesn't error.",
+      "Create a nested case `:where(:is(#x, .y)) a` and explain why the whole thing is (0,0,1)."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a tiny themeable button system. Ship a base `.btn` default text color using a :where()-wrapped theme container so that a consumer can recolor a specific button with a single utility class — no !important, no deep selector chains. The default theme color should be gray; the primary button should end up blue.",
+      "starterHtml": "<div class=\"theme\">\n  <button class=\"btn\">Default</button>\n  <button class=\"btn btn-primary\">Primary</button>\n</div>",
+      "starterCss": ".btn {\n  padding: 0.5rem 1rem;\n  border: 1px solid currentColor;\n  border-radius: 6px;\n  background: white;\n}\n\n/* TODO: default text color via a zero-specificity theme selector */\n\n/* TODO: primary override with a single class */",
+      "solution": ".btn {\n  padding: 0.5rem 1rem;\n  border: 1px solid currentColor;\n  border-radius: 6px;\n  background: white;\n}\n\n/* Zero-specificity default: :where(.theme) adds (0,0,0), */\n/* so the rule weighs only as much as `.btn` => (0,1,0). */\n:where(.theme) .btn {\n  color: #888;\n}\n\n/* A single utility class is also (0,1,0); because it comes later */\n/* in source order it wins. If you wanted it to win regardless of */\n/* order, you'd use .btn.btn-primary (0,2,0). */\n.btn-primary {\n  color: #1565c0;\n}",
+      "hint": "Wrap the theme container in :where() so its class doesn't add specificity — then the .btn default and the .btn-primary override are at the same weight and source order (or a tiny bump) decides."
+    },
+    "cheatSheet": [
+      {"item": ":where(S1, S2) X", "note": "Matches X under any of S1/S2; the :where() part is always (0,0,0)."},
+      {"item": ":where(#id) === (0,0,0)", "note": "Ids/classes/attrs inside :where() never count toward specificity."},
+      {"item": ":is() vs :where()", "note": "Same matching; :is() keeps most-specific arg's weight, :where() forces zero."},
+      {"item": "Forgiving list", "note": "Invalid selectors inside :where()/:is() are dropped, not fatal. (:has() is NOT forgiving.)"},
+      {"item": ":where(...) + @layer", "note": "Layers = cross-bucket order; :where() = flatten specificity within a bucket. Use together."},
+      {"item": "Good for", "note": "Resets, normalize, design-system defaults you want easily overridden."},
+      {"item": "Specificity timing", "note": "Computed once at parse time per rule, not per matched element."},
+      {"item": "Baseline", "note": "Widely available since 2021 (Chrome/Edge 88, FF 78, Safari 14). No prefix."}
+    ],
+    "summary": "- `:where()` matches like `:is()` (any selector in the list) but **always contributes zero specificity**.\n- Everything inside `:where(...)` counts as (0,0,0); only selectors outside it add weight.\n- It's the clean tool for resets, normalize, and design-system defaults that consumers should override with the simplest possible selector.\n- Pair it with `@layer`: layers control precedence across buckets, `:where()` flattens specificity within a bucket.\n- The selector list is *forgiving* — invalid entries are dropped silently, so lint to catch typos. (`:has()` is not forgiving.)\n- Baseline widely available since 2021; no prefixes or fallbacks needed in 2026."
+  },
+  "demos": ["live-editor"]
+}

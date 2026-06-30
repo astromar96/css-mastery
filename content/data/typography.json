@@ -1,0 +1,190 @@
+{
+  "id": "typography",
+  "category": "core",
+  "title": "Fonts & Typography",
+  "icon": "🔤",
+  "level": "intermediate",
+  "summary": "Master web fonts, the font shorthand, fluid sizing, vertical rhythm, and zero-layout-shift loading with font-display.",
+  "tags": ["typography", "fonts", "font-face", "variable-fonts", "line-height", "fluid-type"],
+  "sections": {
+    "definition": "Typography in CSS is the set of properties that control how text *looks* and *reads*: which typeface is used, how big the glyphs are, how much space sits between lines and letters, and how the browser falls back when your preferred font is missing or still loading.\n\nThe key building blocks are `font-family` (the typeface and its fallback stack), `font-size`, `font-weight`, `font-style`, `line-height`, `letter-spacing`, and the `font` shorthand that bundles several of them. On top of that sits the *font loading layer* — `@font-face`, `font-display`, and variable fonts — which decides which bytes get downloaded and what the user sees while they wait.\n\nThe subtle part is that text rendering isn't purely a styling concern. Every glyph carries its own metrics (ascent, descent, line gap), so `line-height` and box height interact with the font file itself. Getting typography right means understanding both the declarative properties *and* the underlying font metrics that the browser reads from the font binary.",
+    "whyItExists": "In the early web you could only use fonts the user already had installed — `font-family` was effectively a list of hopeful guesses (`Arial, Helvetica, sans-serif`). Designers who wanted a specific typeface baked text into images, which broke selection, search, accessibility, and responsiveness.\n\n`@font-face` (specced in CSS2, made practical by WOFF around 2010) solved this by letting a site *ship* a font file the browser downloads. That created a new problem: a 100–300 KB font blocks the first meaningful paint, so users stared at invisible text (FOIT) or watched it swap (FOUT). `font-display` was added to give authors explicit control over that trade-off.\n\nVariable fonts (OpenType 1.8, ~2017) then collapsed many weight/width/slant files into one binary you interpolate along axes, cutting requests and bytes. Modern fluid type (`clamp()`) and the `system-ui` keyword round out the toolkit so that text scales smoothly across devices without dozens of media-query breakpoints.",
+    "howItWorks": "When the browser builds the render tree, each text node needs a resolved font. The resolution flow is:\n\n1. **Match the family.** The browser walks `font-family` left to right. For each name it checks `@font-face` rules and installed system fonts, also filtering by the requested `font-weight`, `font-style`, and `font-stretch` so it picks the closest face. The first name that has a usable face wins; otherwise it falls to the next, ending at the generic (`serif`, `sans-serif`, etc.).\n2. **Trigger the download.** A matched `@font-face` whose `src` isn't cached starts a fetch. Crucially, the fetch only starts when an element *actually uses* that face — fonts are lazy. `font-display` governs the timeline: a *block period* (text invisible) then a *swap period* (fallback shown, swapped when ready).\n3. **Compute size & metrics.** `font-size` resolves against the parent's computed size for `em`/`%`, against the root for `rem`. The browser reads the font's `unitsPerEm`, ascent, descent, and line-gap metrics to build the *content area* and the *line box*.\n4. **Lay out lines.** `line-height` sets the line box height; the difference between line-height and the content area is split into half-leading above and below each line. `letter-spacing` and `word-spacing` add tracking. Then `text-align`, `white-space`, and `overflow-wrap` decide line breaks.\n5. **Paint glyphs**, applying `color`, `text-decoration`, `text-shadow`, and `font-feature-settings`/`font-variation-settings` for OpenType features.\n\nChanging a font-related property that affects metrics or wrapping (size, family, weight, line-height) forces *layout*; changing only `color` or `text-shadow` is paint-only.",
+    "syntax": [
+      {
+        "caption": "Declaring a custom font with @font-face and using it",
+        "lang": "css",
+        "code": "@font-face {\n  font-family: \"Inter\";\n  src: url(\"/fonts/inter.woff2\") format(\"woff2\");\n  font-weight: 100 900;        /* variable weight range */\n  font-style: normal;\n  font-display: swap;          /* show fallback, swap when ready */\n}\n\nbody {\n  font-family: \"Inter\", system-ui, -apple-system, \"Segoe UI\",\n               Roboto, Helvetica, Arial, sans-serif;\n  font-size: 1rem;\n  line-height: 1.5;\n}"
+      },
+      {
+        "caption": "The font shorthand (size and family are mandatory; order matters)",
+        "lang": "css",
+        "code": "/* font: [style] [variant] [weight] [stretch] size[/line-height] family */\np {\n  font: italic small-caps 700 condensed 1rem/1.6 \"Inter\", sans-serif;\n}\n\n/* Minimal valid form — size and family only */\nh1 { font: 2.5rem \"Inter\", sans-serif; }\n\n/* System font keyword (uses the OS UI font) */\nbutton { font: menu; }"
+      },
+      {
+        "caption": "Fluid type and OpenType features",
+        "lang": "css",
+        "code": "h1 {\n  /* min 1.75rem, scales with viewport, max 3rem */\n  font-size: clamp(1.75rem, 1.2rem + 2.5vw, 3rem);\n  line-height: 1.1;\n  text-wrap: balance;          /* even ragged headline lines */\n}\n\n.price {\n  font-variant-numeric: tabular-nums;   /* aligned digits */\n  font-feature-settings: \"ss01\" 1;       /* stylistic set 1 */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "font-family",
+        "values": "<custom name> | serif | sans-serif | monospace | cursive | fantasy | system-ui | ui-serif | ui-monospace | math | emoji",
+        "description": "Ordered fallback stack. The browser uses the first family that has a usable, metric-matching face; always end with a generic keyword."
+      },
+      {
+        "name": "font-size",
+        "values": "<length> | <percentage> | xx-small…xx-large | smaller | larger | math",
+        "description": "Sets the em size. Prefer rem for accessibility (respects the user's root font size); px ignores user zoom-of-base preferences."
+      },
+      {
+        "name": "font-weight",
+        "values": "normal | bold | bolder | lighter | 1–1000",
+        "description": "Numeric weight. `bolder`/`lighter` are relative to the inherited weight. Variable fonts accept any value in their declared range."
+      },
+      {
+        "name": "line-height",
+        "values": "normal | <number> | <length> | <percentage>",
+        "description": "Line box height. Use a unitless number (e.g. 1.5) so children inherit the multiplier, not a fixed computed length."
+      },
+      {
+        "name": "font-display",
+        "values": "auto | block | swap | fallback | optional",
+        "description": "Controls FOIT/FOUT behaviour during font load. `swap` shows fallback immediately; `optional` avoids layout shift on slow networks."
+      },
+      {
+        "name": "letter-spacing / word-spacing",
+        "values": "normal | <length>",
+        "description": "Adds tracking between characters/words. Often slightly negative for large display headings; avoid on body copy for readability."
+      },
+      {
+        "name": "text-wrap",
+        "values": "wrap | nowrap | balance | pretty | stable",
+        "description": "`balance` evens out lines in short blocks (headings); `pretty` avoids orphans/widows in body text. Both are progressive enhancements."
+      },
+      {
+        "name": "font-variation-settings",
+        "values": "normal | <axis-tag> <number> [, …]",
+        "description": "Low-level control of variable-font axes (`wght`, `wdth`, `slnt`, `opsz`, custom). Prefer high-level props when they exist; this for custom axes."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Anatomy of a line box: how font metrics build line-height",
+        "ascii": "  line-height: 1.5  (computed = 1.5 * font-size = 24px @16px)\n\n  +------------------------------------------+  <- top of line box\n  |   half-leading (4px)                     |\n  |  ----------------------------- ascent    |\n  |  Hxy  cap-height                         |\n  |  ----  baseline ------------------------ |  font-size = 16px\n  |   gjp  descent                           |  content area\n  |   half-leading (4px)                     |\n  +------------------------------------------+  <- bottom of line box\n        leading = line-height - font-size = 8px\n        split into 4px above + 4px below"
+      },
+      {
+        "caption": "font-family fallback resolution order",
+        "ascii": "font-family: \"Inter\", system-ui, sans-serif;\n\n  \"Inter\" available?\n      |  yes -> use Inter (download if @font-face)\n      |  no\n      v\n  system-ui available?\n      |  yes -> use OS UI font\n      |  no\n      v\n  sans-serif  (generic, always resolves)\n\n  Note: matching also filters by weight/style/stretch,\n  so a missing 700 face can fall back per-glyph."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between `font-display: swap` and `font-display: optional`, and when would you choose each?",
+        "a": "Both control what happens while a web font downloads.\n\n- **`swap`** uses a near-zero block period and an *infinite* swap period: the fallback font renders immediately, and the web font swaps in whenever it arrives — even seconds later. This guarantees text is always visible (good for content/SEO) but causes a layout shift / flash (FOUT) when the swap happens, which can hurt CLS.\n- **`optional`** gives a very short (~100ms) block period and *zero* swap period. The browser shows the web font only if it's already cached or downloads within that tiny window; otherwise it sticks with the fallback for that page load and downloads the font in the background for next time.\n\nUse **`swap`** for brand-critical display type where you must eventually show the real font. Use **`optional`** for body text where avoiding layout shift and a snappy first paint matter more than guaranteeing the exact font on the first visit. To make either feel seamless, pair it with `size-adjust`/`ascent-override` on a fallback `@font-face` so the fallback occupies the same space as the web font (the 'F-mod' / fallback-font-matching technique).",
+        "level": "mid"
+      },
+      {
+        "q": "Why should `line-height` usually be unitless, and what breaks if you use a unit like `em` or `px`?",
+        "a": "A **unitless** `line-height` is inherited as the *factor*, and each descendant multiplies it by *its own* font-size. So `body { line-height: 1.5 }` gives every element a line height proportional to its text — a 32px heading gets 48px, a 16px paragraph gets 24px.\n\nA **unit value** (`px`, `em`, `%`) computes to a fixed length at the point of declaration and *that length* is inherited. `body { line-height: 1.5em }` on a 16px body computes to `24px`, and that literal 24px is passed down. A nested 32px heading then also gets 24px line-height — its lines overlap. `%` and `em` behave the same way because they're resolved to a length before inheritance.\n\nThe rule: use a unitless number for inherited contexts (almost always). Reach for a length only when you deliberately want a fixed, non-scaling line box (rare — e.g. a single-line UI chip where you want exact vertical centering).",
+        "level": "mid"
+      },
+      {
+        "q": "What is a variable font, and how does it change how you structure CSS and font loading?",
+        "a": "A variable font packs an entire family — multiple weights, widths, optical sizes, slants — into a *single* OpenType file with continuous *axes* you interpolate. Standard registered axes are `wght` (weight), `wdth` (width), `slnt` (slant), `ital` (italic), and `opsz` (optical size); fonts can define custom axes too.\n\nImpact on CSS:\n- One `@font-face` with ranges (`font-weight: 100 900; font-stretch: 75% 125%;`) replaces 6–10 separate files, so you make **one** request instead of many — a big perf win, even though that one file is larger than a single static weight.\n- You can set *any* value in range: `font-weight: 437` is valid. High-level props (`font-weight`, `font-stretch`, `font-style: oblique 12deg`) map onto registered axes; `font-variation-settings` reaches custom axes and is the only way to animate them smoothly.\n- `font-optical-sizing: auto` lets the `opsz` axis respond to font-size automatically.\n\nThe staff-level nuance: don't `font-variation-settings` *and* high-level props on the same element unless you mean to — `font-variation-settings` is not additive and overrides the computed axis from `font-weight`. Prefer high-level properties so the cascade and animations behave predictably, and reserve `font-variation-settings` for custom axes.",
+        "level": "senior"
+      },
+      {
+        "q": "Walk me through eliminating font-related layout shift (CLS) end to end on a real page.",
+        "a": "Layout shift from fonts has two sources: (1) the fallback and the web font have different metrics, so when the web font swaps in, line lengths and heights jump; (2) the font arrives late. A staff-level fix tackles both:\n\n1. **Preload the critical font** so it starts downloading early and is likely ready before first paint: `<link rel=\"preload\" href=\"/fonts/inter.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>`. Only preload the 1–2 fonts used above the fold.\n2. **Self-host and use WOFF2** with `font-display: swap` (or `optional`). Self-hosting removes a cross-origin connection and lets you set long cache headers.\n3. **Metric-match the fallback.** Create a fallback `@font-face` that aliases a *local* system font but overrides its metrics to match the web font: `ascent-override`, `descent-override`, `line-gap-override`, and `size-adjust`. Then list it right after the web font. Tools like Fontaine/`@next/font` or the Capsize approach generate these numbers. When the real font swaps in, the box dimensions are identical, so CLS ≈ 0.\n4. **Subset** the font to the glyphs you actually use (`unicode-range` + a subsetting tool) to shrink bytes and download time.\n5. **Measure** with the Layout Shift entries in the Performance panel, the Web Vitals CLS metric, and DevTools' 'Rendering > Layout Shift Regions' overlay; throttle the network to reproduce slow swaps.\n\nThe combination of preload + metric-matched fallback is what actually drives CLS to zero — `font-display` alone only controls *whether* text is visible, not whether it shifts.",
+        "level": "senior"
+      },
+      {
+        "q": "What does the `font` shorthand reset, and why is that a common bug?",
+        "a": "Because `font` is a shorthand, it **resets every sub-property to its initial value** if you don't specify it — including `font-style`, `font-variant`, `font-weight`, `font-stretch`, and importantly `line-height`. So writing `font: 16px Arial;` silently sets `line-height: normal`, `font-weight: normal`, `font-style: normal`, etc., wiping any earlier longhand you set.\n\nThe classic bug: you set `line-height: 1.5` earlier, then later write `font: 14px/1 'X'` or `font: bold 14px 'X'` and your line-height is gone (reset to `normal` in the second case). The fix is to either always set line-height inside the shorthand (`font: 14px/1.5 'X'`) or avoid the shorthand for incremental tweaks and use longhands (`font-size`, `font-family`) which only touch what you name. Note also that `font: 16px Arial` is the *minimum* valid form — size and family are both required, and they must come last in that order.",
+        "level": "junior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Fluid heading with balanced wrapping",
+        "html": "<article class=\"post\">\n  <h1>Designing typography that scales from phone to desktop without breakpoints</h1>\n  <p class=\"lede\">Resize the preview width and watch the heading size and wrapping adapt smoothly.</p>\n  <p>Body copy stays at a comfortable, fixed reading size while the display heading flexes with the viewport.</p>\n</article>",
+        "css": ".post {\n  font-family: system-ui, sans-serif;\n  max-width: 60ch;\n  margin: 1rem auto;\n  padding: 0 1rem;\n  color: #1a1a1a;\n}\n.post h1 {\n  font-size: clamp(1.75rem, 1.1rem + 3vw, 3.25rem);\n  line-height: 1.1;\n  letter-spacing: -0.02em;\n  text-wrap: balance;\n  margin: 0 0 0.5rem;\n}\n.post .lede {\n  font-size: 1.125rem;\n  color: #555;\n  line-height: 1.5;\n}\n.post p {\n  font-size: 1rem;\n  line-height: 1.6;\n  text-wrap: pretty;\n}",
+        "explanation": "Notice that **only the heading** is fluid: `clamp(min, preferred, max)` ties its size to `vw` while clamping at both ends, so it never gets tiny on phones or absurd on wide screens. Body copy stays a fixed `1rem` for stable readability. `max-width: 60ch` caps the measure (line length) near the ideal 45–75 characters. `text-wrap: balance` evens the heading's ragged lines; `text-wrap: pretty` keeps the paragraph from ending in a lonely orphan word. Negative `letter-spacing` tightens large display text — a common pro touch that you'd *never* apply to body copy."
+      },
+      {
+        "title": "Self-hosted variable font with metric-matched fallback",
+        "html": "<div class=\"demo\">\n  <p class=\"thin\">The quick brown fox (weight 200)</p>\n  <p class=\"normal\">The quick brown fox (weight 400)</p>\n  <p class=\"bold\">The quick brown fox (weight 700)</p>\n  <p class=\"custom\">The quick brown fox (weight 537)</p>\n</div>",
+        "css": "/* In production these @font-face blocks load real files.\n   Here we fall back to a system font so the demo renders. */\n@font-face {\n  font-family: \"AppSans\";\n  src: local(\"Helvetica Neue\"), local(\"Arial\");\n  font-weight: 100 900;          /* variable range */\n  font-display: swap;\n}\n/* Metric-matched fallback occupies identical space */\n@font-face {\n  font-family: \"AppSans Fallback\";\n  src: local(\"Arial\");\n  ascent-override: 90%;\n  descent-override: 22%;\n  size-adjust: 107%;\n}\n.demo {\n  font-family: \"AppSans\", \"AppSans Fallback\", sans-serif;\n  max-width: 40ch;\n  margin: 1rem auto;\n}\n.demo p { margin: 0.35rem 0; line-height: 1.4; }\n.thin   { font-weight: 200; }\n.normal { font-weight: 400; }\n.bold   { font-weight: 700; }\n.custom { font-weight: 537; }   /* arbitrary value, only valid for variable fonts */",
+        "explanation": "The single `@font-face` declares a **weight range** (`100 900`), so one file serves every weight — and you can request *any* value in between, like `537`. The second `@font-face` defines a fallback that aliases a local system font but overrides its metrics (`ascent-override`, `descent-override`, `size-adjust`) so it takes up the same vertical and horizontal space as the real font; listing it second in the stack means a swap causes ~zero layout shift. In a real app the `src` would point at a `.woff2` you self-host and `<link rel=preload>`."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Forgetting a generic fallback at the end of `font-family` (e.g. `font-family: \"Inter\";`). If Inter fails to load, the browser uses its default serif and your layout/metrics jump unexpectedly.",
+        "fix": "Always end the stack with a generic keyword and ideally a few real fallbacks: `font-family: \"Inter\", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;`."
+      },
+      {
+        "mistake": "Setting `line-height` with a unit (`line-height: 24px` or `1.5em`) on a parent, then seeing overlapping lines in larger nested text because the fixed length is inherited verbatim.",
+        "fix": "Use a unitless multiplier (`line-height: 1.5`) so each element scales its line box from its own font-size."
+      },
+      {
+        "mistake": "Using `font-size` in `px` everywhere, so users who increase their browser's default font size for accessibility see no change.",
+        "fix": "Set base sizing in `rem` (which scales with the user's root preference) and reserve `px` for hairline borders and tiny fixed UI details."
+      },
+      {
+        "mistake": "Relying on `font-display: swap` alone to fix CLS, then watching the page jump when the web font swaps in because the fallback has different metrics.",
+        "fix": "Add a metric-matched fallback `@font-face` (`size-adjust`, `ascent-override`, `descent-override`) and preload the critical font; `font-display` only controls visibility, not shift."
+      },
+      {
+        "mistake": "Overwriting `line-height`/`font-weight` accidentally with the `font` shorthand, e.g. `font: 14px Arial` resetting an earlier `line-height: 1.6` to `normal`.",
+        "fix": "Include every value you care about in the shorthand (`font: 14px/1.6 Arial`) or use longhand properties for incremental changes."
+      }
+    ],
+    "performance": "Fonts are one of the heaviest render-blocking-by-proxy resources because text can't paint in its final form until the font is matched. Cost model and tactics:\n\n- **Bytes & requests.** A typical static WOFF2 weight is 15–40 KB; a variable font is larger per file (50–150 KB) but replaces many files, so total requests drop. Prefer **WOFF2** (best compression, ~baseline everywhere). **Subset** with `unicode-range` so the browser only fetches the slices it needs (e.g. Latin vs. Cyrillic), and strip glyphs you never use.\n- **Lazy fetching.** A font only downloads when an element actually uses its face. `<link rel=preload as=font crossorigin>` overrides this for above-the-fold fonts so the fetch starts during HTML parse instead of after CSSOM is built.\n- **Layout vs paint.** Changing `font-size`, `font-family`, `font-weight`, `line-height`, `letter-spacing`, or `text-wrap` forces **layout (reflow)** because glyph metrics change line breaks and box sizes. Changing `color`, `text-shadow`, or `font-feature-settings` that don't alter advance widths is **paint-only**. Animating `font-size` is expensive (relayouts every frame) — animate `transform: scale()` for visual zoom instead.\n- **CLS.** The font swap itself shifts layout unless the fallback is metric-matched (`size-adjust`/`*-override`). This is usually the #1 typography perf bug in Core Web Vitals.\n- **Measure.** DevTools Network panel for size/timing, Coverage panel for unused glyphs, Performance panel's Layout Shift entries, and `document.fonts.ready` / the Font Loading API in JS to time when fonts become available.",
+    "browserCompat": "Core typography (`font-family`, `font-size`, `font-weight`, `line-height`, `letter-spacing`, `@font-face`, WOFF2) is universally supported — treat it as Baseline since the mid-2010s. Notes for 2026:\n\n- **Variable fonts** are Baseline across all evergreen browsers and modern mobile Safari; only ancient engines lack them, and a static fallback weight degrades gracefully.\n- **`font-display`** is widely supported everywhere.\n- **`size-adjust` / `ascent-override` / `descent-override` / `line-gap-override`** are supported in Chromium, Firefox, and Safari (Safari gained `size-adjust` later than the others); where unsupported they're simply ignored, so it's safe progressive enhancement.\n- **`text-wrap: balance`** is Baseline (Chromium, Firefox, Safari 17.5+); **`text-wrap: pretty`** is newer — broadly available in Chromium and Safari, with Firefox support arriving more recently. Both are non-breaking enhancements: unsupported browsers just get normal wrapping.\n- **Mobile Safari quirks:** iOS auto-inflates text in some layouts; disable with `-webkit-text-size-adjust: 100%`. Also include `-apple-system`/`BlinkMacSystemFont` before `system-ui` in stacks for older iOS that didn't recognize `system-ui`.\n\nWhen unsure about a cutting-edge property, check caniuse / MDN Baseline rather than assuming.",
+    "bestPractices": [
+      "Always end font stacks with a generic keyword, and put `system-ui, -apple-system, Segoe UI, Roboto` before it for instant, zero-download fallbacks.",
+      "Size text in `rem`, set `line-height` as a unitless number, and constrain measure with `max-width: 60–75ch` for readable body copy.",
+      "Self-host critical fonts as WOFF2, subset them, and `<link rel=preload as=font crossorigin>` only the 1–2 used above the fold.",
+      "Use `font-display: swap` for brand text and `optional` for body, and pair either with a metric-matched fallback (`size-adjust`, `*-override`) to kill CLS.",
+      "Prefer one variable font over many static weights when you use 3+ weights; expose only the weights/axes your design system needs.",
+      "Reach for `clamp()` for fluid display type instead of stacking font-size media queries; keep body copy at a fixed comfortable size.",
+      "Use high-level properties (`font-weight`, `font-stretch`) over `font-variation-settings` except for custom axes, since the shorthand and animations behave more predictably.",
+      "Don't apply tracking (`letter-spacing`) or all-caps to long body text — reserve those for short headings, labels, and buttons where legibility isn't hurt."
+    ],
+    "relatedConcepts": ["units", "colors", "inheritance", "clamp", "fluid-layouts", "logical-properties", "css-variables", "reflow"],
+    "exercises": [
+      "Build a fallback stack for a brand font 'Acme Grotesk' that degrades gracefully to system fonts and a generic, then verify in DevTools (temporarily mistype the font name) that the fallback renders.",
+      "Take a paragraph with `line-height: 24px` on the body and nested headings whose lines overlap; convert to a unitless multiplier and observe the per-element scaling fix.",
+      "Write a `clamp()` for an `<h1>` that is 1.75rem on a 320px viewport and 3rem at 1200px, computing the slope so it scales linearly between those widths.",
+      "Convert three static `@font-face` weights (400/600/700) into a single variable `@font-face` with a weight range, then render text at weight 525 and confirm it interpolates.",
+      "Add `<link rel=preload>` for one font, generate a metric-matched fallback with `size-adjust`/`ascent-override`, and measure CLS before/after with the Performance panel under 'Slow 3G' throttling.",
+      "Style a pricing table so digits align vertically using `font-variant-numeric: tabular-nums`, and compare against proportional figures."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a readable article card. The heading must scale fluidly between 1.5rem and 2.5rem with balanced line wrapping, the body must use an accessible inherited rem/unitless setup, the measure must be capped for readability, and the price must use aligned (tabular) digits. Fill in the incomplete CSS.",
+      "starterHtml": "<article class=\"card\">\n  <h2 class=\"card__title\">A surprisingly long product headline that should wrap nicely</h2>\n  <p class=\"card__body\">This is the supporting body copy. It should be comfortable to read at a fixed, accessible size with generous line spacing and a constrained line length.</p>\n  <p class=\"card__price\">$1,299.00</p>\n</article>",
+      "starterCss": ".card {\n  font-family: system-ui, sans-serif;\n  /* TODO: constrain the reading width */\n  margin: 1rem auto;\n  padding: 1.25rem;\n  border: 1px solid #ddd;\n  border-radius: 12px;\n}\n.card__title {\n  /* TODO: fluid size 1.5rem -> 2.5rem, tight line-height, balanced wrap */\n  margin: 0 0 0.5rem;\n}\n.card__body {\n  /* TODO: accessible size + readable line-height */\n}\n.card__price {\n  font-weight: 700;\n  /* TODO: make the digits align as tabular figures */\n}",
+      "solution": ".card {\n  font-family: system-ui, sans-serif;\n  max-width: 65ch;\n  margin: 1rem auto;\n  padding: 1.25rem;\n  border: 1px solid #ddd;\n  border-radius: 12px;\n}\n.card__title {\n  font-size: clamp(1.5rem, 1.1rem + 2vw, 2.5rem);\n  line-height: 1.15;\n  letter-spacing: -0.01em;\n  text-wrap: balance;\n  margin: 0 0 0.5rem;\n}\n.card__body {\n  font-size: 1rem;\n  line-height: 1.6;\n  text-wrap: pretty;\n  color: #333;\n}\n.card__price {\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n}",
+      "hint": "`clamp(MIN, PREFERRED, MAX)` takes a viewport-relative middle term (mix a rem base with a vw slope), unitless `line-height` inherits as a multiplier, and `font-variant-numeric: tabular-nums` forces fixed-width digits."
+    },
+    "cheatSheet": [
+      {"item": "font-family: \"Inter\", system-ui, sans-serif;", "note": "Always end with a generic; put system-ui fallbacks before it."},
+      {"item": "font: italic 700 1rem/1.5 \"Inter\", sans-serif;", "note": "Shorthand = style weight size/line-height family; resets unset sub-props."},
+      {"item": "line-height: 1.5;", "note": "Unitless so it inherits as a multiplier and scales per element."},
+      {"item": "font-size: clamp(1rem, 0.9rem + 1vw, 1.5rem);", "note": "Fluid type without breakpoints; clamps both ends."},
+      {"item": "@font-face { font-display: swap; }", "note": "Show fallback immediately, swap in web font when ready."},
+      {"item": "font-weight: 100 900; (in @font-face)", "note": "Declares a variable-font weight range; request any value in between."},
+      {"item": "size-adjust / ascent-override / descent-override", "note": "Metric-match a fallback font to eliminate swap-induced CLS."},
+      {"item": "<link rel=preload as=font type=font/woff2 crossorigin>", "note": "Start the fetch early for above-the-fold fonts."},
+      {"item": "text-wrap: balance | pretty;", "note": "balance for headings, pretty for body (avoids orphans)."},
+      {"item": "font-variant-numeric: tabular-nums;", "note": "Equal-width digits for tables, prices, timers."},
+      {"item": "max-width: 60–75ch;", "note": "Caps line length (measure) at the readable range."},
+      {"item": "-webkit-text-size-adjust: 100%;", "note": "Stops iOS Safari auto-inflating text."}
+    ],
+    "summary": "- **Family resolution is a fallback walk**: list real fonts then a generic, and matching also filters by weight/style/stretch.\n- **Unitless `line-height` + `rem` sizing** give scalable, accessible text; unit line-heights inherit a fixed length and break nesting.\n- **The `font` shorthand resets every sub-property** you omit (including line-height) — include what you need or use longhands.\n- **Variable fonts** collapse many weights into one file with continuous axes; use high-level props, drop to `font-variation-settings` only for custom axes.\n- **Zero-CLS fonts = preload + WOFF2 + subset + metric-matched fallback**; `font-display` controls visibility, not shift.\n- **Fluid type via `clamp()`** and `text-wrap: balance/pretty` are the modern way to scale and refine text without breakpoint sprawl."
+  },
+  "demos": ["live-editor"]
+}

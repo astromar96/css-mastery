@@ -1,0 +1,167 @@
+{
+  "id": "pc-active",
+  "category": "pseudo",
+  "title": ":active",
+  "icon": "👇",
+  "level": "beginner",
+  "summary": "Styles an element during the moment it is being activated — held down by a click, tap, or Enter/Space key.",
+  "tags": ["active", "pseudo-class", "interaction", "buttons", "press", "ux", "states"],
+  "sections": {
+    "definition": ":active is a user-action pseudo-class that matches an element while it is being activated by the user. In practice that means the brief window between pressing the primary pointer button (mouse-down / finger-down) over the element and releasing it (mouse-up / finger-up). It is the visual \"press\" state.\n\nThe canonical example is a link or button: `a:active` styles the link only while you are physically holding the mouse button down on it. The instant you release — or move the pointer off it — the `:active` match ends.\n\nDeeper: :active is not limited to clicks. Per the spec it matches \"while the element is being activated by the user,\" which a UA may also trigger via keyboard activation (holding Enter or Space on a focused button) or other activation mechanisms. The set of elements that can be activated, and exactly when the state begins and ends, is intentionally left to the user agent — which is why behavior differs subtly across browsers, especially on touch.\n\nIt sits in the family of dynamic state pseudo-classes alongside :hover and :focus. Where :hover means \"the pointer is over me\" and :focus means \"I am the keyboard target,\" :active means \"I am being pressed right now.\"",
+    "whyItExists": ":active exists to give users immediate, perceptual feedback that their press registered. A button that visibly depresses the moment you push it confirms the interaction happened — before any network call, navigation, or JS handler runs. That sub-100ms acknowledgement is a core part of feeling \"responsive,\" and CSS can deliver it with zero JavaScript.\n\nBefore CSS pseudo-classes, native OS widgets gave this feedback for free, but custom HTML controls did not. Developers faked it with JavaScript `mousedown`/`mouseup` listeners that toggled a `.pressed` class, or with image-swap rollovers (`onmousedown` swapping a button.png for button-pressed.png). That was verbose, easy to get out of sync (e.g. the class stuck \"down\" if the pointer left the element), and inaccessible to keyboard users.\n\n:active (standardized back in CSS2) collapsed all of that into one declarative rule. The browser owns the state machine — it knows when the press starts and ends, handles the pointer leaving mid-press, and can extend the concept to keyboard activation — so your styling stays correct and free.",
+    "howItWorks": "Mechanically, :active is a flag the browser maintains on a chain of elements based on the active pointer/activation. The key points:\n\n- **Start:** On `mousedown`/`pointerdown`/`touchstart` over an element, the UA marks that element (and, per spec, its ancestors) as `:active`. Because ancestors are included, pressing a `<span>` inside an `<a>` makes the `<a>` `:active` too.\n- **End:** On release (mouseup) anywhere, or when the press is cancelled, the flag clears. Most browsers also clear or suspend :active if you press, then drag the pointer off the element before releasing — the spec leaves the exact during-drag behavior up to the UA.\n- **Order in the cascade:** :active does not win by magic; it follows normal cascade and specificity. The well-known **LVHA** ordering — `:link`, `:visited`, `:hover`, `:active` — for anchors exists precisely so that :active (and :hover) can override the link colors. If you write `:active` before `:hover`, the equal-specificity `:hover` rule that comes later wins while pressing, and you never see the active style. Order matters only because the selectors have equal specificity.\n- **Rendering pass:** A :active rule is just a different set of matched declarations. When the state toggles, the browser recomputes styles for the affected element. If only paint-level properties change (color, background, box-shadow, transform via compositor), it can be a cheap repaint/composite; if you change layout properties (width, padding, border-width), it forces reflow on press and release.\n- **Specificity:** `:active` is a pseudo-class, contributing one class-level (0,1,0) unit — same weight as `:hover`, `.class`, or `[attr]`.\n\nKeyboard note: a focused `<button>` or `<a href>` activated with Enter (and Space for buttons) typically enters :active for the duration of the keypress in most engines, though this is one of the less consistently implemented corners.",
+    "syntax": [
+      {
+        "caption": "Basic press state on a button, plus the link LVHA order",
+        "lang": "css",
+        "code": "/* Generic press feedback */\nbutton:active {\n  transform: translateY(1px) scale(0.98);\n  background-color: #1d4ed8;\n}\n\n/* Anchors MUST follow LoVe-HAte order so :active is visible */\na:link    { color: #2563eb; }\na:visited { color: #7c3aed; }\na:hover   { color: #1d4ed8; }\na:active  { color: #dc2626; }  /* applies while pressed */"
+      },
+      {
+        "caption": "Combining :active with other selectors and compound states",
+        "lang": "css",
+        "code": "/* Only when both hovering AND pressing */\n.btn:hover:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.3); }\n\n/* Press feedback that respects disabled state */\n.btn:active:not(:disabled) { transform: translateY(2px); }\n\n/* Style a child while the parent/ancestor is active */\n.card:active .card__icon { transform: scale(0.9); }\n\n/* Match an activated element of any kind */\n:active { outline-color: currentColor; }"
+      },
+      {
+        "caption": "iOS Safari: enable :active on non-interactive elements",
+        "lang": "html",
+        "code": "<!-- Mobile Safari won't fire :active on a plain <div> unless\n     it (or an ancestor like body) has a touch handler. -->\n<div class=\"tile\" ontouchstart=\"\">Tap me</div>"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":active",
+        "values": "E:active",
+        "description": "Matches element E while it is being activated (held down). Specificity of one pseudo-class = (0,1,0)."
+      },
+      {
+        "name": ":hover:active",
+        "values": "E:hover:active",
+        "description": "Compound: matches only while both hovering and pressing. Specificity (0,2,0) — beats a lone :hover."
+      },
+      {
+        "name": ":active:not(:disabled)",
+        "values": "E:active:not(:disabled)",
+        "description": "Press feedback that is suppressed on disabled controls. :not adds the specificity of its argument."
+      },
+      {
+        "name": "ancestor :active",
+        "values": "(implicit behavior)",
+        "description": "Pressing a descendant also marks ancestors :active, so a wrapper <a> reacts when its inner text is pressed."
+      },
+      {
+        "name": "-webkit-tap-highlight-color",
+        "values": "<color> | transparent",
+        "description": "Not :active itself, but controls the gray tap flash on iOS/Android during the press; often paired with custom :active styling."
+      },
+      {
+        "name": "transform / box-shadow",
+        "values": "any valid value",
+        "description": "Preferred properties to change on :active — they repaint/composite cheaply and avoid layout shift, unlike width/padding/margin."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Pointer state timeline — when :active is on",
+        "ascii": "pointer:  idle    over     PRESS-HOLD     release   over\n          ----+-------+-----------+-----------+-------+--->\n :hover     off |  ON  |    ON     |    ON     |  ON   |\n :active    off | off  |    ON     |    ON     | off   |\n                ^      ^           ^           ^\n              enter  mousedown   (held)     mouseup\n\n  While PRESS-HOLD: BOTH :hover and :active match,\n  so :hover:active wins (higher specificity)."
+      },
+      {
+        "caption": "LVHA cascade order — why :active must come last for links",
+        "ascii": "  Declared order        Pressing a hovered link uses...\n  -----------------     -------------------------------\n  a:link    -> blue     CORRECT (L V H A):\n  a:visited -> purple     :active is last  => RED wins  OK\n  a:hover   -> navy\n  a:active  -> RED\n\n  a:active  -> RED      WRONG order:\n  a:hover   -> navy       :hover is last  => NAVY wins\n                          (you never see RED while pressing)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does :active match, and how is it different from :hover and :focus?",
+        "a": "`:active` matches an element while it is being activated — the held-down window between press (mousedown / touchstart / Enter-or-Space on a focused button) and release. `:hover` matches whenever the pointer is over the element, independent of any button being pressed. `:focus` matches the element that currently has keyboard focus, which persists after you release and even when the pointer is elsewhere.\n\nA mental model: :hover = \"pointer is over me,\" :active = \"I'm being pressed right now,\" :focus = \"I'm the keyboard target.\" They overlap: while you hold a click on a hovered button, all three of :hover, :active, and (often) :focus can be true simultaneously.",
+        "level": "junior"
+      },
+      {
+        "q": "Why must :active appear after :hover in the cascade for links, and when does order NOT matter?",
+        "a": "The classic mnemonic is **LVHA** (LoVe/HAte): `:link`, `:visited`, `:hover`, `:active`. The reason is **specificity, not source order alone**. `:hover` and `:active` are both single pseudo-classes with identical specificity (0,1,0). When two rules have equal specificity, the later one in source order wins. While you press a hovered link, both `:hover` and `:active` match — so whichever is declared last applies. Put `:active` last and the press color shows; put `:hover` last and it permanently masks the active style.\n\nOrder does NOT matter when the selectors have **different specificity** — e.g. `a:hover` (0,1,0) vs `.btn:active` (0,2,0): the active rule wins regardless of order. It also doesn't matter when the states can't co-occur, or when you intentionally scope with `:hover:active`. So the rule is really \"resolve ties with order,\" and LVHA is just the safe default that keeps `:visited` from masking `:link` and keeps `:active`/`:hover` on top.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through the cross-platform pitfalls of :active — touch devices, keyboard, and accessibility.",
+        "a": "Several sharp edges:\n\n**Touch / iOS Safari:** Mobile Safari historically does NOT apply `:active` to non-interactive elements (like a `<div>`) unless the element or an ancestor has a touch event listener — the common hack is `ontouchstart=\"\"` on the element or `document.addEventListener('touchstart', ()=>{})`. Native interactive elements (`<a>`, `<button>`) do get `:active`. There's also the platform tap-highlight (`-webkit-tap-highlight-color`) that overlays your styling. And because of the ~300ms historical tap delay and scroll detection, `:active` on touch can flash briefly or get cancelled when the gesture turns into a scroll.\n\n**Keyboard:** A focused `<button>` activated via Enter/Space generally enters `:active` for the keypress, but this is implemented inconsistently and shouldn't be your only feedback channel. Don't rely on `:active` for keyboard users — pair it with `:focus-visible`.\n\n**Accessibility:** `:active` is transient feedback, not a persistent state. Never use it to convey selection or toggle state (use `aria-pressed` + `[aria-pressed=true]` styling). Don't put essential information only in the active state — it's invisible to assistive tech as a 'state' and gone the moment the press ends. And avoid removing the only visible indication of pressability; keep `:active` feedback subtle but present for motor-impaired users who need confirmation a press landed.\n\n**Drag-off:** If a user presses then drags off before releasing, most browsers cancel `:active` (and cancel the click), which is correct behavior but surprises people who expect the down-state to stick.",
+        "level": "senior"
+      },
+      {
+        "q": "How does :active interact with the rendering pipeline, and how would you make press feedback feel instant without jank?",
+        "a": "Toggling `:active` swaps in a different matched-declaration set, triggering a style recalculation on the affected subtree. The cost depends entirely on **which properties change**:\n\n- Changing `color`, `background-color`, `box-shadow`, `opacity`, or `filter` → repaint (and `opacity`/`transform` can be compositor-only if the element is promoted to its own layer). Cheap.\n- Changing `transform` → ideally a composite-only update on the GPU; the smoothest choice for a 'depress' effect (`transform: translateY(1px) scale(.98)`).\n- Changing `width`, `height`, `padding`, `margin`, `border-width`, `top/left` → **reflow** on press AND again on release, which can shift surrounding content and stutter, especially on long lists.\n\nBest practice for instant feel: animate `transform`/`opacity`/`box-shadow`, keep transitions short (`transition: transform 60ms ease-out`) or zero for the down-state so the press reads immediately, and let only the release ease back. Promote heavy/animated buttons with `will-change: transform` sparingly. Avoid `transition: all`, which can accidentally animate a layout property and reintroduce reflow.\n\nThe deeper point: `:active` itself is essentially free — the perf story is about the declarations you attach to it. Measure with the Performance panel's paint flashing and layer borders; if you see green 'Layout' bars on press, you changed a geometry property.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Tactile button that depresses on press",
+        "html": "<button class=\"btn\">Click and hold me</button>\n<button class=\"btn\" disabled>Disabled</button>",
+        "css": ".btn {\n  font: 600 16px/1 system-ui, sans-serif;\n  color: #fff;\n  background: #2563eb;\n  border: 0;\n  border-radius: 10px;\n  padding: 12px 22px;\n  box-shadow: 0 4px 0 #1e40af, 0 6px 12px rgba(0,0,0,.25);\n  cursor: pointer;\n  transition: transform 60ms ease-out, box-shadow 60ms ease-out,\n              background-color 120ms ease;\n  -webkit-tap-highlight-color: transparent;\n}\n.btn:hover:not(:disabled) { background: #1d4ed8; }\n\n/* The press: drop the button down and shrink its shadow */\n.btn:active:not(:disabled) {\n  transform: translateY(4px);\n  box-shadow: 0 0 0 #1e40af, 0 2px 4px rgba(0,0,0,.25);\n}\n\n.btn:disabled {\n  background: #94a3b8;\n  box-shadow: 0 4px 0 #64748b;\n  cursor: not-allowed;\n}",
+        "explanation": "Notice the bottom shadow acts like a 3D edge. On `:active` we push the button down by exactly the shadow height (4px) and collapse the shadow to 0, so it looks physically pressed. We change only `transform` and `box-shadow` (cheap, no reflow). `:active:not(:disabled)` keeps the disabled button from reacting. `-webkit-tap-highlight-color: transparent` removes the gray flash on mobile so our own feedback is clean."
+      },
+      {
+        "title": "Link with correct LVHA order and press color",
+        "html": "<p>Read the <a href=\"#\">documentation</a> and the\n<a href=\"https://example.com\">spec</a> for details. Press and\nhold a link to see the active color.</p>",
+        "css": "a:link    { color: #2563eb; text-decoration: underline; }\na:visited { color: #7c3aed; }\na:hover   { color: #1d4ed8; text-decoration-thickness: 2px; }\na:active  { color: #dc2626; }   /* visible ONLY while pressed */\n\n/* If you flipped these last two, :hover would mask :active: */\n/* a:active { color:#dc2626 }  a:hover { color:#1d4ed8 }  -> red never shows */",
+        "explanation": "Hold the mouse button down on a link: it turns red because `:active` is declared after `:hover` and they share specificity, so the later rule wins during the press. Release and it returns to the hover/visited/link color. Swap the order of the last two rules and the red disappears — a great live demonstration of why LVHA is about resolving equal-specificity ties with source order."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Declaring a:hover after a:active, so the press style never appears.",
+        "fix": "Follow LVHA order (:link, :visited, :hover, :active). They have equal specificity, so the last-declared one wins during a press. Put :active last for anchors."
+      },
+      {
+        "mistake": "Using :active to represent a persistent toggled/selected state (e.g. an active tab).",
+        "fix": ":active only lasts while the element is held down. For persistent state use a class (.is-selected) or, better, the ARIA-driven [aria-pressed=\"true\"] / [aria-current] attribute so it's accessible too."
+      },
+      {
+        "mistake": "Relying on :active for the gray tap flash on mobile, or being surprised :active won't fire on a <div> in iOS Safari.",
+        "fix": "Set -webkit-tap-highlight-color to control/remove the flash, and add an empty ontouchstart=\"\" (or a body touchstart listener) to make iOS apply :active to non-interactive elements. Prefer real <button>/<a> elements, which work without the hack."
+      },
+      {
+        "mistake": "Animating layout properties (width, padding, margin, border-width) on :active, causing reflow and content jump on every press.",
+        "fix": "Animate transform / box-shadow / opacity / color instead. Use a short transition (e.g. 60ms) and avoid transition: all so you don't accidentally animate geometry."
+      }
+    ],
+    "performance": ":active itself costs almost nothing — it's a boolean the UA flips during a press, and matching it is trivial. The performance characteristics come entirely from the declarations inside the rule.\n\nProperty cost model:\n- **Composite-only (cheapest):** `transform`, `opacity` on a layer-promoted element. Ideal for a 'depress' or shrink effect.\n- **Repaint:** `color`, `background-color`, `box-shadow`, `filter`, `outline`. Fine for buttons; happens twice per interaction (press + release).\n- **Reflow (avoid):** `width`, `height`, `padding`, `margin`, `border-width`, `top/left/right/bottom`, `font-size`. These force layout on press and again on release, can shift neighboring content, and stutter on big lists or low-end mobile.\n\nGuidance: keep the down-state transition short or instant (`transition: transform 60ms ease-out`) so the press feels immediate; ease only the return. Don't use `transition: all` — it can silently animate a layout property. For frequently-pressed, transform-animated controls you may add `will-change: transform`, but use it sparingly (each promoted layer costs memory). Measure in the Performance panel with Paint Flashing and Layer Borders; green Layout bars on press mean you touched geometry. In practice, well-built press feedback (transform + shadow) is effectively free even at 60/120fps.",
+    "browserCompat": ":active is one of the oldest pseudo-classes (CSS2) and is **universally supported** across every modern and legacy browser — Chrome, Edge, Firefox, Safari, and their mobile counterparts. It is firmly Baseline / Widely available. No prefixes are needed for the selector itself.\n\nThings to actually watch for:\n- **iOS/iPadOS Safari:** `:active` is not applied to non-interactive elements (e.g. `<div>`, `<li>`) by default. Add an empty `ontouchstart=\"\"` to the element, or attach any `touchstart` listener to `document`/`body`, to opt in. Native `<a>`/`<button>` work without the hack.\n- **Tap highlight:** iOS and many Android browsers paint a `-webkit-tap-highlight-color` overlay on tap that can clash with your `:active` styles; set it (often to `transparent`) to take control.\n- **Keyboard activation:** Whether a focused element gets `:active` during an Enter/Space press varies by engine and element type — don't depend on it; use `:focus-visible` for keyboard feedback.\n- **Drag-cancel:** Pressing then dragging off before release cancels `:active` (and the click) in essentially all browsers; this is intended.\n\nWhen in doubt about an edge case, check caniuse / MDN; the core selector needs no fallback.",
+    "bestPractices": [
+      "Order anchor states LVHA — :link, :visited, :hover, :active — so the press style is never masked by equal-specificity rules.",
+      "Animate transform / box-shadow / opacity (not width/padding/margin) for press feedback to avoid reflow and layout shift.",
+      "Keep the down-state fast: a short transition (~60ms) on press and a slightly longer ease on release reads as instant and tactile.",
+      "Use real <button> and <a href> elements — they get :active and keyboard activation for free; reserve the ontouchstart hack for genuine non-interactive targets on iOS.",
+      "Never use :active for persistent selected/toggled state; use a class or ARIA attribute (aria-pressed / aria-current) that assistive tech can read.",
+      "Scope press styles with :not(:disabled) so disabled controls don't appear interactive, and consider :hover:active for richer multi-state feedback.",
+      "Set -webkit-tap-highlight-color (often transparent) when you provide your own :active styling on mobile, so the native flash doesn't conflict.",
+      "Pair :active (press feedback) with :focus-visible (keyboard feedback) — neither alone serves all input modalities."
+    ],
+    "relatedConcepts": ["selectors", "specificity", "cascade", "pc-hover", "pc-focus", "pc-focus-visible", "pc-not", "pe-before-after"],
+    "exercises": [
+      "Style a <button> so it visibly 'presses down' on :active using only transform and box-shadow (no width/padding changes). Verify no layout shift with DevTools Paint Flashing.",
+      "Take a set of four link rules in random order and reorder them to correct LVHA, then prove the fix by holding a click and confirming the active color appears.",
+      "Make iOS Safari apply :active to a non-interactive <div> tile, and remove the gray tap-highlight so only your custom press style shows.",
+      "Write a compound rule that gives extra inset-shadow feedback only when an element is both hovered and pressed (:hover:active), and ensure it beats the plain :hover rule.",
+      "Add :active feedback to a button while ensuring a disabled copy of the same button does NOT react, using :not(:disabled).",
+      "Create a card that shrinks its icon (.card__icon) when the parent .card is pressed, demonstrating that pressing a descendant marks ancestors :active."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a '3D push button' that drops down on press and a navigation link that turns orange only while held. The button must not shift surrounding layout, must ignore presses when disabled, and must work cleanly on mobile (no gray tap flash). The link must use correct LVHA order.",
+      "starterHtml": "<button class=\"push\">Push me</button>\n<button class=\"push\" disabled>Off</button>\n<p>Go to the <a class=\"nav\" href=\"#\">dashboard</a>.</p>",
+      "starterCss": ".push {\n  font: 600 16px system-ui, sans-serif;\n  color: #fff;\n  background: #16a34a;\n  border: 0;\n  border-radius: 10px;\n  padding: 12px 22px;\n  /* TODO: 3D shadow + transition + tap-highlight */\n}\n/* TODO: :active press, disabled handling */\n\n.nav { /* TODO: LVHA states, orange while pressed */ }",
+      "solution": ".push {\n  font: 600 16px system-ui, sans-serif;\n  color: #fff;\n  background: #16a34a;\n  border: 0;\n  border-radius: 10px;\n  padding: 12px 22px;\n  cursor: pointer;\n  box-shadow: 0 4px 0 #15803d, 0 6px 12px rgba(0,0,0,.25);\n  transition: transform 60ms ease-out, box-shadow 60ms ease-out;\n  -webkit-tap-highlight-color: transparent;\n}\n.push:hover:not(:disabled) { background: #15803d; }\n.push:active:not(:disabled) {\n  transform: translateY(4px);\n  box-shadow: 0 0 0 #15803d, 0 2px 4px rgba(0,0,0,.25);\n}\n.push:disabled {\n  background: #94a3b8;\n  box-shadow: 0 4px 0 #64748b;\n  cursor: not-allowed;\n}\n\n.nav:link    { color: #2563eb; }\n.nav:visited { color: #7c3aed; }\n.nav:hover   { color: #1d4ed8; }\n.nav:active  { color: #ea580c; }  /* orange, only while held */",
+      "hint": "Drop the button by exactly its bottom-shadow height (translateY equal to the shadow's 4px) and collapse that shadow to 0 — that's what sells the 'pressed' look. For the link, the orange must be the LAST of the four state rules."
+    },
+    "cheatSheet": [
+      { "item": "button:active { transform: translateY(2px); }", "note": "Basic tactile press feedback; transform avoids reflow." },
+      { "item": "LVHA: :link, :visited, :hover, :active", "note": "Mandatory anchor order so :active isn't masked by equal-specificity :hover." },
+      { "item": ".btn:active:not(:disabled) { … }", "note": "Press feedback that skips disabled controls." },
+      { "item": ".btn:hover:active { … }", "note": "Compound state: only while hovering AND pressing; specificity (0,2,0)." },
+      { "item": "ontouchstart=\"\" on a <div>", "note": "iOS Safari hack to enable :active on non-interactive elements." },
+      { "item": "-webkit-tap-highlight-color: transparent;", "note": "Remove the mobile gray tap flash when supplying custom :active styles." },
+      { "item": "transition: transform 60ms ease-out;", "note": "Short/zero down-state transition = instant-feeling press." },
+      { "item": "Specificity of :active = (0,1,0)", "note": "Same weight as a class or :hover — ties resolved by source order." }
+    ],
+    "summary": "- `:active` matches an element **while it is being pressed** (mousedown/touchstart/Enter-Space) and clears on release or drag-off; it's transient press feedback, not a persistent state.\n- For anchors, declare states in **LVHA** order so `:active` (equal specificity to `:hover`) isn't masked — order resolves the tie.\n- Pressing a descendant also marks **ancestors** `:active`; combine with `:hover:active` and `:not(:disabled)` for precise control.\n- The selector is essentially free; cost depends on the properties you animate — prefer **transform / box-shadow / opacity**, avoid layout properties to prevent reflow.\n- Mind mobile: iOS needs an `ontouchstart` hack for non-interactive elements, and `-webkit-tap-highlight-color` controls the native tap flash. Pair `:active` with `:focus-visible` for keyboard users."
+  },
+  "demos": ["live-editor"]
+}

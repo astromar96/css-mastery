@@ -1,0 +1,173 @@
+{
+  "id": "visibility",
+  "category": "stacking",
+  "title": "Visibility",
+  "icon": "🙈",
+  "level": "beginner",
+  "summary": "Hide an element while keeping its layout box with visibility, and learn how it differs from display:none and opacity:0.",
+  "tags": ["visibility", "hidden", "collapse", "display-none", "accessibility", "hiding"],
+  "sections": {
+    "definition": "`visibility` controls whether an element is *painted* on screen. Its two everyday values are `visible` (the default) and `hidden`. When you set `visibility: hidden`, the element disappears visually but **keeps its box in the layout** — the space it occupied stays reserved, and surrounding elements do not move.\n\nThat single fact is the whole personality of the property: it hides *appearance* without changing *geometry*. Compare that to `display: none`, which removes the element from layout entirely (its space collapses), and to `opacity: 0`, which fades the element to fully transparent but leaves it fully interactive.\n\nA subtle but important detail: `visibility` is **inherited**, yet a hidden parent can have a child explicitly set back to `visibility: visible` and that child will show even though everything else in the subtree is hidden. This 'reveal a child of a hidden parent' behavior is unique to `visibility` and impossible with `display: none`.\n\nThere is also a third, table-only value, `collapse`, used to hide table rows and columns while letting the remaining cells reclaim the space — a niche but occasionally vital tool."
+  ,
+    "whyItExists": "Early CSS needed a way to toggle an element's appearance without disturbing the page around it. If the only hiding mechanism were `display: none`, every hide/show would reflow the layout — jarring for things like form validation hints, tooltips, or pre-measured placeholders where you want the space held open.\n\n`visibility: hidden` filled that gap: hide the pixels, keep the box. Before it (and alongside it), developers faked 'invisible but space-reserving' elements with transparent colors, `opacity: 0`, or off-screen positioning, each with downsides — transparent colors still showed borders/shadows, `opacity: 0` left the element clickable, and off-screen tricks broke if widths changed.\n\nThe property also gave authors a clean, inheritable on/off switch that, crucially, can be *overridden per descendant* (`visible` on a child of a `hidden` parent). And `collapse` was added specifically for tabular UIs — spreadsheets and data grids that need to drop rows/columns and recover their space without rebuilding the table model. Each value answers a distinct, real layout problem."
+  ,
+    "howItWorks": "`visibility` affects the **paint** stage, not the **layout** stage, which is the key to all of its behavior:\n\n- **`hidden` keeps the box.** During layout the element is sized and positioned exactly as if it were visible; during paint the browser simply skips drawing it (and its descendants, unless a descendant overrides back to `visible`). Reflow is unaffected, so neighbors don't shift.\n- **It is inherited.** The computed value flows to descendants. But because `visibility: visible` is a real, settable value, a child can locally reset to `visible` and become painted again even inside a `hidden` ancestor. The hidden ancestor still doesn't paint *its own* box, only the re-shown child paints.\n- **Interaction is removed.** A `visibility: hidden` element does not receive pointer events and is not a tab/focus target, and assistive tech treats it as not rendered (similar to `display: none`). This is a major advantage over `opacity: 0`, which stays clickable and focusable.\n- **No stacking context, no containing block.** Unlike `opacity < 1`, `transform`, or `filter`, `visibility` does **not** create a stacking context or a containing block. It is purely a paint toggle.\n- **`collapse` is table-special.** On `table-row`/`table-row-group`/`table-column`/`table-column-group` it behaves like removing that row/column so other cells can use the space (like `display: none` for that track). On *non-table* elements, `collapse` is defined to behave the same as `hidden` (browsers vary slightly, so don't rely on it off tables).\n- **It is animatable as a discrete property.** You can `transition` `visibility` so the change is *delayed* to the end of a paired `opacity` fade — the classic `transition: opacity .2s, visibility .2s` recipe. The visibility value flips instantly but at the delayed moment, which is exactly what you want for fade-out-then-hide."
+  ,
+    "syntax": [
+      {
+        "caption": "The visibility property and its values",
+        "lang": "css",
+        "code": "/* Default — element is painted */\n.box { visibility: visible; }\n\n/* Hidden but the box still occupies space */\n.placeholder { visibility: hidden; }\n\n/* Table-only: collapse a row/column and reclaim its space */\ntr.removed { visibility: collapse; }\n\n/* Inherited: hide a whole subtree at once */\n.panel { visibility: hidden; }\n/* ...but a single child can opt back in: */\n.panel .always-show { visibility: visible; }"
+      },
+      {
+        "caption": "Compare the three ways to hide — they are NOT interchangeable",
+        "lang": "css",
+        "code": "/* 1) Removes the box entirely; neighbors collapse into the gap */\n.gone        { display: none; }\n\n/* 2) Keeps the box; invisible AND non-interactive, not focusable */\n.invisible   { visibility: hidden; }\n\n/* 3) Keeps the box; invisible but STILL clickable/focusable */\n.transparent { opacity: 0; }\n\n/* Truly remove from a11y tree + interaction while keeping space:\n   pair visibility with nothing extra — it already does both. */"
+      },
+      {
+        "caption": "Fade out, THEN hide — transitioning visibility for correctness",
+        "lang": "css",
+        "code": ".tooltip {\n  opacity: 0;\n  visibility: hidden;\n  /* visibility flips at the END of the fade, not the start */\n  transition: opacity 200ms ease, visibility 0s linear 200ms;\n}\n.has-tooltip:hover .tooltip,\n.has-tooltip:focus-within .tooltip {\n  opacity: 1;\n  visibility: visible;\n  transition: opacity 200ms ease, visibility 0s; /* show instantly */\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .tooltip { transition: none; }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "visibility",
+        "values": "visible | hidden | collapse",
+        "description": "Controls whether the element is painted. Inherited. Affects paint, not layout. Default visible. Animatable as a discrete value (useful with transition-delay)."
+      },
+      {
+        "name": "visible",
+        "values": "visible",
+        "description": "Default. The element is painted and interactive. Can be set on a child to reveal it inside a visibility:hidden ancestor."
+      },
+      {
+        "name": "hidden",
+        "values": "hidden",
+        "description": "Element is not painted and not interactive (no pointer events, not focusable, removed from the a11y tree), but its layout box and reserved space remain."
+      },
+      {
+        "name": "collapse",
+        "values": "collapse",
+        "description": "Table-only behavior: hides a row/column and lets remaining cells reclaim the space (like display:none for that track). On non-table elements it is defined to act like hidden; behavior varies, so avoid off tables."
+      },
+      {
+        "name": "display: none (contrast)",
+        "values": "none",
+        "description": "Removes the element from layout entirely — its space collapses and neighbors move. Not the same as visibility:hidden, which keeps the box."
+      },
+      {
+        "name": "opacity: 0 (contrast)",
+        "values": "0",
+        "description": "Fully transparent but still in layout AND still clickable/focusable/announced. Unlike visibility:hidden, it does not remove interaction."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "visibility:hidden keeps the box; display:none collapses it",
+        "ascii": "Start (all visible):\n+-----+ +-----+ +-----+\n|  A  | |  B  | |  C  |\n+-----+ +-----+ +-----+\n\nB { visibility: hidden }   (B's space is RESERVED)\n+-----+ +.....+ +-----+\n|  A  | :     : |  C  |\n+-----+ +.....+ +-----+\n          gap stays, C does not move\n\nB { display: none }        (B's space COLLAPSES)\n+-----+ +-----+\n|  A  | |  C  |\n+-----+ +-----+\n          C slides left into the gap"
+      },
+      {
+        "caption": "Inheritance: a child can opt back in to visible",
+        "ascii": ".parent { visibility: hidden }\n  +-----------------------------+\n  | (parent box not painted)    |\n  |   .child  -> hidden         |  <- inherits hidden\n  |   .child.show -> visible    |  <- overridden, PAINTS\n  +-----------------------------+\nOnly .child.show is drawn; parent + other children stay hidden.\nThis reveal-a-descendant trick is impossible with display:none."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between `visibility: hidden` and `display: none`?",
+        "a": "Both hide an element, but they affect layout differently:\n\n- **`display: none`** removes the element from the render tree entirely. Its box is gone, so the space it took **collapses** and surrounding elements move to fill the gap. The element is not painted, not interactive, and not in the accessibility tree.\n- **`visibility: hidden`** hides only the *painting*. The element's **box stays in layout**, so its space is **reserved** and neighbors do not shift. It is also non-interactive and removed from the a11y tree, but it still influences layout (size, margins, grid/flex track sizing).\n\nRule of thumb: use `visibility: hidden` when you want to hide something but hold its space open (avoid layout jump, keep alignment, pre-measure). Use `display: none` when you want it gone completely and the layout to reflow around the absence.",
+        "level": "junior"
+      },
+      {
+        "q": "How does `visibility: hidden` differ from `opacity: 0`? When does the difference bite you?",
+        "a": "Visually both make an element invisible while keeping its box in layout, so they look identical on screen. The difference is **interaction and accessibility**:\n\n- `visibility: hidden` makes the element **non-interactive**: no pointer events, not focusable/tabbable, and removed from the accessibility tree.\n- `opacity: 0` leaves the element **fully interactive**: it's still clickable, still receives hover, is still in the tab order, and is still announced by screen readers.\n\nThis bites you when you 'hide' a menu, modal, or button with `opacity: 0` and users can still tab into it or click an invisible control — a real accessibility and UX bug (a phantom focus trap). Another difference: `opacity < 1` **creates a stacking context** and is a great candidate for GPU-cheap animation; `visibility` creates **no stacking context** and is a discrete (not smoothly interpolated) value. The common production pattern is to combine them: animate `opacity` for a smooth fade and flip `visibility` (delayed) so the element becomes truly inert when fully faded.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain how `visibility` interacts with inheritance and why you can show a child inside a hidden parent. Contrast with `display: none`.",
+        "a": "`visibility` is an **inherited** property, but its values are real settable states, not a binary destruction. When a parent computes to `visibility: hidden`, descendants inherit `hidden` and aren't painted. But because `visible` is a legitimate value, a descendant can explicitly set `visibility: visible` and the cascade gives it that computed value — so the browser **does** paint that descendant, even though its ancestor's own box isn't painted.\n\nMechanically: layout runs normally for the whole subtree (boxes exist), and the paint step simply consults each element's computed `visibility`. A `visible` child is drawn; the `hidden` parent's own background/border/text are not.\n\n`display: none` is fundamentally different: it removes the element **and its entire subtree** from the box tree before layout. There is no box for any descendant, so a child cannot 'opt back in' — `display: block` on a child of a `display: none` parent does nothing, because the parent never generated a containing box to render into. This 'reveal one descendant of an otherwise hidden subtree' capability is therefore unique to `visibility`.",
+        "level": "senior"
+      },
+      {
+        "q": "Walk through the canonical 'fade out then hide' transition. Why transition `visibility` at all, and what changed with `@starting-style` / `allow-discrete`?",
+        "a": "The problem: you want an element to **fade out** and then become **non-interactive / out of the a11y tree**. If you only animate `opacity` to `0`, the element stays clickable and focusable while invisible. If you flip `visibility: hidden` at the *start*, it vanishes instantly and there's no fade.\n\nThe classic recipe transitions `visibility` with a **zero duration but a delay equal to the fade**:\n```css\n.panel {\n  opacity: 0;\n  visibility: hidden;\n  transition: opacity 200ms ease, visibility 0s linear 200ms;\n}\n.panel.open {\n  opacity: 1;\n  visibility: visible;\n  transition: opacity 200ms ease, visibility 0s; /* show now */\n}\n```\nBecause `visibility` is a **discrete** animatable property, it doesn't interpolate — it flips at one instant. The `0s ... 200ms` delay makes that flip happen at the *end* of the fade-out (so the box stays visible-and-fading the whole time) and immediately on show. Result: smooth fade out, then truly inert.\n\nWhat changed (2023–2024): `transition-behavior: allow-discrete` plus `@starting-style` let you also transition **`display`** (and `overlay` for the top layer). Now you can fade in/out *and* toggle `display: none` — getting both the layout removal of `display` and the animation of `opacity`. For many cases that supersedes the `visibility` delay trick, though `visibility` is still the right tool when you specifically want to **keep the box's space reserved** rather than collapse it. Always gate either pattern behind `prefers-reduced-motion`.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "visibility:hidden vs display:none vs opacity:0 (space + clicks)",
+        "html": "<div class=\"row\">\n  <button class=\"box a\">A</button>\n  <button class=\"box vis\">visibility:hidden</button>\n  <button class=\"box dis\">display:none</button>\n  <button class=\"box op\">opacity:0 (try clicking)</button>\n  <button class=\"box c\">C</button>\n</div>",
+        "css": ".row {\n  display: flex;\n  gap: 8px;\n  align-items: center;\n  background: #f1f5f9;\n  padding: 16px;\n}\n.box {\n  padding: 12px 14px;\n  border: 2px solid #0f172a;\n  border-radius: 8px;\n  background: #38bdf8;\n  color: #0f172a;\n  font: 600 13px/1 system-ui, sans-serif;\n  cursor: pointer;\n}\n.vis { visibility: hidden; }   /* invisible, SPACE kept, NOT clickable */\n.dis { display: none; }        /* gone, SPACE collapses */\n.op  { opacity: 0; }           /* invisible, SPACE kept, STILL clickable */\n.op:hover { outline: 3px solid #ef4444; } /* proves it's still interactive */",
+        "explanation": "Notice the layout: between A and C there is a **gap** where the `visibility:hidden` and `opacity:0` buttons still reserve space, but **no gap** for `display:none` (it collapsed). Hover over the empty `opacity:0` slot — you get a red outline because it is still a live, clickable button. The `visibility:hidden` slot gives no such feedback: it's truly inert while still holding its space."
+      },
+      {
+        "title": "Reveal one child inside a hidden parent (inheritance trick)",
+        "html": "<section class=\"card\">\n  <h3>Hidden card</h3>\n  <p>This paragraph inherits hidden and is NOT painted.</p>\n  <span class=\"keep\">But THIS badge opts back to visible.</span>\n</section>",
+        "css": ".card {\n  visibility: hidden;            /* hides the card + its subtree */\n  width: 320px;\n  padding: 16px;\n  border: 2px dashed #94a3b8;\n  border-radius: 10px;\n  font: 14px/1.5 system-ui, sans-serif;\n}\n.card .keep {\n  visibility: visible;           /* child opts back in -> it paints */\n  display: inline-block;\n  margin-top: 8px;\n  padding: 4px 10px;\n  background: #16a34a;\n  color: #fff;\n  border-radius: 999px;\n  font-weight: 700;\n}",
+        "explanation": "The whole `.card` is `visibility: hidden`, so its dashed border, heading, and paragraph are not drawn — yet the **green badge appears** because `.keep` resets to `visibility: visible`. The card's box still occupies its full size in layout. This 'show a descendant of a hidden ancestor' behavior is impossible with `display: none`, which would remove the entire subtree's boxes."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting `visibility: hidden` to remove the element's space, then wondering why a gap remains.",
+        "fix": "`visibility: hidden` keeps the box and its reserved space — only painting is skipped. If you want the space to collapse and neighbors to move in, use `display: none` instead."
+      },
+      {
+        "mistake": "Hiding interactive UI (menus, buttons) with `opacity: 0` and assuming it's safe.",
+        "fix": "`opacity: 0` stays clickable, focusable, and announced. Use `visibility: hidden` (or `display: none`) to also remove interaction and a11y exposure, or add `pointer-events: none` + `inert`/`aria-hidden`."
+      },
+      {
+        "mistake": "Using `visibility: collapse` on a regular (non-table) element expecting it to reclaim space like a table row.",
+        "fix": "`collapse` only collapses table rows/columns. On non-table elements it's defined to act like `hidden` and behavior varies across browsers — use `display: none` for general space-reclaiming, and reserve `collapse` for table tracks."
+      },
+      {
+        "mistake": "Fading out with `transition: opacity .2s` while flipping `visibility: hidden` at the same instant, so the element vanishes immediately with no fade.",
+        "fix": "Delay the visibility change to the end of the fade: `transition: opacity .2s, visibility 0s linear .2s;` so the discrete flip happens after `opacity` reaches 0. On show, use `visibility 0s` with no delay."
+      }
+    ],
+    "performance": "`visibility` is cheap but not free, and the cost depends on which value you toggle. Switching between `visible` and `hidden` does **not** change geometry, so it triggers **no layout/reflow** — only a **repaint** of the affected region (the element appears or disappears). That makes hide/show with `visibility` lighter than `display: none`, which removes/inserts a box and forces a **reflow** of surrounding content.\n\n`visibility: collapse` on table rows/columns *does* change track sizing, so it behaves like a layout change for the table and is more expensive than a plain `hidden` toggle.\n\nUnlike `opacity` and `transform`, `visibility` is **not a compositor-only property** and is a **discrete** animatable value (it flips, it doesn't interpolate), so it can't run a smooth fade on the GPU thread by itself. The performant pattern is to animate `opacity` (compositor-friendly) for the visual fade and use `visibility` only to toggle interactivity at the ends. Do not put `will-change: visibility` — it won't promote a layer usefully.\n\nTo measure, record the toggle in the DevTools Performance panel: a `visibility` flip should show **Paint** (and Composite) but ideally no purple **Layout** bars; if you see Layout, you probably toggled `display` or `collapse`, or a sibling property is reflowing. Enable 'Paint flashing' to confirm only the expected region repaints.",
+    "browserCompat": "`visibility: visible | hidden` is **Baseline / universally supported** — it has worked in every browser for as long as CSS layout has existed, with no prefixes or fallbacks needed.\n\n`visibility: collapse` is widely supported for **table rows and columns** but is the historically inconsistent value: older engines disagreed on details, and on **non-table** elements its behavior is defined to fall back to `hidden` (with some variation). Treat `collapse` as table-only and verify if you depend on edge cases.\n\nThe inheritance behavior (a `visible` child showing inside a `hidden` parent) is standard and consistent across modern browsers. Transitioning `visibility` with a delay is also universally supported. The newer companions — `transition-behavior: allow-discrete`, `@starting-style`, and transitioning `display`/`overlay` — rolled out across Chromium, Safari, and Firefox in roughly 2023–2024 and are Baseline-newly-available; use them as progressive enhancement with a graceful fallback. Mobile Safari has no notable `visibility` quirks today. When unsure about `collapse` or the discrete-transition features, check caniuse rather than assuming.",
+    "bestPractices": [
+      "Use `visibility: hidden` when you need to hide something **but keep its space reserved** (avoid layout jump, preserve alignment, hold a placeholder).",
+      "Use `display: none` instead when you want the element gone **and** the layout to reflow into the freed space.",
+      "Never hide interactive elements with `opacity: 0` alone — it stays clickable and focusable; prefer `visibility: hidden`/`display: none` (or add `pointer-events: none` + `inert`).",
+      "For fade animations, animate `opacity` for the smooth visual and toggle `visibility` with a matching **delay** so the element becomes inert only after it's invisible.",
+      "Remember `visibility` is **inherited** — set it once on a container to hide a whole subtree, and reset `visibility: visible` on the one descendant you still want shown.",
+      "Reserve `visibility: collapse` for table rows/columns; don't use it on generic elements expecting space to be reclaimed.",
+      "Don't reach for `will-change: visibility` — it isn't a compositor property; promote with `opacity`/`transform` instead if you need GPU acceleration.",
+      "Gate any visibility/opacity hide-show animations behind `@media (prefers-reduced-motion: reduce)`."
+    ],
+    "relatedConcepts": ["display", "opacity", "overflow", "positioning", "transform"],
+    "exercises": [
+      "Build a row of three boxes A, B, C. Toggle B between `visibility: hidden` and `display: none` and document exactly how A and C move (or don't) in each case.",
+      "Create a button that is hidden with `opacity: 0`, then prove it's still clickable by attaching a click handler and clicking the empty space. Then switch to `visibility: hidden` and confirm the click no longer fires.",
+      "Make a parent `visibility: hidden` containing several children, and reveal exactly one child with `visibility: visible`. Then try the same with `display: none` on the parent and explain why the child no longer shows.",
+      "Implement an accessible tooltip that fades in on hover/focus and is fully inert when hidden, using the `transition: opacity .2s, visibility 0s linear .2s` pattern plus a `prefers-reduced-motion` fallback.",
+      "Build a small data table and hide one row with `visibility: collapse`; observe whether the other rows reclaim the space, then compare with `display: none` on a `<tr>`.",
+      "Compare `visibility: hidden` and `display: none` for a fixed-size dashboard widget that must keep its slot in a CSS grid while toggling — decide which is correct and justify it."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'skeleton placeholder' loading card: while loading, the real content must be HIDDEN but its space must be RESERVED so the card does not jump when content arrives. Add a 'Load' button that swaps to the real content with no layout shift. The hidden content must also be non-interactive (no tabbing into hidden links).",
+      "starterHtml": "<div class=\"card\" id=\"card\">\n  <div class=\"content\">\n    <h3>Article title goes here</h3>\n    <p>Some descriptive body copy for the article preview.</p>\n    <a href=\"#\">Read more</a>\n  </div>\n</div>\n<button id=\"load\">Load</button>",
+      "starterCss": ".card {\n  width: 320px;\n  border: 1px solid #cbd5e1;\n  border-radius: 12px;\n  padding: 16px;\n  font: 14px/1.5 system-ui, sans-serif;\n}\n.content { /* TODO: hide but reserve space, and be non-interactive */ }\n.card.loaded .content { /* TODO: reveal */ }\n#load { margin-top: 12px; }",
+      "solution": ".card {\n  width: 320px;\n  border: 1px solid #cbd5e1;\n  border-radius: 12px;\n  padding: 16px;\n  font: 14px/1.5 system-ui, sans-serif;\n}\n/* Hidden but the box still occupies its full height: no layout jump.\n   visibility:hidden also makes the link non-focusable/non-clickable. */\n.content {\n  visibility: hidden;\n}\n.card.loaded .content {\n  visibility: visible;\n}\n#load { margin-top: 12px; }\n\n/* (Add this JS to wire the button:)\n   document.getElementById('load')\n     .addEventListener('click', () =>\n        document.getElementById('card').classList.add('loaded')); */",
+      "hint": "`display: none` would collapse the card and cause a jump when content loads. You need the box to stay sized — that's exactly `visibility: hidden`, which also blocks tabbing/clicking the hidden link for free."
+    },
+    "cheatSheet": [
+      {"item": "visibility: visible", "note": "Default; painted and interactive. Use to reveal a child of a hidden parent."},
+      {"item": "visibility: hidden", "note": "Invisible, NOT interactive, NOT in a11y tree — but box + space kept."},
+      {"item": "visibility: collapse", "note": "Table rows/columns only: hide and reclaim the track. Acts like hidden elsewhere."},
+      {"item": "display: none (contrast)", "note": "Removes box entirely; space collapses; neighbors reflow."},
+      {"item": "opacity: 0 (contrast)", "note": "Invisible but STILL clickable/focusable/announced; keeps space."},
+      {"item": "visibility is inherited", "note": "Hide a subtree from one container; reset visible on one child to show it."},
+      {"item": "child can opt back to visible", "note": "Impossible with display:none — that removes the whole subtree's boxes."},
+      {"item": "no stacking context / no containing block", "note": "Unlike opacity<1, transform, filter — visibility is a pure paint toggle."},
+      {"item": "transition: opacity .2s, visibility 0s linear .2s", "note": "Fade OUT then go inert; visibility is discrete so delay the flip."},
+      {"item": "hide+keep space, stay inert", "note": "= visibility:hidden. hide+remove space = display:none. fade+stay clickable = opacity:0."},
+      {"item": "visibility toggle = repaint, no reflow", "note": "Cheaper than display:none for hide/show; collapse does reflow tables."}
+    ],
+    "summary": "- `visibility: hidden` hides an element's pixels **but keeps its layout box** — the space stays reserved and neighbors don't move (unlike `display: none`, which collapses the space).\n- It also makes the element **non-interactive and removed from the a11y tree**, unlike `opacity: 0`, which stays clickable and focusable.\n- `visibility` is **inherited**, and uniquely a child can reset to `visibility: visible` to show inside a hidden parent — impossible with `display: none`.\n- It creates **no stacking context and no containing block**; it's a pure paint toggle, and a **discrete** animatable value.\n- For fades, animate `opacity` for smoothness and **delay** the `visibility` flip (`visibility 0s linear .2s`) so the element goes inert only after it's invisible.\n- `visibility: collapse` is a **table-only** tool for hiding rows/columns and reclaiming their space; avoid it on generic elements."
+  },
+  "demos": ["live-editor"]
+}

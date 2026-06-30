@@ -1,0 +1,193 @@
+{
+  "id": "css-syntax",
+  "category": "core",
+  "title": "CSS Syntax",
+  "icon": "✍️",
+  "level": "beginner",
+  "summary": "The grammar of CSS: rules, selectors, declarations, at-rules, functions and how the parser turns text into style.",
+  "tags": ["syntax", "rule", "declaration", "selector", "at-rules", "parsing", "fundamentals"],
+  "sections": {
+    "definition": "CSS syntax is the set of grammar rules that describe how a CSS stylesheet is written so a browser can read it. At its smallest, CSS is built from **rules**, and each rule is a **selector** (what to style) plus a **declaration block** (how to style it). A declaration is a `property: value` pair ended by a semicolon.\n\n```css\nselector {\n  property: value;\n}\n```\n\nGo one level deeper and CSS is really a stream of *tokens* (identifiers, numbers, strings, delimiters) that the browser parses into a tree of rules. There are three top-level constructs: **qualified rules** (a selector + `{}` block, the everyday rule), **at-rules** (start with `@`, like `@media` or `@font-face`), and **declarations** (used inside blocks and inside the `style` attribute). Whitespace, comments, and case are mostly insignificant, which is why CSS is forgiving but also why subtle mistakes silently disappear.\n\nUnderstanding the syntax — not just memorizing properties — is what lets you read unfamiliar CSS, predict what the parser keeps versus discards, and reason about why an invalid line doesn't crash the page but a valid-looking typo still does nothing.",
+    "whyItExists": "Before CSS (1996), presentation lived inside HTML: `<font>`, `<center>`, `bgcolor`, `align`, and endless nested `<table>` layouts. Style was duplicated on every element and on every page, so a rebrand meant editing thousands of tags. CSS exists to separate *content* (HTML) from *presentation* (CSS), and it needed a syntax that was (a) compact enough to hand-write, (b) declarative rather than imuperative, and (c) resilient to unknown features.\n\nThe `selector { property: value }` shape was chosen because it maps cleanly to the core problem: 'find these elements, apply these looks.' The declarative form means you describe the desired end state and the engine figures out the rest — no loops, no DOM walking by hand.\n\nResilience was a deliberate design goal. The CSS grammar specifies *forward-compatible parsing*: a browser that meets a property, value, or at-rule it doesn't understand throws away just that declaration or rule and keeps going. That single decision is why a 2026 stylesheet using brand-new features can still render acceptably in a five-year-old browser — old engines simply skip what they can't parse.",
+    "howItWorks": "When the browser receives CSS text (from a `<style>` element, a linked `.css` file, or a `style` attribute), it runs a two-phase process: **tokenization** then **parsing**.\n\n1. **Tokenization** converts the raw character stream into tokens: `<ident-token>`, `<number-token>`, `<dimension-token>` (e.g. `16px`), `<percentage-token>`, `<string-token>`, `<hash-token>` (e.g. `#fff`), `<at-keyword-token>` (e.g. `@media`), `<function-token>` (e.g. `rgb(`), plus delimiters `{ } ( ) : ; ,`. Comments `/* */` and most whitespace are consumed here.\n2. **Parsing** assembles tokens into a list of rules. The parser uses *error recovery by construction*: a malformed declaration is discarded at the next `;`; a malformed block is discarded at its matching `}`. Bad input never aborts the whole sheet.\n3. **Validation** happens per declaration. Each `property: value` is checked against that property's grammar. If the property name is unknown OR the value doesn't match the property's accepted syntax, the **entire declaration is dropped** — but neighboring valid declarations survive.\n4. The surviving declarations populate the **CSSOM** (`cssom` topic), which later combines with the DOM to build the render tree. Selector matching, the `cascade`, `specificity`, and `inheritance` then decide which value wins per element.\n\nKey precise behaviors: property names are case-insensitive ASCII; many keyword values are case-insensitive but *strings, URLs, font family names, and custom-property values are case-sensitive*. The last valid declaration of a property within the same origin/specificity wins (source order). An unterminated string or unclosed block triggers EOF recovery rules rather than a thrown error.",
+    "syntax": [
+      {
+        "caption": "Anatomy of a single rule: selector, declaration block, declarations",
+        "lang": "css",
+        "code": "/* selector */    /* declaration block */\nh1 {\n  color: navy;        /* property: value;  -> one declaration */\n  font-size: 2rem;    /* the ; ends each declaration */\n  margin-block: 0 1rem;\n}                     /* the } closes the block */"
+      },
+      {
+        "caption": "Grouped selectors, descendant combinators, !important, and a comment",
+        "lang": "css",
+        "code": "/* one rule, three selectors share the block */\nh1, h2, h3 {\n  line-height: 1.2;\n}\n\n/* combinators inside a selector */\nnav ul > li a:hover {\n  text-decoration: underline;\n}\n\n.alert {\n  color: red !important; /* raises priority; use sparingly */\n}"
+      },
+      {
+        "caption": "At-rules: block at-rules (nested) vs statement at-rules (one-liners)",
+        "lang": "css",
+        "code": "/* statement at-rule: ends at the first ; */\n@import \"reset.css\";\n@charset \"utf-8\";\n\n/* block at-rule: wraps other rules in { } */\n@media (min-width: 48rem) {\n  .card { display: grid; }\n}\n\n@layer base, components, utilities; /* layer order, statement form */"
+      },
+      {
+        "caption": "Functions, custom properties, and shorthand values",
+        "lang": "css",
+        "code": ":root {\n  --gap: 1rem;            /* custom property (value is case-sensitive) */\n  --brand: hsl(220 90% 55%);\n}\n\n.box {\n  /* functions: name( args ), args often comma- or space-separated */\n  padding: clamp(1rem, 2vw + 0.5rem, 3rem);\n  gap: var(--gap, 0.5rem);          /* var() with fallback */\n  background: var(--brand);\n  /* shorthand: multiple sub-properties in one declaration */\n  margin: 0 auto;                    /* top/bottom=0, left/right=auto */\n  border: 1px solid currentColor;    /* width style color */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "selector",
+        "values": "type | .class | #id | * | [attr] | combinators ( > + ~ space ) | :pseudo-class | ::pseudo-element | grouping with ,",
+        "description": "Pattern that chooses which elements a rule applies to. Multiple selectors separated by commas share one declaration block. See the 'selectors' and 'specificity' topics."
+      },
+      {
+        "name": "declaration",
+        "values": "property : value",
+        "description": "A single property/value assignment. Lives inside a {} block or in a style attribute. Terminated by ; (optional on the last one but include it for safety)."
+      },
+      {
+        "name": "property",
+        "values": "kebab-case identifier (e.g. background-color) or --custom-property",
+        "description": "The aspect being styled. ASCII case-insensitive for standard properties; custom properties (starting with --) are case-sensitive and accept almost any value."
+      },
+      {
+        "name": "value",
+        "values": "keyword | <length> | <percentage> | <color> | <number> | function() | comma/space lists",
+        "description": "Data assigned to a property. Must match that property's grammar or the whole declaration is dropped. Strings/URLs/font names within values are case-sensitive."
+      },
+      {
+        "name": "!important",
+        "values": "appended before the ; — e.g. color: red !important;",
+        "description": "Raises a declaration above normal cascade priority within its origin. A blunt tool; prefer specificity or @layer. See 'cascade'."
+      },
+      {
+        "name": "@at-rule",
+        "values": "@import, @media, @supports, @font-face, @keyframes, @layer, @container, @charset, @page, @property",
+        "description": "Instructions to the engine rather than direct element styling. Either statement form (ends at ;) or block form (wraps rules in {})."
+      },
+      {
+        "name": "/* comment */",
+        "values": "/* any text, cannot nest */",
+        "description": "Ignored by the parser. The only comment syntax in CSS — there is no // line comment. Useful for documenting intent; stripped in production builds."
+      },
+      {
+        "name": "function()",
+        "values": "name( arg, arg ) e.g. var(), calc(), clamp(), rgb(), url(), min(), max()",
+        "description": "A value-producing token. Arguments are separated by commas or (in math/color functions) spaces. Nesting is allowed: calc(var(--x) * 2)."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Labeled anatomy of one CSS rule",
+        "ascii": "        selector list\n        |\n   .btn, .btn--primary {\n   ^^^^^  ^^^^^^^^^^^^^      <- two selectors, one block\n       color: white ;\n       ^^^^^  ^^^^^ ^\n       prop   value ;  <- one declaration (prop:value;)\n       padding: 8px 16px;\n   }\n   ^----- declaration block (everything in { ... }) -----^"
+      },
+      {
+        "caption": "How the parser handles a typo: invalid declaration is dropped, rest survives",
+        "ascii": "  Input rule              Parser decision\n  ---------------------   -----------------------------\n  .x {\n    color: blu;       ->  INVALID value  -> declaration DROPPED\n    font-size: 16px;  ->  valid          -> kept\n    colr: red;        ->  unknown prop   -> declaration DROPPED\n    margin: 0;        ->  valid          -> kept\n  }\n  Result: .x gets font-size:16px and margin:0 (no color)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What are the parts of a CSS rule? Name each piece of `p.note { color: gray; }`.",
+        "a": "It's one **qualified rule**. `p.note` is the **selector** (here a type selector `p` chained with a class selector `.note`). The `{ ... }` is the **declaration block**. Inside, `color: gray;` is a single **declaration**, made of the **property** `color`, a colon, the **value** `gray`, and a terminating **semicolon**. Multiple comma-separated selectors before the block form a **selector list** that shares the same declarations.",
+        "level": "junior"
+      },
+      {
+        "q": "If one declaration in a rule has a typo, what happens to the other declarations and to the page?",
+        "a": "Only the **invalid declaration is discarded**; every other valid declaration in the same block still applies, and the rest of the stylesheet is unaffected. This is CSS's *forward-compatible / error-recovery* parsing: an unknown property name or a value that doesn't match the property's grammar causes the parser to drop that one `property: value` pair at the next semicolon. The page never throws or stops rendering. The practical danger is that mistakes are **silent** — nothing in the console by default — so a misspelled value just quietly does nothing. That's why DevTools' (struck-through / yellow-warning) invalid-declaration indicators and a linter are essential.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through what the browser does between receiving CSS text and applying it. Where does syntax parsing sit relative to specificity and the cascade?",
+        "a": "1) **Tokenize** the byte stream into CSS tokens (idents, dimensions, hashes, functions, delimiters), consuming comments and insignificant whitespace. 2) **Parse** tokens into a list of rules with structural error recovery — malformed declarations bail at the next `;`, malformed blocks at the matching `}`. 3) **Validate** each declaration against its property grammar, dropping invalid ones. 4) Build the **CSSOM** from surviving rules. 5) *Then* the engine matches selectors against DOM nodes, and resolves conflicts via **origin/importance → specificity → source order** (the cascade), with **inheritance** filling unset inherited properties. So syntax parsing and validation happen **before** specificity and the cascade — those later stages only ever see declarations that already parsed successfully. A staff-level point: because validation is per-declaration, you can ship progressive enhancement by writing a safe fallback line followed by a modern line; the browser keeps whichever it can parse, and source order makes the modern one win where supported.",
+        "level": "senior"
+      },
+      {
+        "q": "What's the difference between a statement at-rule and a block at-rule, and how does the parser know when each ends? Give examples and a gotcha.",
+        "a": "A **statement (one-line) at-rule** has no block and ends at the first semicolon: `@import \"a.css\";`, `@charset \"utf-8\";`, `@layer base, utils;`, `@namespace svg url(...);`. A **block at-rule** carries a `{ ... }` body that contains nested rules or descriptors: `@media`, `@supports`, `@container`, `@font-face`, `@keyframes`, `@page`, `@property`, and the block form of `@layer { ... }`. The parser distinguishes them by what follows the prelude: a `;` closes a statement at-rule; a `{` opens a block at-rule that closes at its matching `}`. Gotchas: (1) `@charset` and `@import` are only valid at the **very top** of the sheet (before any other rule, comments aside) and are ignored elsewhere — a common cause of silently-ignored imports. (2) `@layer name;` (statement) just declares layer order, while `@layer name { ... }` (block) actually puts rules in the layer; mixing them up changes precedence. See the 'cascade-layers' topic.",
+        "level": "senior"
+      },
+      {
+        "q": "How do CSS comments work, and why is there no `//` line comment? What are the implications?",
+        "a": "CSS has exactly one comment form: `/* ... */`, which can span multiple lines but **cannot nest** — the first `*/` closes it. There is no `//` line comment in standard CSS; a stray `//` is treated as two `/` delimiter tokens and typically invalidates the declaration it's on (so `// debug` accidentally kills a line, and `width: 50//px` is invalid). Sass/Less add `//` as a preprocessor convenience, but it never reaches the browser. Implication: when hand-writing CSS or debugging, reach for `/* */`; to 'comment out' a property quickly, wrap it. Because comments are stripped at tokenization, they have zero runtime cost but should still be minified away in production.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Every syntactic piece in one tiny component",
+        "html": "<article class=\"card\" data-variant=\"promo\">\n  <h2 class=\"card__title\">CSS Syntax</h2>\n  <p class=\"card__body\">Selectors, declarations, at-rules &amp; functions.</p>\n  <a class=\"card__cta\" href=\"#\">Learn more</a>\n</article>",
+        "css": "/* custom properties live on :root */\n:root {\n  --pad: 1.25rem;\n  --accent: hsl(265 80% 55%);\n}\n\n/* grouped selectors + descendant combinator */\n.card, .card__body {\n  font-family: system-ui, sans-serif;\n  line-height: 1.5;\n}\n\n/* class + attribute selector, functions, shorthands */\n.card[data-variant=\"promo\"] {\n  padding: var(--pad);\n  border: 2px solid var(--accent);\n  border-radius: 12px;\n  background: hsl(265 80% 97%);\n  max-width: 22rem;\n}\n\n.card__title { color: var(--accent); margin: 0 0 .5rem; }\n\n/* pseudo-class in a selector */\n.card__cta:hover { text-decoration: underline; }\n\n/* block at-rule wrapping a nested rule */\n@media (min-width: 30rem) {\n  .card { padding: calc(var(--pad) * 1.5); }\n}",
+        "explanation": "Notice how one component exercises the whole grammar: a **statement-free** custom-property declaration block on `:root`, a **selector list** (`.card, .card__body`), a **chained** type+attribute selector, **functions** (`var()`, `hsl()`, `calc()`), **shorthand** values (`margin`, `border`), a **pseudo-class** in a selector, and a **block at-rule** (`@media`). Every `property: value;` ends in a semicolon; every block in `}`."
+      },
+      {
+        "title": "Forward-compatible parsing: invalid lines vanish, valid ones stay",
+        "html": "<div class=\"demo\">\n  <span>I am styled by only the valid declarations.</span>\n</div>",
+        "css": ".demo {\n  colr: red;            /* unknown property -> dropped */\n  color: blu;           /* invalid value   -> dropped */\n  color: #2563eb;       /* valid           -> applied  */\n  font-size: 18px;      /* valid           -> applied  */\n  padding: 1rem 999;    /* 999 lacks a unit -> whole decl dropped */\n  padding: 1rem;        /* valid           -> applied  */\n  background: oklch(95% 0.03 250); /* modern, widely supported */\n}\n\n/* a typo'd selector simply matches nothing, harmlessly */\n.demo:hoverr span { font-weight: 700; }",
+        "explanation": "Open DevTools on `.demo`: the bad declarations show as crossed-out/invalid while `color`, `font-size`, and `padding: 1rem` apply normally. Two lessons: (1) error recovery is **per declaration**, and a later valid `padding` overrides the earlier dropped one by source order; (2) a malformed **selector** (`:hoverr`) just matches no elements — it never breaks the rest of the sheet."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Forgetting the semicolon between declarations, e.g. `color: red font-size: 14px;` — the parser reads it as one broken value and drops it.",
+        "fix": "End every declaration with `;`. Treat the trailing semicolon on the last declaration as mandatory too; it prevents breakage when you append a new line later."
+      },
+      {
+        "mistake": "Using `//` for comments (a Sass/JS habit). `// note` becomes invalid CSS tokens and silently kills the line it's on.",
+        "fix": "Use `/* ... */` only. To disable a property fast, wrap it: `/* color: red; */`. Reserve `//` for preprocessor files that compile to CSS."
+      },
+      {
+        "mistake": "Omitting units on non-zero lengths (`margin: 10`, `width: 50`). Numbers without units (except for unitless properties like line-height/z-index/opacity) are invalid and the declaration is dropped.",
+        "fix": "Always add a unit: `margin: 10px`, `width: 50%`. `0` is the only length that may be unitless. Remember `line-height: 1.5`, `opacity: .5`, `z-index: 10` are legitimately unitless."
+      },
+      {
+        "mistake": "Assuming a typo will throw an error or that DevTools shows it loudly. CSS fails silently, so a misspelled `dispaly: flex` just does nothing and you waste time hunting the layout.",
+        "fix": "Run a linter (stylelint) and watch DevTools for the strikethrough/⚠ on invalid declarations. When a style 'isn't applying,' first check it parsed at all before debugging specificity or the cascade."
+      },
+      {
+        "mistake": "Putting `@import` or `@charset` after other rules — they're then ignored, so the import never loads.",
+        "fix": "Place `@charset` first (if used) and all `@import` statements at the very top of the stylesheet, before any selectors. Better still, prefer bundling/`<link>` over runtime `@import` for performance."
+      }
+    ],
+    "performance": "Syntax itself has almost no *runtime* cost — tokenizing and parsing CSS is fast and happens once per stylesheet load, off the critical path of subsequent frames. What matters at the syntax level is mostly *parse/transfer* economics, not paint cost:\n\n- **Stylesheet size & count:** Smaller, fewer files parse and transfer faster. Minification (stripping comments/whitespace, which are pure-syntax artifacts) and gzip/brotli are the wins. Comments cost nothing at runtime but bloat the bytes shipped — strip them in production.\n- **`@import` chains:** Runtime `@import` creates *sequential* network requests (each imported sheet can't be discovered until its parent parses), delaying the first paint. Prefer `<link>` tags or a bundler so the browser can fetch in parallel. This is a syntax-level decision with a real performance footprint.\n- **Selector/declaration count:** Parsing scales with the number of rules; very large frameworks ship megabytes of unused CSS. Tree-shaking/purging unused rules shrinks the parse step and the CSSOM. Selector *matching* cost is a separate concern (see 'selectors' and 'performance-optimization').\n- **What syntax does NOT affect:** Reflow/repaint/composite are driven by *which properties* you animate (see 'reflow', 'paint', 'composite', 'animation-performance'), not by how the rule is written. Whether you use shorthand `margin: 0 auto` or longhand changes nothing at paint time.\n\n**How to measure:** Chrome DevTools → Coverage tab shows unused CSS bytes; the Performance panel's 'Recalculate Style' entries show style cost; Lighthouse flags render-blocking stylesheets and unused CSS.",
+    "browserCompat": "The core CSS syntax — rules, selectors, declarations, `/* */` comments, the cascade — is universally supported in every browser ever shipped; it's the foundation of CSS Syntax Module Level 3 and is Baseline 'widely available.' You never need prefixes or fallbacks for the *grammar* itself.\n\nWhat varies is the **vocabulary** expressed through that grammar — specific properties, values, functions, and at-rules:\n\n- **Custom properties** (`--x` / `var()`): Baseline widely available since ~2017; safe everywhere in 2026.\n- **`@supports`** feature queries: widely available; the correct tool to gate newer syntax (`@supports (display: grid) { ... }`).\n- **`@layer`, `@container`, CSS nesting, `oklch()`**: Baseline 'widely available' as of 2024–2025 in current evergreen browsers, but verify against your support matrix (older locked-down enterprise/embedded browsers may lag). Use `@supports` or a plain fallback declaration before the modern one.\n- **Vendor prefixes** (`-webkit-`, `-moz-`): mostly historical now; a few properties still benefit (e.g. some `-webkit-` form/appearance bits). Let Autoprefixer add only what your browserslist requires rather than hand-writing them.\n- **Mobile Safari quirks:** Safari/iOS is generally on time for syntax-level features but historically trails on brand-new functions; always test on real iOS for cutting-edge color functions and `@container` edge cases.\n\nRule of thumb: don't invent support claims — when adopting anything newer than ~2 years old, check caniuse / MDN Baseline and add a fallback declaration above the modern one (forward-compatible parsing makes this free).",
+    "bestPractices": [
+      "Terminate every declaration with a semicolon, including the last one in a block, so appending lines never breaks the rule.",
+      "Use `/* */` comments to document non-obvious intent (magic numbers, hacks, browser workarounds) — never `//`.",
+      "Always include units on non-zero lengths; remember line-height, opacity, and z-index are intentionally unitless.",
+      "Write a safe fallback declaration first, then the modern one below it — forward-compatible parsing keeps whichever the browser understands, latest-wins by source order.",
+      "Gate genuinely new features with `@supports` (or accept a graceful fallback) instead of assuming universal support.",
+      "Keep `@charset`/`@import` at the top of the sheet, and prefer `<link>` or a bundler over runtime `@import` for parallel loading.",
+      "Run stylelint in CI and trust DevTools' invalid-declaration markers — CSS fails silently, so let tooling surface typos.",
+      "Be consistent about case and formatting (lowercase properties, kebab-case, one declaration per line); leave minification to the build, not your source."
+    ],
+    "relatedConcepts": ["selectors", "specificity", "cascade", "inheritance", "css-variables", "cascade-layers", "css-nesting", "cssom"],
+    "exercises": [
+      "Label the parts: take the rule `nav a:hover, .menu__link { color: var(--link, blue) !important; }` and identify the selector list, each selector, the combinators/pseudo-classes, the property, the function, the fallback, and the importance flag.",
+      "Break and recover: write a rule with five declarations where exactly two are invalid (one unknown property, one bad value). Open DevTools and confirm only the three valid ones apply and which earlier value an overriding later one replaces.",
+      "Convert comments and units: take a Sass snippet that uses `//` comments and unitless lengths, and rewrite it as valid raw CSS that the browser accepts.",
+      "At-rule sorting: given a jumbled list containing `@charset`, two `@import`s, a `@media` block, and several rules, reorder them so every at-rule is valid and actually takes effect.",
+      "Fallback ladder: write a `background` that degrades cleanly — a solid color first, then a gradient, then an `oklch()`-based modern version — using source order (and optionally `@supports`) so each browser keeps the best line it understands.",
+      "Shorthand vs longhand: rewrite a block of `margin-top/right/bottom/left` and `border-width/style/color` longhands as correct single-line shorthands, then verify the computed values match in DevTools."
+    ],
+    "miniChallenge": {
+      "prompt": "Fix this stylesheet so the badge renders as a centered, pill-shaped, uppercase label on a brand background. The CSS has at least four syntax errors (a `//` comment, a missing semicolon, a missing unit, and a misplaced at-rule). Make it valid and complete.",
+      "starterHtml": "<div class=\"wrap\">\n  <span class=\"badge\">new</span>\n</div>",
+      "starterCss": "// brand tokens\n:root {\n  --brand: hsl(220 90% 55%)\n  --fg: white;\n}\n\n.wrap { display: flex; justify-content: center; padding: 24 }\n\n.badge {\n  background: var(--brand)\n  color: var(--fg);\n  text-transform: uppercase;\n  letter-spacing: 1px;\n  padding: 4px 12px;\n  border-radius: 999px;\n  font: 600 12px/1 system-ui, sans-serif;\n}\n\n@import \"reset.css\"; /* this is in the wrong place */",
+      "solution": "/* brand tokens */\n@import \"reset.css\"; /* at-rules belong at the very top */\n\n:root {\n  --brand: hsl(220 90% 55%);\n  --fg: white;\n}\n\n.wrap {\n  display: flex;\n  justify-content: center;\n  padding: 24px;\n}\n\n.badge {\n  background: var(--brand);\n  color: var(--fg);\n  text-transform: uppercase;\n  letter-spacing: 1px;\n  padding: 4px 12px;\n  border-radius: 999px;\n  font: 600 12px/1 system-ui, sans-serif;\n}",
+      "hint": "Walk it declaration by declaration: every `property: value` needs a closing `;`, every non-zero length needs a unit, comments must be `/* */`, and `@import` only works before any other rule."
+    },
+    "cheatSheet": [
+      { "item": "selector { property: value; }", "note": "The fundamental rule shape — selector + declaration block." },
+      { "item": "a, b, c { ... }", "note": "Selector list: comma-separated selectors share one block." },
+      { "item": "/* comment */", "note": "Only comment form; can't nest; no // line comments in CSS." },
+      { "item": "prop: val !important;", "note": "Raises cascade priority — use rarely; prefer specificity/@layer." },
+      { "item": "--name: value; / var(--name, fallback)", "note": "Define a custom property; read it with var() plus optional fallback." },
+      { "item": "@media (min-width: 48rem) { ... }", "note": "Block at-rule; closes at matching }. Also @supports, @container." },
+      { "item": "@import \"x.css\"; @charset \"utf-8\";", "note": "Statement at-rules; must sit at the very top of the sheet." },
+      { "item": "calc() var() clamp() min() max() rgb() hsl() oklch() url()", "note": "Common value functions: name( args ), nestable." },
+      { "item": "0 is the only unitless length", "note": "Else use px/rem/%/em…; line-height, opacity, z-index stay unitless." },
+      { "item": "Invalid declaration -> dropped; rest survives", "note": "Forward-compatible parsing: typos fail silently, never crash." }
+    ],
+    "summary": "- A CSS rule is a **selector** + a **declaration block**; each declaration is `property: value;`. Master this shape and you can read any stylesheet.\n- The browser **tokenizes then parses** CSS, **validating each declaration** before specificity/cascade ever run. Invalid property names or values are **dropped individually** while everything else survives — powerful but silent, so lint.\n- **Comments are `/* */` only** (no `//`); **non-zero lengths need units** (only `0` is unitless, plus naturally-unitless line-height/opacity/z-index).\n- **At-rules** come in statement form (`@import;`) and block form (`@media { }`); `@charset`/`@import` must be at the top.\n- Lean on **forward-compatible parsing**: write a fallback line then a modern line, and let source order pick the best the browser understands — gate truly new features with `@supports`."
+  },
+  "demos": ["live-editor"]
+}

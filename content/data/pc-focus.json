@@ -1,0 +1,173 @@
+{
+  "id": "pc-focus",
+  "category": "pseudo",
+  "title": ":focus",
+  "icon": "🎯",
+  "level": "intermediate",
+  "summary": "Styles the element that currently has keyboard/programmatic focus — the backbone of accessible, navigable UIs.",
+  "tags": ["focus", "pseudo-class", "accessibility", "keyboard", "a11y", "outline", "interaction"],
+  "sections": {
+    "definition": "`:focus` is a pseudo-class that matches the single element in the document that currently *has focus* — the element that will receive keyboard input. When you Tab to a link, click into a text field, or call `element.focus()` from JavaScript, that element becomes the focused element and `:focus` starts matching it.\n\nFocus is a fundamental concept of the browser's input model: at any moment there is at most one focused element per document (the *active element*, reflected by `document.activeElement`). `:focus` lets you style that element, which is essential because focus is how keyboard, switch, and screen-reader users know *where they are* on the page.\n\nBecause focus is transient interaction state (not in the HTML), `:focus` is a *dynamic* pseudo-class, evaluated continuously by the browser as focus moves. It is closely related to, but distinct from, `:focus-visible` (focus the browser decides should show a ring) and `:focus-within` (an ancestor of the focused element)."
+  ,
+    "whyItExists": "Sighted mouse users get visual feedback for free — they see their cursor and click exactly where they want. Keyboard, switch-device, and screen-reader users navigate by *moving focus* from element to element, and they need a visible signal of which control is active. `:focus` exists so authors can style that signal.\n\nBrowsers ship a default focus indicator (the focus ring / outline) precisely so non-mouse users aren't lost. Historically, developers hated the look of the native ring and wrote `:focus { outline: none; }` to remove it — which silently broke keyboard accessibility for everyone. `:focus` (and later `:focus-visible`) gives you the hook to *replace* that indicator with something on-brand rather than deleting it.\n\nBefore CSS pseudo-classes, focus styling either didn't exist or relied on browser chrome you couldn't touch. `:focus` brought focus state into the cascade, and the platform later refined it: `:focus-visible` (2022 Baseline) solved the \"don't show a ring on mouse click but do show it on keyboard\" problem that `:focus` alone couldn't, and `:focus-within` solved \"highlight the whole field group when any child is focused.\""
+  ,
+    "howItWorks": "Focus lives in the browser's *focus model*, layered on top of the DOM:\n\n- **Focusable elements.** By default, links with `href`, form controls, `<button>`, `<details>`/`<summary>`, `contenteditable`, and any element with `tabindex` are focusable. `tabindex=\"0\"` adds an element to the natural tab order; `tabindex=\"-1\"` makes it programmatically focusable but skips Tab; positive `tabindex` reorders (avoid it).\n- **Setting focus.** Focus changes via user action (Tab/Shift+Tab, click, touch on a control), or programmatically via `el.focus()`. The browser updates `document.activeElement` and re-evaluates `:focus`, `:focus-visible`, and `:focus-within` in the same style recalculation.\n- **One per scope.** There is one focused element per document (and shadow DOM scopes can hold their own active element, surfaced to the host). When focus leaves, `blur` fires and `:focus` stops matching.\n- **Cascade & specificity.** `:focus` has the specificity of a single pseudo-class (0,1,0), same as `.class`. Order matters in the chain `:link :visited :hover :focus :active` (LVHFA) — keep `:focus`/`:active` after `:hover` so the cascade resolves predictably.\n- **Rendering.** Adding/removing focus styles usually changes only paint (color, box-shadow, outline) and composite. The default `outline` is drawn *outside* the border box and does **not** affect layout, so it never triggers reflow — one reason `outline` is the preferred indicator over `border`."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic :focus rule and the modern accessible default",
+        "lang": "css",
+        "code": "/* Matches the element that currently has focus */\nbutton:focus {\n  outline: 2px solid #2563eb;\n  outline-offset: 2px;\n}\n\n/* Style ALL focusable things consistently */\n:focus {\n  outline: 2px solid #2563eb;\n  outline-offset: 2px;\n}\n\n/* Never do this without a replacement — it breaks keyboard a11y */\n/* :focus { outline: none; } */"
+      },
+      {
+        "caption": "Making non-default elements focusable in HTML",
+        "lang": "html",
+        "code": "<!-- Natural tab order: tabindex=\"0\" -->\n<div class=\"card\" tabindex=\"0\" role=\"button\">Focusable card</div>\n\n<!-- Programmatic focus only (skipped by Tab) -->\n<div id=\"panel\" tabindex=\"-1\">Focus me from JS after route change</div>\n\n<!-- Native controls are focusable automatically -->\n<button>Already focusable</button>\n<a href=\"#main\">Skip to content</a>"
+      },
+      {
+        "caption": "Programmatic focus and reading the active element (JS)",
+        "lang": "js",
+        "code": "const panel = document.getElementById('panel');\n\n// Move focus; the browser re-evaluates :focus immediately\npanel.focus();\n\n// preventScroll avoids jumping the viewport on focus\npanel.focus({ preventScroll: true });\n\n// Who has focus right now?\nconsole.log(document.activeElement === panel); // true\n\n// Remove focus\npanel.blur();"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":focus",
+        "values": "pseudo-class (no arguments)",
+        "description": "Matches the element that currently has focus. Specificity 0,1,0. Applies to focusable elements only."
+      },
+      {
+        "name": "outline",
+        "values": "<width> <style> <color> | auto",
+        "description": "Preferred focus indicator: drawn outside the border box, does NOT affect layout, so it never causes reflow."
+      },
+      {
+        "name": "outline-offset",
+        "values": "<length> (can be negative)",
+        "description": "Distance between the outline and the element's border edge. Use small positive values for breathing room."
+      },
+      {
+        "name": "box-shadow",
+        "values": "[inset?] <x> <y> <blur> <spread> <color>",
+        "description": "Alternative ring that follows border-radius (outline can look square in some engines). No layout impact; composited."
+      },
+      {
+        "name": "tabindex",
+        "values": "0 | -1 | positive integer (HTML attr)",
+        "description": "Controls focusability/order. 0 = natural order; -1 = programmatic only; positive = reorder (avoid)."
+      },
+      {
+        "name": ":focus-visible",
+        "values": "pseudo-class",
+        "description": "Sibling pseudo-class: matches only when the UA heuristic decides a ring should show (typically keyboard, not mouse)."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Tab order moving focus across controls; outline marks the focused one",
+        "ascii": "Tab ->            Tab ->            Tab ->\n+---------+      +=========+      +---------+\n|  Home   |      ||About  ||      | Contact |\n+---------+      +=========+      +---------+\n  (blur)         (:focus)          (blur)\n\n  == double border = focus ring drawn by outline\n  document.activeElement === the About link"
+      },
+      {
+        "caption": "outline is drawn OUTSIDE the box and ignores layout (no reflow)",
+        "ascii": "outline-offset: 2px\n\n  . . . . . . . . . .   <- outline (own layer)\n  .  +-------------+  .\n  .  |   border    |  .\n  .  |  +-------+  |  .\n  .  |  |content|  |  .\n  .  |  +-------+  |  .\n  .  +-------------+  .\n  . . . . . . . . . .\n\nborder grows the box (reflow); outline does not."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `:focus` match, and how is it different from `:hover`?",
+        "a": "`:focus` matches the single element that currently has keyboard/programmatic focus — the one that will receive keystrokes, mirrored by `document.activeElement`. `:hover` matches whatever element(s) the pointer is over and can match many elements at once (the hovered element and its ancestors). Key differences:\n\n- **Persistence:** focus stays until it moves (you can Tab away and it follows you); hover ends the instant the pointer leaves.\n- **Input model:** focus is keyboard/programmatic and exists without a pointer at all; hover requires a pointing device (and is unreliable on touch).\n- **Accessibility role:** focus is the *navigation* indicator for keyboard/AT users, so removing its visual is a real a11y bug; hover is purely an enhancement.",
+        "level": "junior"
+      },
+      {
+        "q": "Why is `:focus { outline: none }` considered an accessibility anti-pattern, and what's the modern fix?",
+        "a": "Removing the outline deletes the only visual cue a keyboard user has for *where they are*. Without it, someone Tabbing through a form has no idea which field is active — a WCAG 2.4.7 (Focus Visible) failure.\n\nThe right approach is to **replace, not remove**. Either restyle the ring:\n\n```css\n:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }\n```\n\nand if you truly must drop the ring for mouse users, scope removal to `:focus:not(:focus-visible)` so keyboard focus keeps a ring:\n\n```css\n:focus:not(:focus-visible) { outline: none; }\n:focus-visible { outline: 2px solid #2563eb; }\n```\n\nIn 2026, the cleanest pattern is to set `:focus-visible` styles and *never* write a global `outline: none`. `:focus-visible` is Baseline and the UA heuristic already hides the ring on mouse click while keeping it for keyboard.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the relationship between `:focus`, `:focus-visible`, and `:focus-within`. When do you reach for each?",
+        "a": "They form a focus family:\n\n- **`:focus`** — matches the focused element itself, regardless of input modality. Use it when you genuinely want a style for *any* focus (rare for rings; common for, say, expanding a search box on focus).\n- **`:focus-visible`** — matches the focused element only when the UA decides a focus indicator is warranted (keyboard/AT yes; mouse click usually no). This is the correct default for *focus rings* because it stops the \"ugly ring after I click a button with the mouse\" complaint without hurting keyboard users.\n- **`:focus-within`** — matches an *ancestor* of the focused element. Use it to highlight a whole field group, card, or dropdown while any descendant is focused (e.g. lift a form row, keep a custom dropdown open).\n\nMental model: `:focus-within` is the upward propagation, `:focus` is the element itself, `:focus-visible` is the element itself *filtered by modality*. A robust button typically uses `:focus-visible` for the ring; a combobox uses `:focus-within` to stay open; you rarely need bare `:focus` for indicators anymore.",
+        "level": "senior"
+      },
+      {
+        "q": "You build a modal dialog. Walk through correct focus management and where `:focus` fits.",
+        "a": "Native `<dialog>` with `showModal()` handles most of this — prefer it. If you hand-roll a dialog, you need a *focus management* strategy; `:focus` is only the styling layer on top:\n\n1. **On open:** move focus into the dialog — to the first interactive element, or the dialog container with `tabindex=\"-1\"` (then `el.focus({ preventScroll: true })`). Remember the previously focused element.\n2. **Trap focus:** keep Tab/Shift+Tab cycling inside the dialog. With `<dialog open>` via `showModal()` this is automatic; otherwise wire keydown handlers that wrap focus at the first/last focusable elements. The new CSS `inert` attribute on the background also removes it from the focus order.\n3. **Visible indicator:** style `:focus-visible` inside the dialog so keyboard users can see where they are. Don't strip outlines.\n4. **On close:** return focus to the element that opened the dialog (`previouslyFocused.focus()`), so keyboard users aren't dumped at the top of the page.\n\nThe senior insight: `:focus` doesn't *manage* focus — it only paints it. Correctness comes from JS/`<dialog>`/`inert` moving focus deliberately. A common bug is styling focus beautifully while never trapping or restoring it, which is a worse experience than an ugly ring.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Accessible focus ring with :focus-visible fallback",
+        "html": "<nav class=\"toolbar\">\n  <button class=\"btn\">Save</button>\n  <button class=\"btn\">Edit</button>\n  <a class=\"btn link\" href=\"#x\">Help</a>\n  <input class=\"field\" type=\"text\" placeholder=\"Search...\">\n</nav>\n<p class=\"hint\">Click a button (no ring) then press Tab (ring appears).</p>",
+        "css": ".toolbar { display: flex; gap: 12px; align-items: center;\n  font-family: system-ui, sans-serif; padding: 16px; }\n.btn { padding: 8px 14px; border: 1px solid #cbd5e1;\n  border-radius: 8px; background: #f8fafc; cursor: pointer;\n  font: inherit; color: #0f172a; text-decoration: none; }\n.field { padding: 8px 10px; border: 1px solid #cbd5e1;\n  border-radius: 8px; font: inherit; }\n\n/* Keyboard focus gets a clear, on-brand ring */\n.btn:focus-visible,\n.field:focus-visible {\n  outline: 3px solid #2563eb;\n  outline-offset: 2px;\n}\n\n/* Mouse click on a button: suppress the ring, but ONLY\n   when the browser says a ring isn't needed */\n.btn:focus:not(:focus-visible) { outline: none; }\n\n/* Text inputs: keep a subtle border change always */\n.field:focus { border-color: #2563eb; }\n.hint { font-family: system-ui; color: #475569; }",
+        "explanation": "Notice the modality split: `:focus-visible` paints a strong ring for keyboard users, while `:focus:not(:focus-visible)` quietly removes it for mouse clicks on buttons. The text input always shows a focus *border* because users expect a visible active field regardless of how they got there. No global `outline: none` exists, so nothing is silently broken."
+      },
+      {
+        "title": ":focus-within to highlight a whole field group",
+        "html": "<label class=\"group\">\n  <span class=\"label\">Email</span>\n  <span class=\"control\">\n    <span class=\"icon\">@</span>\n    <input type=\"email\" placeholder=\"you@site.com\">\n  </span>\n</label>",
+        "css": ".group { display: block; font-family: system-ui, sans-serif;\n  max-width: 320px; }\n.label { display: block; font-size: 13px; color: #475569;\n  margin-bottom: 6px; }\n.control { display: flex; align-items: center; gap: 8px;\n  border: 2px solid #cbd5e1; border-radius: 10px;\n  padding: 8px 12px; transition: border-color .15s, box-shadow .15s; }\n.icon { color: #94a3b8; }\ninput { border: none; outline: none; font: inherit; flex: 1;\n  background: transparent; }\n\n/* The wrapper reacts when the inner input is focused */\n.control:focus-within {\n  border-color: #2563eb;\n  box-shadow: 0 0 0 3px rgba(37,99,235,.2);\n}\n.control:focus-within .icon { color: #2563eb; }",
+        "explanation": "The bare `<input>` intentionally has `outline: none`, but accessibility is preserved because the *parent* `.control` shows a clear focus state via `:focus-within` (ring + colored border + icon recolor). This is the standard pattern for composite inputs (icon + field, prefix/suffix add-ons) where you want one cohesive focus treatment instead of a ring tight around the raw input."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Writing `:focus { outline: none; }` (or `*:focus { outline: 0 }`) to kill the 'ugly' ring.",
+        "fix": "Never remove the indicator globally. Restyle it via `:focus-visible { outline: 2px solid <brand> }`. If you must hide it for mouse, scope to `:focus:not(:focus-visible)` so keyboard focus still shows a ring."
+      },
+      {
+        "mistake": "Using `border` as the focus indicator, which shifts surrounding content when focus moves.",
+        "fix": "Use `outline` (drawn outside the box, no layout cost) or `box-shadow` (follows border-radius). If you change a border on focus, keep a same-width transparent border in the resting state so the box size never changes."
+      },
+      {
+        "mistake": "Adding `tabindex` to non-interactive elements (or positive `tabindex`) to make them 'focusable'.",
+        "fix": "Only make elements focusable if they're genuinely interactive, and give them a role + keyboard handlers. Prefer native `<button>`/`<a>`. Use `tabindex=\"0\"` for natural order, `tabindex=\"-1\"` for programmatic focus; never positive values — they scramble the tab order."
+      },
+      {
+        "mistake": "Relying on `:focus` for the focus RING and being surprised it appears after every mouse click.",
+        "fix": "Use `:focus-visible` for rings. `:focus` matches on mouse click too; `:focus-visible` applies the UA heuristic so the ring shows for keyboard/AT but not casual mouse clicks on buttons."
+      }
+    ],
+    "performance": "`:focus` is essentially free. Focus state changes for at most one element at a time, and the work is a localized style recalculation plus paint/composite on that element. Because focus styling overwhelmingly uses `outline`, `box-shadow`, or `color` — none of which affect the element's box — there's typically **no reflow**. `outline` in particular is painted on its own and ignored by layout entirely.\n\nThings that *can* cost: animating `box-shadow` on focus (blur radius repaints can be moderately expensive on large elements — prefer animating `opacity` of a pseudo-element ring, or keep shadows small); using `:focus-within` on a deep ancestor that triggers expensive re-layout of a big subtree (the match itself is cheap, but if your focus style changes a layout-affecting property high in the tree, you pay for it). Avoid `transition: all` on focusable elements — it can animate layout properties unintentionally.\n\nMeasure with DevTools: the Performance panel will show a 'Recalculate Style' + 'Paint' on focus; if you see 'Layout' (reflow) on focus, you're changing a layout property (border width, padding, width) and should switch to outline/box-shadow. The Rendering tab's 'Paint flashing' highlights the repainted region."
+  ,
+    "browserCompat": "`:focus` is universally supported in every browser and has been for ~two decades — it's Baseline 'Widely available'. No prefixes, no fallbacks needed.\n\n`:focus-visible` reached Baseline in 2022 and is safe to use in 2026; for very old browsers it simply doesn't match, so a sensible pattern is to provide a `:focus` fallback ring and layer `:focus-visible` on top. `:focus-within` is also Baseline (widely supported since ~2017-2018).\n\nMobile Safari/iOS quirks worth knowing: tapping elements may not always trigger a persistent `:focus` the way desktop click does, and iOS historically had inconsistent focus behavior on non-form elements with `tabindex`. The `:focus-visible` heuristic on touch generally avoids showing rings for taps, which is usually what you want. For form inputs, iOS Safari can zoom the viewport on focus if the font-size is under 16px — set `font-size: 16px` on inputs to prevent it. As always for exact version data, check caniuse.com rather than trusting memory."
+  ,
+    "bestPractices": [
+      "Default to `:focus-visible` for focus rings; reserve bare `:focus` for genuine 'any focus' behavior (e.g., expanding a search field).",
+      "Never ship a global `outline: none`. If you remove a ring for mouse, scope it: `:focus:not(:focus-visible)`.",
+      "Use `outline` + `outline-offset` (or `box-shadow`) so focus styling never changes layout and never causes reflow.",
+      "Ensure the focus indicator has sufficient contrast (WCAG 2.4.11/1.4.11 — aim for 3:1 against adjacent colors) and is at least ~2px thick.",
+      "For composite controls (icon + input, button groups), put the visible focus state on the wrapper with `:focus-within` and clear the inner element's ring.",
+      "Manage focus deliberately in JS for SPAs/modals: move focus on route change/open, restore it on close — `:focus` only paints, it doesn't move focus.",
+      "Prefer native focusable elements (`<button>`, `<a href>`); only add `tabindex` when truly interactive, and never use positive `tabindex`.",
+      "Set inputs to `font-size: 16px` on mobile to avoid iOS auto-zoom when they receive focus."
+    ],
+    "relatedConcepts": ["pc-focus-visible", "pc-focus-within", "pc-hover", "pc-active", "specificity", "outline"],
+    "exercises": [
+      "Style a row of three buttons so keyboard Tab shows a 3px blue ring with 2px offset, but clicking with the mouse shows no ring. Verify with both input methods.",
+      "Build a search input where focus animates the input width from 160px to 280px using a transition on `:focus`. Make sure the animation doesn't cause layout jank in adjacent elements.",
+      "Take an icon+input composite and move the entire focus treatment (border color + ring) to the wrapper using `:focus-within`, while removing the raw input's outline — without losing keyboard visibility.",
+      "Audit a small page: find every place that sets `outline: none` and replace each with an accessible `:focus-visible` style. Document why each change is safe.",
+      "Create a custom focusable card (`tabindex=\"0\"`, `role=\"button\"`) with a visible `:focus-visible` style and an Enter/Space keydown handler, matching native button behavior.",
+      "Implement a 'skip to content' link that is visually hidden until it receives `:focus`, then slides into view at the top-left."
+    ],
+    "miniChallenge": {
+      "prompt": "Build an accessible 'Skip to main content' link. It must be invisible until focused (keyboard Tab), then appear at the top-left of the page with a clear focus ring. It must remain reachable by keyboard and announce correctly to screen readers (don't use display:none, which removes it from the focus order).",
+      "starterHtml": "<a class=\"skip-link\" href=\"#main\">Skip to main content</a>\n<header>Site header with lots of nav links...</header>\n<main id=\"main\" tabindex=\"-1\">\n  <h1>Main content</h1>\n</main>",
+      "starterCss": ".skip-link {\n  /* TODO: hide visually but keep focusable */\n}\n\n/* TODO: reveal on focus with a visible ring */",
+      "solution": ".skip-link {\n  position: absolute;\n  left: -9999px;\n  top: 0;\n  background: #111827;\n  color: #fff;\n  padding: 10px 16px;\n  border-radius: 0 0 8px 0;\n  text-decoration: none;\n  z-index: 1000;\n}\n\n.skip-link:focus {\n  left: 0;\n  outline: 3px solid #60a5fa;\n  outline-offset: 2px;\n}\n\nmain:focus {\n  outline: none; /* target gets focus on activation; no ring needed here */\n}",
+      "hint": "Use `position: absolute` with an off-screen `left` (not `display:none`) so the link stays in the tab order, then bring it back on-screen inside the `:focus` rule."
+    },
+    "cheatSheet": [
+      { "item": ":focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }", "note": "Default accessible focus ring — keyboard only, no mouse-click ring." },
+      { "item": ":focus:not(:focus-visible) { outline: none; }", "note": "Suppress the ring for mouse while keeping it for keyboard." },
+      { "item": ".wrapper:focus-within { border-color: blue; }", "note": "Highlight an ancestor when any child is focused (forms, dropdowns)." },
+      { "item": "outline-offset: 2px;", "note": "Push the ring off the element for breathing room; no layout cost." },
+      { "item": "box-shadow: 0 0 0 3px rgba(37,99,235,.4);", "note": "Ring that follows border-radius; alternative to outline." },
+      { "item": "el.focus({ preventScroll: true })", "note": "Set focus from JS without scrolling the viewport." },
+      { "item": "tabindex=\"-1\"", "note": "Make an element programmatically focusable but skip it in Tab order." },
+      { "item": "LVHFA order: :link :visited :hover :focus :active", "note": "Declare focus/active after hover so the cascade resolves right." },
+      { "item": "Never: *:focus { outline: 0 }", "note": "Global ring removal = WCAG 2.4.7 failure. Replace, don't delete." }
+    ],
+    "summary": "- `:focus` matches the one element with keyboard/programmatic focus (`document.activeElement`); it's the navigation cue for non-mouse users.\n- For focus *rings*, prefer `:focus-visible` (modality-aware) over bare `:focus`, and use `:focus-within` to style ancestors.\n- Never `outline: none` globally — replace the indicator; scope any mouse-only removal to `:focus:not(:focus-visible)`.\n- Use `outline`/`box-shadow` (no layout impact, no reflow), not `border`, so focus never shifts content.\n- `:focus` only *paints* focus; correctness for modals/SPAs comes from deliberately moving and restoring focus in JS or via `<dialog>`/`inert`.\n- All three focus pseudo-classes are Baseline in 2026 — safe to use without prefixes."
+  },
+  "demos": ["live-editor"]
+}

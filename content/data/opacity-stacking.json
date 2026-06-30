@@ -1,0 +1,174 @@
+{
+  "id": "opacity-stacking",
+  "category": "stacking",
+  "title": "Opacity & Compositing",
+  "icon": "🎛️",
+  "level": "intermediate",
+  "summary": "How opacity isolates a subtree into a group, when the browser allocates a compositing layer, and the perf math behind it.",
+  "tags": ["opacity", "compositing", "isolation", "stacking-context", "gpu-layer", "groupopacity", "blending"],
+  "sections": {
+    "definition": "Compositing is the final stage of the rendering pipeline where the browser takes the separately-painted pieces of a page and blends them together into the pixels you actually see. **Opacity** is the property that most directly controls that blend: it multiplies the alpha of an element — *and everything inside it* — before it is composited onto whatever is behind it.\n\nThe key mental model is that `opacity < 1` does not fade pixels one at a time. It tells the browser: *paint this element and its whole subtree into an isolated buffer first, then blend that single finished buffer over the page at the given alpha.* That \"paint into a buffer, then blend as a unit\" step is called **group opacity** or **isolation**, and it is the root cause of nearly every opacity surprise (children can't escape it, blend modes get trapped in it, a new stacking context appears).\n\nDeeper down, this isolation may or may not correspond to a real **compositing layer** (a GPU texture). The CSS spec describes the *visual* result (an offscreen group buffer); the browser's compositor decides separately whether to back that group with an actual GPU layer it can re-blend cheaply on the compositor thread. Mastering this topic means holding both pictures at once: the spec's render model and the engine's layerization heuristics.\n\nThis lesson focuses narrowly on **opacity as a compositing operation** — group flattening, isolation, layer promotion, and the performance model — rather than on the cosmetic 'how see-through is it' basics covered in the `opacity` topic."
+,
+    "whyItExists": "Before group opacity existed, the only way to make a chunk of UI translucent was to make each color translucent by hand (transparent PNGs, per-color alpha), which couldn't fade live, animated, nested DOM as a single visual unit. Crossfading one panel over another, ghosting a disabled toolbar, or fading in a modal *and its contents together* all require treating the subtree as one image and blending that image — exactly what group opacity provides.\n\nCompositing as an architecture exists for a different reason: **performance and correctness**. Browsers split the page into layers so that a change to one layer (a moving element, a fading panel) doesn't force re-rasterizing everything else. Once you have layers, blending them back together needs well-defined rules — alpha multiply, blend modes, isolation boundaries. Opacity, `mix-blend-mode`, `filter`, and `isolation` are the CSS surface of that compositing machinery.\n\nThe `isolation` property was added specifically to give authors explicit control: previously the only way to force a new stacking context / isolation boundary (so a child's blend mode wouldn't reach the page background) was a side-effect hack like `opacity: 0.999`. `isolation: isolate` makes that intent first-class without the cosmetic cost."
+,
+    "howItWorks": "Walk the pipeline: **style → layout → paint → composite**. Opacity is purely a *compositing* concern — it changes nothing about geometry (layout) and, ideally, nothing about the element's own painted contents.\n\n1. **Group flattening / isolation.** When an element has `opacity < 1`, the browser conceptually renders the element + its entire subtree into an isolated offscreen buffer at full opacity, with its own transparent backdrop. Children blend *with each other* inside that buffer, but not yet with the page.\n2. **Stacking context creation.** Producing that group requires a self-contained paint order, so `opacity < 1` **establishes a new stacking context**. Descendant `z-index` values are now scoped inside it; outside elements can't interleave into the middle of the group.\n3. **The single composite.** The finished buffer is composited over the backdrop exactly once, multiplying its alpha by the opacity value. This is why a child can never be more opaque than its parent: it's already baked into the buffer before the multiply happens.\n4. **Layerization (the engine's choice).** Separately, the compositor decides whether to back this group with a real **GPU layer**. It promotes layers for things it expects to change cheaply: active `transform`/`opacity` animations, `will-change: opacity/transform`, `<video>`/`<canvas>`, 3D transforms, and some scroll/`backdrop-filter` cases. If promoted, animating opacity is a compositor-thread alpha tweak with no repaint. If *not* promoted, an opacity change repaints the group on the main thread.\n5. **Isolation boundaries & blend modes.** A new stacking context (from `opacity < 1`, `isolation: isolate`, `mix-blend-mode`, `filter`, transforms, etc.) caps how far a child's `mix-blend-mode` reaches — it blends against the group's contents, not the page behind the group.\n\nThe spec guarantees the *visual* model (#1–#3, #5); the GPU layer behavior (#4) is an optimization detail that varies by engine, version, and content, which is why you measure rather than assume."
+,
+    "syntax": [
+      {
+        "caption": "Opacity as a group/compositing op vs. isolating without fading",
+        "lang": "css",
+        "code": "/* Group opacity: subtree painted to a buffer, then blended once */\n.fade-group { opacity: 0.6; }\n\n/* Force a compositing/isolation boundary WITHOUT changing appearance.\n   Modern, explicit way (replaces the opacity: 0.999 hack). */\n.isolated { isolation: isolate; }\n\n/* The legacy hack people still see in old code: */\n.isolated-old { opacity: 0.999; } /* creates a stacking context, no visible fade */"
+      },
+      {
+        "caption": "Hinting the compositor and animating on the composite stage only",
+        "lang": "css",
+        "code": ".panel {\n  opacity: 0;\n  transform: translateY(8px);\n  transition: opacity 200ms ease, transform 200ms ease;\n}\n.panel.is-open { opacity: 1; transform: none; }\n\n/* Promote to a GPU layer just before animating, then drop the hint. */\n.panel.is-animating { will-change: opacity, transform; }\n\n@media (prefers-reduced-motion: reduce) {\n  .panel { transition-duration: 1ms; }\n}"
+      },
+      {
+        "caption": "Trapping a child blend mode inside an isolation group",
+        "lang": "css",
+        "code": ".group { isolation: isolate; } /* boundary: blend stops here */\n.group .overlay {\n  mix-blend-mode: multiply; /* blends with .group's content only,\n                              not the page background behind it */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "opacity",
+        "values": "<number [0,1]> | <percentage [0%,100%]>",
+        "description": "Group-opacity / compositing op. Any value < 1 flattens the subtree into an isolated buffer, creates a stacking context, and blends the buffer once. Composite-stage only; never reflows."
+      },
+      {
+        "name": "isolation",
+        "values": "auto | isolate",
+        "description": "`isolate` forces a new stacking context (isolation boundary) with NO visual change. The clean replacement for the `opacity: 0.999` hack; scopes descendant `mix-blend-mode` and z-index."
+      },
+      {
+        "name": "will-change",
+        "values": "auto | opacity | transform | <custom-ident> [, ...]",
+        "description": "A hint to pre-promote an element to a compositing layer before an opacity/transform animation. Adds GPU memory; apply just-in-time and remove after. Not a styling property."
+      },
+      {
+        "name": "mix-blend-mode",
+        "values": "normal | multiply | screen | overlay | ... | plus-lighter",
+        "description": "Sets how an element's pixels blend with the backdrop during compositing. Creates a stacking context; its reach is capped by the nearest isolation boundary."
+      },
+      {
+        "name": "filter: opacity()",
+        "values": "filter: opacity(<number> | <percentage>)",
+        "description": "Filter-function form of opacity. Same fade, but composes within the filter chain and (like all filters) forces a stacking context and often a layer. Rarely needed standalone."
+      },
+      {
+        "name": "background-color with / alpha",
+        "values": "rgb(R G B / A) | oklch(L C H / A) | #RRGGBBAA",
+        "description": "Per-paint alpha — NOT a group op. Blends one color into the backdrop without isolating the subtree or creating a stacking context. Use when only a surface should be see-through."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The compositing pipeline: where opacity acts",
+        "ascii": "STYLE  ->  LAYOUT  ->  PAINT  ->  COMPOSITE\n(cascade)  (geometry)  (raster)   (blend layers)\n                                   ^\n                                   |\n  opacity changes ONLY here -------+\n  no reflow, no relayout; often no repaint if the\n  group is already on its own GPU layer (just re-alpha)."
+      },
+      {
+        "caption": "Group flatten + isolation: subtree -> one buffer -> one blend",
+        "ascii": ".group { opacity: 0.5 }\n\n  child A   child B          isolated buffer (full opacity)\n  +-----+   +-----+          +---------------------+\n  |  A  |   |  B  |   paint  |  A   B   (blended    |\n  +-----+   +-----+  ----->  |        together)     |\n                            +----------+----------+\n                                       | x 0.5 (one blend)\n                                       v\n                            +---------------------+\n                            |  ghosted as a unit  |  over page\n                            +---------------------+\nA child's opacity:1 only affects the BUFFER, never the x0.5."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `opacity: 0.5` actually do to an element's children, in terms of rendering?",
+        "a": "It does **not** fade each child independently. The browser paints the element and its entire subtree into a single isolated offscreen buffer at full opacity, then composites that whole buffer onto the page once, multiplying its alpha by `0.5`.\n\nSo the children are blended *with each other first* (at full strength), and only the finished group is faded. The practical consequences: a child can never be more opaque than its parent (it's baked into the buffer before the multiply), overlapping translucent children inside the group don't double-darken against the page the way two separately-faded siblings would, and the element gains a new stacking context.\n\nIf you only wanted a translucent surface with solid content, that's the wrong tool — reach for an alpha background color instead, which blends a single paint without isolating the subtree.",
+        "level": "junior"
+      },
+      {
+        "q": "Difference between a stacking context and a compositing (GPU) layer — and how does opacity relate to each?",
+        "a": "They are different concepts that people conflate. A **stacking context** is a *spec-level* paint-order grouping: it decides how `z-index` and painting are scoped. A **compositing layer** is an *engine-level* optimization: a separate GPU texture the compositor can transform/blend without repainting.\n\n`opacity < 1` **always** creates a stacking context (guaranteed by the spec). It only **sometimes** creates a compositing layer — that's the browser's heuristic, typically triggered by an active opacity/transform animation, `will-change: opacity`, or content like `<video>`/`<canvas>`. A static `opacity: 0.5` panel usually has a stacking context but no dedicated GPU layer.\n\nWhy it matters: stacking-context creation explains z-index bugs (a translucent ancestor traps descendant z-index); layer creation explains performance (an animated, promoted element re-blends on the compositor thread with no repaint, while a non-promoted one repaints on the main thread). Many GPU layers cost memory and can *regress* performance, so you don't want everything promoted — only the things you're animating.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk through why `opacity` + `transform` is the canonical performant animation pair, and what can silently force it back onto the main thread.",
+        "a": "Both `opacity` and `transform` are **composite-stage** properties: changing them touches neither layout (geometry is unchanged) nor, when the element is on its own GPU layer, the element's painted contents. The compositor just re-blends an existing texture at a new alpha and/or matrix — on the **compositor thread**, independent of the main thread. That's how you keep 60–120fps even while JS is busy.\n\nFor this to actually happen the element must be **promoted to a layer**. Browsers promote during active opacity/transform animations, with `will-change: opacity, transform`, or `transform: translateZ(0)` (the old hack). \n\nWhat silently drags it back to the main thread: (1) animating a sibling property that *does* affect layout or paint in the same element (`width`, `top`, `box-shadow`, `background-position`) — now every frame repaints; (2) the element isn't actually promoted (no animation detected yet, no hint), so each opacity tick repaints the group; (3) the layer is invalidated every frame because content inside it changes (text reflow, canvas redraw); (4) too many promoted layers exhausting GPU memory, forcing the compositor to give some back. The fix is to measure in DevTools Performance and confirm only **Composite** work per frame — no purple Layout, minimal green Paint.",
+        "level": "senior"
+      },
+      {
+        "q": "A child has `mix-blend-mode: multiply` and it's blending against the page background, but you want it to blend only against its sibling inside the same component. How do you fix it, and why does the fix work?",
+        "a": "Wrap the component (or set on the existing wrapper) **`isolation: isolate`**. That creates a new stacking context, which acts as an **isolation boundary**: a descendant's `mix-blend-mode` blends against the backdrop *within that group* (its ancestors/siblings inside the boundary) instead of reaching all the way down to the page.\n\nWhy it works: blend modes blend an element with whatever has already been painted behind it in the *same stacking context group*. With no isolating ancestor, that group is effectively the page, so `multiply` darkens against the page background. Adding an isolation boundary means the group's own backdrop starts transparent and is composited as a unit afterward — so the child can only 'see' what's inside the group.\n\nBefore `isolation` existed, people forced the same boundary with side-effect hacks like `opacity: 0.999`, `transform: translateZ(0)`, or `filter: opacity(1)` — all of which create a stacking context but carry baggage (a layer, a containing block, sub-pixel risk). `isolation: isolate` is the explicit, side-effect-free, modern tool, and it's the one a senior should name first.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Group opacity vs. per-element fade (overlapping children)",
+        "html": "<div class=\"stage\">\n  <div class=\"label\">Group: opacity on parent</div>\n  <div class=\"group g-parent\">\n    <span class=\"dot a\"></span>\n    <span class=\"dot b\"></span>\n  </div>\n\n  <div class=\"label\">Per-element: opacity on each child</div>\n  <div class=\"group g-each\">\n    <span class=\"dot a faded\"></span>\n    <span class=\"dot b faded\"></span>\n  </div>\n</div>",
+        "css": ".stage {\n  background: repeating-linear-gradient(45deg,#e5e7eb 0 12px,#fff 12px 24px);\n  padding: 16px; font: 13px/1.4 system-ui, sans-serif;\n}\n.label { margin: 10px 0 4px; font-weight: 600; }\n.group { position: relative; height: 90px; }\n.dot {\n  position: absolute; top: 12px;\n  width: 70px; height: 70px; border-radius: 50%;\n}\n.dot.a { left: 20px; background: #2563eb; }\n.dot.b { left: 56px; background: #dc2626; }\n\n/* Group: fade the PARENT — overlap blends inside the buffer first */\n.g-parent { opacity: 0.5; }\n\n/* Per-element: fade EACH child — overlap region double-stacks alpha */\n.dot.faded { opacity: 0.5; }",
+        "explanation": "Both rows use 50% transparency, but the **overlap region differs**. In the group row, the two dots blend together at full opacity inside the isolated buffer, then the whole buffer is faded once — the overlap looks like a clean half-strength mix. In the per-element row, each dot is faded independently, so where they overlap you see a noticeably *darker* patch because two translucent layers stack against the page. This is the visible signature of group opacity vs. per-element compositing."
+      },
+      {
+        "title": "isolation: isolate as the side-effect-free stacking-context tool",
+        "html": "<div class=\"card\">\n  <div class=\"shot\"></div>\n  <div class=\"tint\"></div>\n  <p class=\"cap\">tint uses mix-blend-mode: multiply</p>\n</div>\n<p class=\"note\">Toggle the .isolated class on .card to trap the blend.</p>",
+        "css": "body { background: #f59e0b; margin: 0; padding: 24px; }\n.card {\n  position: relative; width: 240px;\n  /* Add isolation to keep the multiply inside the card: */\n  isolation: isolate;\n  background: #fff; border-radius: 12px; overflow: hidden;\n}\n.shot {\n  height: 140px;\n  background: linear-gradient(135deg,#22d3ee,#6366f1);\n}\n.tint {\n  position: absolute; inset: 0 0 auto 0; height: 140px;\n  background: #16a34a;\n  mix-blend-mode: multiply;\n}\n.cap { margin: 8px 12px; font: 12px system-ui; color:#374151; }\n.note { color:#fff; font: 13px system-ui; }",
+        "explanation": "`.tint` multiplies against whatever is behind it. **Without** `isolation: isolate` on `.card`, that backdrop includes the orange page, so the multiply darkens against orange. **With** `isolation: isolate`, the card becomes an isolation boundary and the multiply blends only against `.shot` inside the card — the page color no longer leaks in. Crucially, `isolation` changes the blend scope with zero visual cost of its own, unlike the old `opacity: 0.999` trick which also allocates a buffer/layer."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming `opacity < 1` puts the element on the GPU, so animating it is 'always free.'",
+        "fix": "Opacity always creates a stacking context but NOT always a compositing layer. A static or un-promoted element repaints on the main thread when opacity changes. Promote intentionally (`will-change: opacity` just before animating) and verify in DevTools that only Composite work happens per frame."
+      },
+      {
+        "mistake": "Using `opacity: 0.999` to create a stacking context / trap a blend mode.",
+        "fix": "Use `isolation: isolate`. It creates the stacking context and isolation boundary with no visual change and no implied buffer/sub-pixel risk. Reserve `opacity` for when you actually want a fade."
+      },
+      {
+        "mistake": "Leaving `will-change: opacity, transform` on elements permanently 'to be fast.'",
+        "fix": "Each promoted layer costs GPU memory; too many regress performance and can crowd out the layers you actually need. Add the hint right before the animation (e.g. on a state class) and remove it on `transitionend`/`animationend`."
+      },
+      {
+        "mistake": "Animating `opacity` alongside a layout- or paint-bound property and wondering why it janks.",
+        "fix": "Co-animating `width`, `top`, `box-shadow`, or `background-position` forces layout/paint every frame, defeating the composite-only path. Drive motion with `transform` instead of `top/left`, and avoid mixing in paint-heavy properties during the animation."
+      }
+    ],
+    "performance": "Opacity sits at the **composite** stage, so changing it never triggers **layout/reflow**. Whether it triggers **paint** depends entirely on layerization: if the group is on its own GPU layer (active animation, `will-change`, video/canvas, etc.), an opacity change is a compositor-thread alpha re-blend with *no repaint*; if it isn't promoted, the change repaints the group on the main thread.\n\nCost model to reason about: (1) **Buffer allocation** — flattening a large or complex subtree (lots of text/nested boxes/filters) into an isolated buffer costs memory and rasterization the first time it's needed. (2) **Fill rate** — every translucent layer is one more blend pass per frame; deep stacks of transparency become fill-rate bound, especially on low-end mobile GPUs. (3) **Layer count** — promoting many elements (`will-change` everywhere, `translateZ(0)` sprinkled around) consumes GPU memory and the per-layer bookkeeping can itself become the bottleneck; this is the classic 'too many layers' regression.\n\nHow to measure: in Chrome DevTools open **Performance**, record the interaction, and confirm the frames show only purple-free, paint-light **Composite Layers** work for the opacity animation. Use the **Rendering** drawer's *Paint flashing* (catches unwanted repaints), *Layer borders*, and the **Layers** panel (inspect layer count, sizes, and compositing reasons). If you see Layout/Paint on every frame, something co-animated is dragging it to the main thread; if you see a forest of layers, you're over-promoting.",
+    "browserCompat": "`opacity` is **Baseline / universally supported** with no prefixes needed; its compositing behavior (group flattening, stacking-context creation) is part of the long-stable spec and consistent across engines. `isolation` (`auto | isolate`) is **Baseline widely available** across Chromium, Firefox, and Safari and is the recommended way to force an isolation boundary. `mix-blend-mode` is likewise Baseline widely available.\n\n`will-change` is widely supported and treated as a hint — engines may ignore it, and over-using it is counter-productive regardless of support. The exact **layer-promotion heuristics** are *not* specified and differ by engine and version (Chromium's compositor vs. WebKit vs. Gecko), so never hard-code assumptions about when a GPU layer appears; measure on the engines you target.\n\nMobile Safari notes: opacity itself is fine, but iOS GPUs are more **fill-rate sensitive**, so heavy stacks of translucent/blended layers and large `backdrop-filter` regions show jank sooner than on desktop. Historically WebKit has been more eager to promote layers in some cases, which can spike memory. The composite-only animation guidance and `prefers-reduced-motion` gating apply everywhere. When unsure about a specific feature's status, check caniuse rather than assuming.",
+    "bestPractices": [
+      "Use `isolation: isolate` (not `opacity: 0.999`) when you only need a stacking context / isolation boundary.",
+      "Reserve `opacity` for genuine fades; use alpha color (`rgb(... / a)`) when only a surface should be translucent without isolating the subtree.",
+      "Animate on the composite stage: pair `opacity` with `transform`, and never co-animate layout/paint-bound properties during the transition.",
+      "Apply `will-change: opacity, transform` just-in-time (on a state class) and remove it after the animation; don't leave it on permanently.",
+      "Verify with DevTools Performance + Rendering overlays that an opacity animation shows only Composite work and no per-frame Paint/Layout.",
+      "Keep translucent/blended layer stacks shallow — each adds a blend pass and hurts fill rate on mobile.",
+      "Remember `opacity < 1` creates a stacking context; when `z-index` misbehaves, look for a translucent ancestor.",
+      "Always gate compositing-based animations behind `@media (prefers-reduced-motion: reduce)`."
+    ],
+    "relatedConcepts": ["opacity", "blend-modes", "filters", "positioning", "transform", "box-shadow"],
+    "exercises": [
+      "Recreate the overlapping-dots demo: fade the parent vs. fade each child, and explain in one sentence why the overlap region differs (group flatten vs. per-element compositing).",
+      "Take a component whose child `mix-blend-mode: multiply` is bleeding into the page background; fix it with `isolation: isolate` and confirm the blend now stops at the component boundary.",
+      "Find an `opacity: 0.999` (or `translateZ(0)`) hack in code (or write one), identify what side effect it was creating, and replace it with the correct explicit property (`isolation`/`will-change`).",
+      "Build a panel that fades in with `opacity` + `transform`; record it in DevTools Performance and prove the frames show only Composite work, then deliberately co-animate `top` and watch Layout appear.",
+      "Stack 6 translucent layers and measure frame time on a throttled/mobile profile; reduce to 2 layers (or pre-flatten via group opacity) and compare fill-rate cost.",
+      "Use the DevTools Layers panel to list every compositing layer on a page, identify why each was promoted, and remove one unnecessary `will-change` to shrink the layer count."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'photo with a multiply color tint' card where the tint must blend ONLY with the photo inside the card — not with the colored page behind it — while a solid caption stays fully crisp. Do it without any cosmetic `opacity` hack.",
+      "starterHtml": "<div class=\"frame\">\n  <div class=\"card\">\n    <div class=\"photo\"></div>\n    <div class=\"tint\"></div>\n    <p class=\"cap\">Sunset, 2026</p>\n  </div>\n</div>",
+      "starterCss": ".frame {\n  background: #f43f5e; /* page color that must NOT bleed into the blend */\n  padding: 32px;\n}\n.card {\n  position: relative;\n  width: 260px;\n  background: #fff;\n  border-radius: 12px;\n  overflow: hidden;\n  /* TODO: stop the tint from blending against the page */\n}\n.photo {\n  height: 150px;\n  background: linear-gradient(135deg, #38bdf8, #a855f7);\n}\n.tint {\n  position: absolute; inset: 0 0 auto 0; height: 150px;\n  background: #22c55e;\n  /* TODO: blend this with the photo */\n}\n.cap { margin: 8px 12px; font: 14px system-ui; color: #111; }",
+      "solution": ".frame {\n  background: #f43f5e;\n  padding: 32px;\n}\n.card {\n  position: relative;\n  width: 260px;\n  background: #fff;\n  border-radius: 12px;\n  overflow: hidden;\n  /* Isolation boundary: blend stops here, no visual side effect */\n  isolation: isolate;\n}\n.photo {\n  height: 150px;\n  background: linear-gradient(135deg, #38bdf8, #a855f7);\n}\n.tint {\n  position: absolute; inset: 0 0 auto 0; height: 150px;\n  background: #22c55e;\n  mix-blend-mode: multiply; /* now blends with .photo only */\n}\n.cap { margin: 8px 12px; font: 14px system-ui; color: #111; }",
+      "hint": "A blend mode reaches down to the page unless something creates an isolation boundary. The explicit, side-effect-free way to make that boundary is one property on the card."
+    },
+    "cheatSheet": [
+      {"item": "opacity < 1 = group flatten", "note": "Subtree painted to one buffer, blended once. Child can't exceed parent."},
+      {"item": "opacity < 1 ⇒ stacking context", "note": "Always (spec). Source of z-index surprises under translucent ancestors."},
+      {"item": "stacking context ≠ GPU layer", "note": "Opacity always makes the former, only sometimes the latter."},
+      {"item": "isolation: isolate", "note": "Stacking context + isolation boundary, zero visual change. Replaces opacity:0.999."},
+      {"item": "mix-blend-mode reach", "note": "Blends to backdrop within nearest isolation boundary; cap it with isolate."},
+      {"item": "opacity + transform", "note": "Composite-only pair for GPU, layout-free animation."},
+      {"item": "will-change: opacity, transform", "note": "Just-in-time layer promotion; remove after the animation."},
+      {"item": "translateZ(0) / filter: opacity(1)", "note": "Old layer/stacking-context hacks; prefer will-change / isolation."},
+      {"item": "don't co-animate layout/paint", "note": "width/top/box-shadow alongside opacity forces main-thread work."},
+      {"item": "filter: opacity(0.5)", "note": "Fade via filter chain; also forces stacking context + often a layer."},
+      {"item": "DevTools: Paint flashing + Layers", "note": "Confirm composite-only frames; audit layer count/promotion reasons."},
+      {"item": "fill rate on mobile", "note": "Each translucent/blended layer is a blend pass; keep stacks shallow."}
+    ],
+    "summary": "- **Opacity is a compositing op:** `opacity < 1` flattens the subtree into one isolated buffer and blends it once — children can't escape the group.\n- **Stacking context vs. GPU layer are different:** opacity always creates the first, only sometimes the second; conflating them causes both z-index and perf bugs.\n- **Use `isolation: isolate`** to get a stacking context / blend boundary with no visual cost — the modern replacement for `opacity: 0.999`.\n- **`opacity` + `transform`** is the composite-only animation pair; co-animating layout/paint properties or skipping layer promotion silently forces main-thread work.\n- **Promote layers intentionally:** `will-change` just-in-time, remove after; too many layers and deep translucent stacks regress fill rate, especially on mobile.\n- **Measure, don't assume:** layer-promotion heuristics are engine-specific — verify with DevTools Performance, Paint flashing, and the Layers panel."
+  },
+  "demos": ["live-editor"]
+}

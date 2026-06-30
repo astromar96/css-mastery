@@ -1,0 +1,184 @@
+{
+  "id": "container-queries",
+  "category": "advanced",
+  "title": "Container Queries",
+  "icon": "📦",
+  "level": "advanced",
+  "summary": "Style a component based on the size or style of its container instead of the viewport, enabling truly reusable responsive components.",
+  "tags": ["container-queries", "container-type", "cqw", "responsive", "@container", "style-queries", "intrinsic-design"],
+  "sections": {
+    "definition": "A **container query** lets an element style itself based on the size (or computed style) of an ancestor **container**, rather than the size of the whole viewport. You opt an ancestor in with `container-type`, then write `@container (min-width: 400px) { ... }` to apply rules only when that container is at least 400px wide.\n\nThink of it as `@media`, but the thing being measured is a box on the page, not the browser window. A card placed in a narrow sidebar and the same card placed in a wide main column can lay themselves out completely differently — using the *same CSS and the same markup* — because each card reacts to the column it lives in.\n\nThere are two flavors. **Size container queries** (`@container (min-width: ...)`) react to the container's inline/block size. **Style container queries** (`@container style(--theme: dark)`) react to a custom property's computed value on the container. Size queries are the workhorse; style queries are newer and narrower in scope.\n\nThe defining mental shift: media queries make *pages* responsive; container queries make *components* responsive. A component authored with container queries is genuinely context-independent — drop it anywhere and it adapts to its slot."
+,
+    "whyItExists": "Responsive design with `@media` has a fundamental flaw: it only knows the viewport. But a reusable component does not control where it is placed. The same product card might appear three-up in a grid, full-width in a hero, or squeezed into a 280px sidebar. With media queries you cannot say \"go to the compact layout when *I* am narrow\" — you can only say \"go compact when the *screen* is narrow,\" which is the wrong axis. Two cards on the same screen need different layouts, yet share one viewport width.\n\nBefore container queries, teams worked around this with ugly hacks: passing layout variants as props/classes (`<Card variant=\"compact\">`) and threading them through every consumer, JavaScript `ResizeObserver` that toggled classes on resize (jank, layout thrash, hydration mismatches), or the `@supports`-flavored \"element query\" polyfills (EQCSS, the original Container Query polyfill) that re-ran on every resize. All of these leaked layout concerns out of the component and into its callers.\n\nContainer queries close the loop: a component declares its own breakpoints against its own container, so it is finally self-contained. This is the technical foundation of *intrinsic web design* — components that are responsible for their own responsiveness. Shipped to a stable baseline across Chrome, Safari, and Firefox in 2023, container queries are now a default tool, not an experiment."
+,
+    "howItWorks": "Container queries rest on the **containment** model. Here is the mechanical chain:\n\n1. **Establishing a container:** Setting `container-type: inline-size` (or `size`) on an element makes it a *query container*. Internally this also establishes **layout containment** and **style containment** on that element, plus size containment on the relevant axis. The browser must be able to lay out the container *independently of its descendants*, which is why a `size` container needs an explicit size in both axes (otherwise it would depend on its own children to size itself — a circular dependency).\n2. **`inline-size` vs `size`:** `inline-size` applies containment on the inline axis only (width, in horizontal writing modes). The container's block size (height) still grows with content, so there's no circularity. `size` contains *both* axes, so the element's height no longer responds to content — you must give it a height, or it collapses. This is why `inline-size` is the safe default.\n3. **Resolution:** When a descendant has an `@container` rule, the browser walks **up the ancestor chain** to find the nearest ancestor that is a query container (optionally matching a `container-name`). It evaluates the query's features against *that* container's dimensions. If no ancestor is a container, the query never matches (it does **not** fall back to the viewport).\n4. **Container units:** `cqw`, `cqh`, `cqi`, `cqb`, `cqmin`, `cqmax` resolve against the query container's size — `1cqi` = 1% of the container's inline size. These work even inside the container's own descendants, giving you fluid, container-relative sizing.\n5. **Layout passes:** Because a container is laid out independently, the browser can size it, then resolve descendant container queries, then lay out descendants. This avoids the infinite loop where a child's size would change the parent's size which would re-trigger the child query. The spec explicitly forbids a query from changing a property that would resize its own container in a way that flips the query (it's resolved with the pre-query size).\n\nA key rule: **an element cannot query itself.** `@container` always looks at an *ancestor*. So you typically wrap the component you want to style in a container element, and style the inner element based on the wrapper."
+,
+    "syntax": [
+      {
+        "caption": "Establishing a container and querying its size",
+        "lang": "css",
+        "code": "/* 1. Opt an ancestor in as a query container.\n   inline-size = react to width only (the safe default). */\n.card-wrapper {\n  container-type: inline-size;\n}\n\n/* 2. Style descendants based on the wrapper's width.\n   The query measures .card-wrapper, NOT the viewport. */\n@container (min-width: 400px) {\n  .card {\n    display: grid;\n    grid-template-columns: 120px 1fr;\n    gap: 1rem;\n  }\n}\n\n@container (min-width: 600px) {\n  .card__title { font-size: 1.5rem; }\n}"
+      },
+      {
+        "caption": "Named containers + the container shorthand + container units",
+        "lang": "css",
+        "code": "/* Shorthand: container-type + container-name in one line.\n   Naming lets a descendant target a SPECIFIC ancestor, skipping\n   any closer containers. */\n.sidebar { container: sidebar / inline-size; }\n.main    { container: main / inline-size; }\n\n/* Target only the named 'main' container */\n@container main (min-width: 700px) {\n  .widget { flex-direction: row; }\n}\n\n/* Container query units resolve against the query container */\n.widget__title {\n  /* 5% of the container's inline size, clamped sensibly */\n  font-size: clamp(1rem, 5cqi, 2rem);\n  padding-inline: 2cqi;\n}"
+      },
+      {
+        "caption": "Range syntax, logical operators, and style queries",
+        "lang": "css",
+        "code": "/* Modern range syntax (like media queries L4) */\n@container (400px <= width <= 800px) {\n  .card { padding: 1.5rem; }\n}\n\n/* Combine features with and / or / not */\n@container (min-width: 500px) and (min-height: 300px) {\n  .panel { display: grid; }\n}\n\n/* Style query: react to a custom property on the container.\n   Note: currently limited to CSS custom properties. */\n.theme-host { container-name: theme; }\n@container theme style(--variant: featured) {\n  .card { border: 2px solid gold; }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "container-type",
+        "values": "normal | inline-size | size",
+        "description": "Turns an element into a query container. inline-size contains the inline axis only (width queryable, height grows with content — the safe default). size contains both axes (needs an explicit height). normal (default) is not a size container but can still host style queries."
+      },
+      {
+        "name": "container-name",
+        "values": "none | <custom-ident> [<custom-ident>]*",
+        "description": "Optional name(s) so a descendant can target a specific ancestor container via '@container <name> (...)'. Multiple names allowed. Names are not quoted and avoid the keywords none/and/or/not/normal."
+      },
+      {
+        "name": "container (shorthand)",
+        "values": "<container-name> / <container-type>",
+        "description": "Sets container-name and container-type together, e.g. 'container: card / inline-size'. Omit the slash part to set only the name (type defaults to normal)."
+      },
+      {
+        "name": "@container <query>",
+        "values": "[<name>]? <size-or-style-feature-query>",
+        "description": "The at-rule. Optionally leads with a container-name, then a feature query in parentheses. Adds ZERO specificity, like @media. Matches against the nearest qualifying ancestor container."
+      },
+      {
+        "name": "size features",
+        "values": "width, height, inline-size, block-size, aspect-ratio, orientation",
+        "description": "Queryable dimensions of the container. Prefer logical inline-size/block-size for writing-mode independence. min-/max- prefixes and range syntax supported."
+      },
+      {
+        "name": "container units",
+        "values": "cqw, cqh, cqi, cqb, cqmin, cqmax",
+        "description": "Lengths relative to the query container: cqi/cqb = inline/block size, cqw/cqh = width/height, cqmin/cqmax = smaller/larger of the two. 1cqi = 1% of the container's inline size."
+      },
+      {
+        "name": "style(<decl>)",
+        "values": "style(--prop: value)",
+        "description": "Style query feature. Matches when the named custom property computes to the given value on the container. Currently limited to custom properties in shipping browsers."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Same card, two containers — each reacts to its own column width",
+        "ascii": "Viewport (1200px) — identical for both cards below\n+------------------------------------------------------------+\n|  SIDEBAR (280px)        |  MAIN COLUMN (820px)             |\n|  container: inline-size |  container: inline-size          |\n|  +-------------------+  |  +----------------------------+  |\n|  | [img]             |  |  | [img] | Title              |  |\n|  | Title             |  |  |       | Body text spanning |  |\n|  | Body text         |  |  |       | a wider area...    |  |\n|  +-------------------+  |  +----------------------------+  |\n|   @container < 400px    |   @container >= 400px            |\n|   -> stacked layout     |   -> 2-column grid layout        |\n+------------------------------------------------------------+\nMedia query would force BOTH into the same layout (one viewport)."
+      },
+      {
+        "caption": "Resolution: @container walks UP to the nearest container ancestor",
+        "ascii": "<body>                          (not a container)\n  .grid          container: inline-size  <-- candidate A\n    .cell        container-type: normal   (skipped)\n      .card-wrap container: card/inline-size <-- candidate B (nearest)\n        .card    @container card (min-width:400px){...}\n\nLookup for '@container card (...)':\n  .card -> climb -> .card-wrap matches name 'card' -> USE IT\nLookup for plain '@container (...)':\n  .card -> climb -> .card-wrap is nearest size container -> USE IT\nIf no ancestor qualifies -> query never matches (no fallback)."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is a container query and how does it differ from a media query?",
+        "a": "A **media query** (`@media`) tests the *viewport* (or device/preference features). A **container query** (`@container`) tests an *ancestor element* you've opted in with `container-type`. The practical difference is the axis of responsiveness: media queries make the page respond to the screen; container queries make a component respond to the space it's actually given.\n\nThe killer example: two instances of the same card on one screen — one in a 280px sidebar, one in an 800px main column. Media queries see the same viewport width for both, so they're forced into the same layout. Container queries let each card adapt to its own column. That makes components truly portable: drop them anywhere and they self-adjust.\n\nMechanically both add **zero specificity** and both re-evaluate on resize. The big gotcha is that an element **cannot query itself** — `@container` always looks at an ancestor — so you wrap the component and style the inner element.",
+        "level": "junior"
+      },
+      {
+        "q": "Why is `inline-size` the recommended `container-type`, and when would you need `size`?",
+        "a": "`container-type: size` applies size containment on **both axes**, which means the container's height stops depending on its content. If you forget to give it an explicit height, it collapses to zero — a classic 'everything disappeared' bug. `size` is only appropriate when the container genuinely has an externally-determined height (e.g., a fixed-height panel, a slide, a grid cell with a set row height) and you need to query `height`/`block-size`/`aspect-ratio`.\n\n`container-type: inline-size` contains only the **inline axis** (width in horizontal writing modes). The block size still grows with content, so there's no circular sizing dependency and nothing collapses. Since the overwhelming majority of responsive decisions are width-driven, `inline-size` is the safe default.\n\nDeeper reason: containment exists so the browser can lay out the container **independently of its descendants** before resolving their container queries. Width is naturally established by the parent (block formatting), so containing it is free. Height is normally established by children, so containing it requires you to supply the height yourself — otherwise you'd reintroduce the circular dependency the spec is trying to prevent.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk through exactly how the browser resolves an `@container` rule, including container units and how it avoids infinite layout loops.",
+        "a": "Resolution has two parts: **finding the container** and **avoiding circularity**.\n\n**Finding the container:** For a styled element with an `@container` rule, the browser walks **up the ancestor chain**. If the query names a container (`@container card (...)`), it picks the nearest ancestor whose `container-name` includes that name *and* whose `container-type` supports the queried features. If unnamed, it picks the nearest ancestor that is a valid size container. If none qualify, the query simply never matches — there is **no viewport fallback** (a frequent surprise).\n\n**Container units** (`cqi`, `cqb`, `cqw`, `cqh`, `cqmin`, `cqmax`) resolve against that same query container's dimensions. `1cqi` = 1% of the container's inline size. They're usable on any descendant, not just inside `@container` blocks.\n\n**Avoiding loops:** This is the subtle part. A naive implementation could loop — a query shrinks a child, the child shrinks the container, the container now fails the query, which grows the child again. The spec prevents this by requiring containment so the container is sized **independently of its descendants**. The order is: (1) lay out and size the container using its own context, (2) freeze that size, (3) evaluate descendant container queries against the frozen size, (4) lay out descendants. Because step 1 ignores descendants, changes inside step 4 cannot feed back to flip the query in the same pass. With `inline-size`, only the inline axis is frozen; with `size`, both are. This is precisely why a size container must be given a height — the engine is forbidden from deriving it from content.\n\nThe whole thing re-runs on resize: when the container's frozen size crosses a breakpoint, the browser does a style recalc + layout for the affected subtree, scoped to the container rather than the whole document.",
+        "level": "senior"
+      },
+      {
+        "q": "You're building a design-system component library. How do you architect container queries so components are self-contained without consumers needing special markup, and what are the pitfalls at scale?",
+        "a": "**Architecture:** Each component owns *both* the container and the query, so a consumer just drops `<ProductCard />` and gets correct behavior anywhere. The pattern is a thin wrapper element inside the component that sets `container-type: inline-size`, with the visible markup as its descendants:\n\n```css\n.product-card { container: product-card / inline-size; }\n@container product-card (min-width: 400px) { .product-card__layout { ... } }\n```\n\nName the container (`product-card`) so nested instances and arbitrary host containers don't accidentally intercept the query — unnamed `@container` grabs the *nearest* container, which at scale will eventually be the wrong one. Use container units (`cqi`) for fluid typography/spacing so you need fewer hard breakpoints. Define breakpoints in `rem`/`em` so they respect user font-size.\n\n**Pitfalls at scale:**\n- **Self-query trap:** the component root can't query itself; you need the wrapper/inner split, which slightly complicates DOM and CSS.\n- **Containment side effects:** `container-type` establishes layout + style containment. That can clip `position: fixed`/sticky descendants (they become relative to the container) and break things that rely on margin-collapsing through the boundary. Audit for it.\n- **Accidental nesting:** two nested instances both being unnamed containers — the inner query may resolve against the inner instance. Naming fixes this.\n- **`size` collapse:** any component that opts into `size` without a height collapses; lint for it.\n- **Performance:** every container is an extra containment scope. It's cheap per node, but thousands in a virtualized list still cost layout work; measure.\n- **Fallback strategy:** baseline is solid since 2023, but for legacy targets wrap enhancements in `@supports (container-type: inline-size)` and ship a sensible default layout outside it. I'd also expose a `container-name` token so app-level layouts can override or coordinate when truly necessary, keeping the default zero-config.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Same card, two containers, two layouts",
+        "html": "<div class=\"layout\">\n  <aside class=\"col col--narrow\">\n    <div class=\"card\">\n      <div class=\"card__media\">IMG</div>\n      <div class=\"card__body\">\n        <h3 class=\"card__title\">Sidebar Card</h3>\n        <p class=\"card__text\">I'm in a narrow column, so I stack.</p>\n      </div>\n    </div>\n  </aside>\n  <main class=\"col col--wide\">\n    <div class=\"card\">\n      <div class=\"card__media\">IMG</div>\n      <div class=\"card__body\">\n        <h3 class=\"card__title\">Main Card</h3>\n        <p class=\"card__text\">Same markup, same CSS — but I go side-by-side because my column is wide.</p>\n      </div>\n    </div>\n  </main>\n</div>",
+        "css": ".layout { display: grid; grid-template-columns: 200px 1fr; gap: 1rem; }\n.col { container-type: inline-size; }\n\n.card { background: #1e293b; color: #e2e8f0; border-radius: 12px; overflow: hidden; }\n.card__media { background: #6366f1; aspect-ratio: 16 / 9; display: grid; place-items: center; font-weight: 700; }\n.card__body { padding: 1rem; }\n.card__title { margin: 0 0 .25rem; font-size: clamp(1rem, 4cqi, 1.5rem); }\n.card__text { margin: 0; color: #94a3b8; font-size: .9rem; }\n\n/* When THIS card's column is wide enough, go 2-column */\n@container (min-width: 360px) {\n  .card { display: grid; grid-template-columns: 100px 1fr; align-items: center; }\n  .card__media { aspect-ratio: 1; height: 100%; }\n}",
+        "explanation": "Both `.card`s are byte-for-byte identical and share one ruleset. Only their *containers* differ in width. The narrow sidebar column stays under 360px so its card stacks; the wide main column crosses 360px so its card switches to a side-by-side grid. Notice `4cqi` makes the title scale with each card's own width. This is the canonical demonstration that container queries respond to context, not viewport."
+      },
+      {
+        "title": "Resizable container with fluid container units",
+        "html": "<p class=\"hint\">Drag the bottom-right corner to resize ↓</p>\n<div class=\"resizer\">\n  <div class=\"panel\">\n    <span class=\"panel__badge\">cqi</span>\n    <h2 class=\"panel__title\">I scale with my box</h2>\n    <p class=\"panel__meta\">Resize me. Font size, padding, and layout all\n      respond to the container width — no viewport involved.</p>\n  </div>\n</div>",
+        "css": ".hint { font: 600 .85rem system-ui; color: #475569; margin: 0 0 .5rem; }\n.resizer {\n  resize: horizontal;\n  overflow: auto;\n  width: 320px;\n  min-width: 200px;\n  max-width: 700px;\n  border: 2px dashed #94a3b8;\n  padding: 8px;\n}\n.panel {\n  container-type: inline-size;\n  background: #0f172a;\n  color: #e2e8f0;\n  border-radius: 12px;\n  padding: clamp(1rem, 6cqi, 2.5rem);\n}\n.panel__badge {\n  display: inline-block; background: #22d3ee; color: #083344;\n  font: 700 .7rem monospace; padding: 2px 8px; border-radius: 99px;\n}\n.panel__title { margin: .5rem 0; font-size: clamp(1.1rem, 8cqi, 2.4rem); line-height: 1.1; }\n.panel__meta { margin: 0; color: #94a3b8; font-size: clamp(.8rem, 3.5cqi, 1.05rem); }\n\n@container (min-width: 460px) {\n  .panel { display: grid; grid-template-columns: auto 1fr; gap: 0 1rem; align-items: baseline; }\n  .panel__meta { grid-column: 2; }\n}",
+        "explanation": "Here the container `.panel` is itself the thing being resized (via the native `resize` handle on its parent). Because `.panel` sets `container-type: inline-size`, the `cqi`-based `clamp()` values make typography and padding scale fluidly with its width, and crossing 460px flips it to a two-column grid. Watch how a *single* element responds smoothly without any media query or JavaScript. The `clamp(min, Ncqi, max)` idiom is the standard way to get fluid-but-bounded container-relative sizing."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Trying to make an element query itself: putting `container-type` and the matching `@container` rule on the same element.",
+        "fix": "`@container` only inspects *ancestors*. Wrap the component: put `container-type` on a parent (e.g. `.card-wrap`) and target the child (`.card`) inside `@container`. The container and the queried element must be different nodes."
+      },
+      {
+        "mistake": "Using `container-type: size` without giving the container an explicit height, then watching the content collapse to nothing.",
+        "fix": "`size` contains both axes, so height no longer comes from content. Either give it a height (`height`, `aspect-ratio`, a fixed grid row) or, far more commonly, use `container-type: inline-size`, which only contains width and lets height grow naturally."
+      },
+      {
+        "mistake": "Expecting `@container` to fall back to the viewport when no ancestor is a container — and being confused when nothing applies.",
+        "fix": "There is no viewport fallback. If the query matches nothing, you forgot to set `container-type` on an ancestor (or named the wrong container). Verify a qualifying ancestor exists; for plain viewport behavior use `@media` instead."
+      },
+      {
+        "mistake": "Relying on an unnamed `@container` deep in a component tree, then having it silently resolve against the wrong (nearest) container when instances nest or a host adds its own container.",
+        "fix": "Name your containers (`container: card / inline-size`) and target by name (`@container card (...)`). Naming pins the query to the intended ancestor and survives nesting and third-party host layouts."
+      },
+      {
+        "mistake": "Forgetting that `container-type` establishes containment, which can clip or reposition `position: fixed`/sticky descendants and absolutely-positioned children.",
+        "fix": "Be aware a query container becomes a containing block for absolutely/fixed-positioned descendants and a new style/layout containment scope. If a sticky header or fixed overlay misbehaves inside a container, move it outside the container or restructure so the container only wraps the content that needs to query."
+      }
+    ],
+    "performance": "Container queries are designed to be **cheaper than the JavaScript they replace** (`ResizeObserver` + class toggling, which causes forced synchronous layout and main-thread churn). The browser resolves them natively as part of its normal layout pipeline.\n\n**Cost model:** Setting `container-type` establishes layout + style (and size) containment on that element. Containment is generally a *performance win* because it bounds the area the browser must re-layout — changes inside a container don't escape it. The trade-off is per-node bookkeeping: each container is a containment scope. One container is negligible; tens of thousands (e.g., a non-virtualized infinite list where every row is a container) add measurable layout cost. Prefer putting the container on a wrapping section rather than on every leaf.\n\n**What triggers work:** When a container's queried dimension changes (resize, content reflow that changes inline-size, parent layout change), the browser re-evaluates that container's `@container` rules. If a breakpoint flips, it does a style recalc + layout for the affected subtree — *scoped to the container*, not the whole document, which is the efficiency payoff. Crossing breakpoints can cause reflow; container-unit (`cqi`) values that feed `font-size` or `padding` recompute continuously as the container resizes but stay within the container's layout scope.\n\n**When to worry / how to measure:** Worry only at high cardinality (thousands of containers) or when containers wrap heavy subtrees that re-layout frequently. Measure with Chrome DevTools Performance panel — look at 'Recalculate Style' and 'Layout' durations while resizing — and use the Layout/Layout Shift regions to confirm work stays scoped. Use `content-visibility` alongside containers for long lists. Net: for normal component counts, container queries are effectively free and strictly better than the JS alternatives."
+,
+    "browserCompat": "Container **size** queries reached **Baseline (Widely available)** in 2023: Chrome/Edge 105+, Safari 16+ (and iOS Safari 16+), Firefox 110+. As of 2026 they are a default, production-safe tool across all evergreen browsers, including mobile Safari. Container **query length units** (`cqi`, `cqw`, etc.) shipped on the same timeline.\n\n**Style queries** (`@container style(--prop: value)`) are newer and narrower: Chrome/Edge support style queries for **custom properties** (since ~111/2023) and Safari/Firefox have been adding support; querying *standard* properties (not just custom props) is still limited/evolving. Treat custom-property style queries as usable with progressive enhancement, and don't rely on standard-property style queries yet — check caniuse before shipping.\n\n**Fallbacks:** For legacy targets, gate enhancements behind `@supports (container-type: inline-size) { ... }` and provide a reasonable default layout outside the block; the component degrades to a single fixed layout rather than breaking. There are no vendor prefixes. **Mobile Safari quirk:** ensure the container actually has a resolvable inline size (a flex/grid item with `min-width: 0` or an explicit width) — an over-shrunk flex item can report an unexpected inline-size and make queries appear not to fire. Always verify exact figures on caniuse.com / MDN rather than trusting memory."
+,
+    "bestPractices": [
+      "Default to `container-type: inline-size`; only reach for `size` when the container has an externally-set height and you must query height/aspect-ratio.",
+      "Wrap the component in a dedicated container element — never try to make an element query itself.",
+      "Name your containers (`container: name / inline-size`) and query by name in reusable components so nesting and host layouts can't hijack the query.",
+      "Use container units with `clamp()` (`clamp(min, Ncqi, max)`) for fluid type/spacing to cut down the number of hard breakpoints.",
+      "Author breakpoints in `rem`/`em`, not `px`, so they respect the user's font-size preference.",
+      "Use `@media` for page-level concerns (global nav, page chrome, viewport-driven layout) and `@container` for component-level adaptation — they're complementary, not either/or.",
+      "Guard against containment side effects: check that `position: fixed`/sticky and absolutely-positioned descendants still behave once their ancestor becomes a container.",
+      "Provide a default layout outside `@supports (container-type: inline-size)` for legacy fallback, even though baseline support is now broad."
+    ],
+    "relatedConcepts": ["media-queries", "grid-responsive", "fluid-layouts", "viewport-units", "breakpoint-strategy", "grid-autofit-autofill", "mobile-first"],
+    "exercises": [
+      "Build a `.card` that stacks image-over-text below 350px of container width and goes image-beside-text at/above 350px. Place two copies in a 250px sidebar and a 700px main column and confirm they render differently with identical markup.",
+      "Convert a fixed `font-size` heading to fluid container-relative sizing using `clamp(1rem, 6cqi, 2.5rem)`. Wrap it in a resizable container (`resize: horizontal`) and watch it scale.",
+      "Create two nested containers, name the outer one `shell` and the inner one `panel`, and write a query that targets only `shell` so the inner panel's width is ignored. Prove the naming matters by removing the name and observing the wrong container being measured.",
+      "Take a component using a `ResizeObserver` + class toggle for responsiveness and rewrite it with a single `@container` rule. Compare the line count and remove the JS entirely.",
+      "Build a dashboard widget that uses `container-type: size` with a fixed-height grid cell and queries `aspect-ratio`: show a chart when wide, a sparkline when tall. Then break it by removing the height and observe the collapse.",
+      "Add `@supports (container-type: inline-size)` fallback handling to one of your components so it shows a sane default layout when container queries are unavailable."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a self-contained media object (avatar + name + bio + action button) that adapts to ITS CONTAINER, not the viewport. Below 380px of container width it should stack vertically (avatar on top, button full-width). At 380px+ it should be a horizontal row (avatar left, text center, button right). Drop one copy in a narrow column and one in a wide column to prove the same component adapts to each slot. Use container units to make the name's font-size fluid.",
+      "starterHtml": "<div class=\"grid\">\n  <div class=\"slot slot--narrow\">\n    <div class=\"media\">\n      <div class=\"media__avatar\">AB</div>\n      <div class=\"media__text\">\n        <h3 class=\"media__name\">Ada Byron</h3>\n        <p class=\"media__bio\">Mathematician &amp; first programmer.</p>\n      </div>\n      <button class=\"media__action\">Follow</button>\n    </div>\n  </div>\n  <div class=\"slot slot--wide\">\n    <div class=\"media\">\n      <div class=\"media__avatar\">GH</div>\n      <div class=\"media__text\">\n        <h3 class=\"media__name\">Grace Hopper</h3>\n        <p class=\"media__bio\">Pioneer of compilers and COBOL.</p>\n      </div>\n      <button class=\"media__action\">Follow</button>\n    </div>\n  </div>\n</div>",
+      "starterCss": ".grid { display: grid; grid-template-columns: 240px 1fr; gap: 1rem; }\n\n/* TODO: make each .slot a query container */\n.slot { }\n\n.media { background: #111827; color: #e5e7eb; border-radius: 14px; padding: 1rem; }\n.media__avatar { width: 56px; height: 56px; border-radius: 50%; background: #f59e0b; color: #1f2937; font-weight: 800; display: grid; place-items: center; }\n.media__name { margin: 0; }\n.media__bio { margin: .25rem 0 0; color: #9ca3af; font-size: .85rem; }\n.media__action { background: #6366f1; color: #fff; border: 0; border-radius: 8px; padding: .5rem 1rem; cursor: pointer; }\n\n/* TODO: stacked by default; horizontal row at container >= 380px */",
+      "solution": ".grid { display: grid; grid-template-columns: 240px 1fr; gap: 1rem; }\n\n.slot { container-type: inline-size; }\n\n.media {\n  background: #111827; color: #e5e7eb; border-radius: 14px; padding: 1rem;\n  display: flex; flex-direction: column; align-items: stretch; gap: .75rem;\n}\n.media__avatar { width: 56px; height: 56px; border-radius: 50%; background: #f59e0b; color: #1f2937; font-weight: 800; display: grid; place-items: center; }\n.media__name { margin: 0; font-size: clamp(1rem, 6cqi, 1.4rem); }\n.media__bio { margin: .25rem 0 0; color: #9ca3af; font-size: .85rem; }\n.media__action { background: #6366f1; color: #fff; border: 0; border-radius: 8px; padding: .5rem 1rem; cursor: pointer; }\n\n@container (min-width: 380px) {\n  .media { flex-direction: row; align-items: center; }\n  .media__text { flex: 1; }\n  .media__action { flex: 0 0 auto; }\n}",
+      "hint": "The container must be an ANCESTOR of `.media`, so put `container-type: inline-size` on `.slot`, not on `.media`. Default the `.media` to a vertical flex column, then flip `flex-direction` to row inside `@container (min-width: 380px)`."
+    },
+    "cheatSheet": [
+      {"item": "container-type: inline-size;", "note": "Opt an ancestor in as a width-based query container (the safe default)."},
+      {"item": "container: name / inline-size;", "note": "Shorthand for container-name + container-type; name it for reuse safety."},
+      {"item": "@container (min-width: 400px) { ... }", "note": "Apply rules when the nearest container is >= 400px wide."},
+      {"item": "@container card (min-width: 400px) { ... }", "note": "Target a specific NAMED container, skipping closer ones."},
+      {"item": "@container (400px <= width <= 800px)", "note": "Range syntax; combine features with and / or / not."},
+      {"item": "font-size: clamp(1rem, 5cqi, 2rem);", "note": "Fluid, bounded sizing relative to container inline size."},
+      {"item": "1cqi / 1cqb / 1cqmin / 1cqmax", "note": "1% of container inline / block / smaller / larger dimension."},
+      {"item": "@container style(--variant: dark) { ... }", "note": "Style query: match a custom property's value (custom props only)."},
+      {"item": "container-type: size; height: 200px;", "note": "Query both axes — MUST set a height or content collapses."},
+      {"item": "@supports (container-type: inline-size) { ... }", "note": "Progressive-enhancement gate for legacy fallback."},
+      {"item": "Rule: an element can't query itself", "note": "@container reads ancestors only — wrap the component."}
+    ],
+    "summary": "- **Container queries (`@container`) style a component based on an ancestor's size**, not the viewport — the foundation of truly reusable, context-aware components.\n- **Opt in with `container-type: inline-size`** (the safe default); `size` queries both axes but needs an explicit height or it collapses.\n- **An element cannot query itself** — wrap the component and style the inner element; there is **no viewport fallback** if no ancestor is a container.\n- **Container units** (`cqi`, `cqb`, `cqmin`, ...) plus `clamp()` give fluid, container-relative sizing and reduce the number of hard breakpoints.\n- **Name your containers** in design systems so nesting and host layouts can't hijack the query; `@container` adds zero specificity, just like `@media`.\n- **Baseline since 2023** across Chrome, Safari, and Firefox; cheaper and cleaner than the old `ResizeObserver` + class-toggle hacks. Style queries are usable for custom properties with progressive enhancement."
+  },
+  "demos": ["responsive-preview"]
+}

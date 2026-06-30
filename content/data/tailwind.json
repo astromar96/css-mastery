@@ -1,0 +1,186 @@
+{
+  "id": "tailwind",
+  "category": "architecture",
+  "title": "Tailwind CSS Concepts",
+  "icon": "🌬️",
+  "level": "intermediate",
+  "summary": "Utility-first framework that generates atomic classes on demand, scanning your markup to ship only the CSS you actually use.",
+  "tags": ["tailwind", "utility-first", "architecture", "design-tokens", "css", "purge", "v4"],
+  "sections": {
+    "definition": "Tailwind CSS is a **utility-first** CSS framework. Instead of writing semantic class names (`.card`, `.btn-primary`) and a separate stylesheet, you compose designs directly in markup from thousands of tiny single-purpose classes — `flex`, `pt-4`, `text-sm`, `bg-blue-500`, `rounded-lg`, `hover:bg-blue-600`.\n\nEach utility maps to (usually) one CSS declaration. `pt-4` is `padding-top: 1rem`. `text-center` is `text-align: center`. The classes are derived from a **design-token scale** (a constrained spacing, color, type and radius system), so even though you write inline-looking class lists, you are pulling from a coherent system rather than typing arbitrary magic numbers.\n\nCritically, Tailwind does **not** ship a giant prebuilt stylesheet. A build step (the Oxide engine in v4) **scans your source files** for class names and generates only the CSS for the utilities you actually used. The result is a tiny, content-aware stylesheet plus a workflow where you almost never leave your HTML/JSX to style something.\n\nIn 2026 the current major is **Tailwind v4**, which is **CSS-first**: configuration lives in your CSS via `@theme` and `@import \"tailwindcss\"`, the engine is a Rust/Lightning-CSS pipeline, and design tokens are exposed automatically as CSS custom properties.",
+    "whyItExists": "**The problem: CSS doesn't scale by default.** In a traditional codebase you invent class names (`.media-card__title--featured`), and over time three failure modes appear: (1) the stylesheet grows forever because nobody dares delete rules they aren't sure are unused; (2) specificity wars erupt as later rules fight earlier ones; (3) \"separation of concerns\" forces you to jump between an HTML file and a CSS file to make one visual change, and the two drift apart.\n\n**Before Tailwind** you'd write `.btn { padding: .5rem 1rem; background: #3b82f6; border-radius: .375rem }` in `styles.css`, then `<button class=\"btn\">` in markup. Six months later there are `.btn`, `.btn-2`, `.btn-new`, `.btn-final`, and `styles.css` is 400 KB and untouchable.\n\n**After Tailwind** the button is `<button class=\"px-4 py-2 bg-blue-500 rounded\">`. The styling is co-located with the element, the class names are predictable and reusable, there is no naming to invent, and dead CSS is impossible because a class only exists in the bundle if it exists in your markup. Delete the element and its CSS vanishes on the next build.\n\nTailwind also solves the **constraint problem**. Plain CSS lets anyone write `margin: 13px`. Tailwind nudges you toward a fixed scale (`m-3` = 12px, `m-4` = 16px), so a team produces visually consistent UI without a design-system police force. It is, in effect, a design system you get for free, expressed as classes.",
+    "howItWorks": "Tailwind is a **build-time code generator**, not a runtime library. The pipeline:\n\n1. **Token registration.** Your theme (spacing, colors, fonts, breakpoints, radii) defines the namespace of possible utilities. In v4 this is declared in CSS with `@theme { --color-brand: oklch(...); --spacing: 0.25rem; }`. Each theme variable maps to a family of utilities (`--color-brand` ⇒ `bg-brand`, `text-brand`, `border-brand`, …).\n\n2. **Content scanning (the key step).** The engine reads your `content` sources (HTML, JSX, Vue, Svelte, etc.) and extracts **candidate class strings** with a fast regex-like scan. It does not execute your code or understand it — it just looks for substrings that *could* be class names. This is why dynamically concatenated names like `text-${color}-500` break: the literal string never appears in source.\n\n3. **Candidate matching.** Each candidate is parsed into *variants* + *utility* + *value*: `md:hover:bg-blue-500/75` ⇒ variants `[md, hover]`, utility `bg`, color `blue-500`, opacity `75`. Arbitrary values like `top-[117px]` or `bg-[#1da1f2]` are parsed too.\n\n4. **CSS generation.** For each valid candidate the engine emits a rule. Variants become wrappers: `hover:` ⇒ `:hover`, `md:` ⇒ `@media (min-width: 48rem)`, `dark:` ⇒ `@media (prefers-color-scheme: dark)` or a `.dark` ancestor. Everything is placed into `@layer` (Tailwind uses native **cascade layers** in v4: `theme`, `base`, `components`, `utilities`) so utilities reliably beat your component styles regardless of source order.\n\n5. **Tree-shaking is implicit.** Because generation is driven *from the scanned candidates*, unused utilities are simply never emitted. There is no separate \"purge\" step in v4 (that was a v2-era concept); generation *is* the purge.\n\nThe upshot: the framework's source of truth is your markup. Class lists are the input; a minimal stylesheet is the output.",
+    "syntax": [
+      {
+        "caption": "v4 entry stylesheet: import + CSS-first theme config (no tailwind.config.js needed)",
+        "lang": "css",
+        "code": "/* app.css */\n@import \"tailwindcss\";\n\n@theme {\n  --color-brand: oklch(0.62 0.21 264);\n  --font-display: \"Inter\", sans-serif;\n  --spacing: 0.25rem;            /* base step => p-4 = 1rem */\n  --breakpoint-3xl: 120rem;      /* adds 3xl: variant */\n}\n\n/* Reusable component class composed from utilities */\n@layer components {\n  .btn { @apply px-4 py-2 rounded-md font-medium; }\n}"
+      },
+      {
+        "caption": "Composing utilities in markup: state, responsive, dark mode, arbitrary values",
+        "lang": "html",
+        "code": "<button\n  class=\"px-4 py-2 rounded-md bg-brand text-white\n         hover:bg-brand/90 focus-visible:outline-2\n         md:px-6 dark:bg-slate-700\n         shadow-sm transition\">\n  Subscribe\n</button>\n\n<!-- Arbitrary value escape hatch: any one-off CSS value -->\n<div class=\"top-[117px] grid-cols-[1fr_2fr] bg-[#1da1f2]\"></div>"
+      },
+      {
+        "caption": "Minimal v4 setup with the Vite plugin (the recommended 2026 path)",
+        "lang": "js",
+        "code": "// vite.config.js\nimport tailwindcss from \"@tailwindcss/vite\";\nimport { defineConfig } from \"vite\";\n\nexport default defineConfig({\n  plugins: [tailwindcss()],\n});\n// Then: import \"./app.css\" containing @import \"tailwindcss\";"
+      }
+    ],
+    "properties": [
+      {
+        "name": "Utility class",
+        "values": "p-4, flex, text-sm, bg-red-500, rounded-lg",
+        "description": "A single-purpose class mapping to one (sometimes a few) CSS declarations. The atomic building block of the framework."
+      },
+      {
+        "name": "Variant prefix",
+        "values": "hover:, focus:, md:, dark:, group-hover:, peer-checked:, aria-*:",
+        "description": "A prefix that wraps the utility in a pseudo-class, media query, or parent-state selector. Stackable: md:hover:bg-blue-600."
+      },
+      {
+        "name": "@theme",
+        "values": "CSS at-rule with --color-*, --spacing, --font-*, --breakpoint-*",
+        "description": "v4 CSS-first config block. Each variable both defines a design token and generates the matching utility family. Tokens become real CSS custom properties at runtime."
+      },
+      {
+        "name": "@apply",
+        "values": "@apply px-4 py-2 rounded;",
+        "description": "Inlines existing utilities into a custom CSS rule. Use sparingly — for genuinely repeated component classes, not to recreate the old per-component-file workflow."
+      },
+      {
+        "name": "Arbitrary value",
+        "values": "top-[117px], bg-[#1da1f2], grid-cols-[1fr_2fr], text-[clamp(1rem,2vw,2rem)]",
+        "description": "Square-bracket escape hatch for one-off values outside the token scale. Use underscores for spaces; the engine resolves them to real CSS."
+      },
+      {
+        "name": "group / peer",
+        "values": "group + group-hover:, peer + peer-checked:",
+        "description": "Mark an ancestor (group) or prior sibling (peer) so children/later elements can react to its state without JS."
+      },
+      {
+        "name": "Cascade layer",
+        "values": "theme, base, components, utilities",
+        "description": "Native @layer ordering Tailwind emits so utilities reliably override component/base styles regardless of stylesheet source order."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Build pipeline: markup is the input, a minimal stylesheet is the output",
+        "ascii": "  SOURCE FILES                ENGINE (Oxide)            OUTPUT\n +-------------+        +-----------------------+    +-----------+\n | index.html  |        | 1 scan for candidate  |    | only the  |\n | App.jsx     | ─────> |   class substrings    | ─> | utilities |\n | Card.vue    |        | 2 parse variants+util |    | you used  |\n | @theme {...}|        | 3 match against theme |    | (~few KB) |\n +-------------+        | 4 emit CSS into @layer|    +-----------+\n   (the truth)         +-----------------------+\n\n unused utility  ──X never scanned ──X never generated ──X 0 bytes"
+      },
+      {
+        "caption": "Anatomy of one stacked candidate -> generated rule",
+        "ascii": " md : hover : bg-blue-500 / 75\n  |     |        |        |\n  |     |        |        +-- opacity modifier (alpha 75%)\n  |     |        +----------- utility + token (background blue-500)\n  |     +-------------------- state variant (:hover)\n  +-------------------------- responsive variant (min-width: 48rem)\n\n GENERATES:\n @media (min-width:48rem){\n   .md\\:hover\\:bg-blue-500\\/75:hover{\n     background-color: color-mix(in oklab,\n       var(--color-blue-500) 75%, transparent);\n   }\n }"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does \"utility-first\" mean, and how is it different from inline styles?",
+        "a": "**Utility-first** means you build UI by composing many small single-purpose classes (`flex`, `p-4`, `text-sm`) directly in markup, rather than writing semantic classes plus a separate stylesheet.\n\nIt is *not* the same as inline `style=\"\"`, even though both put styling next to the element:\n\n- **Constraint:** utilities pull from a fixed design-token scale (`p-4`, not `padding: 13px`), so output is consistent. Inline styles allow any value.\n- **States & media queries:** you can write `hover:`, `focus:`, `md:`, `dark:` with utilities. Inline styles cannot express pseudo-classes or media queries at all.\n- **Caching & size:** utility classes are shared across the whole app and cached in one stylesheet. Inline styles repeat the bytes on every element and cannot be cached separately.\n- **Specificity:** utilities live in a cascade layer with predictable, low specificity. Inline styles have near-maximum specificity and are hard to override.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does Tailwind's output stay small, and what is the gotcha with dynamic class names?",
+        "a": "Tailwind generates CSS **on demand** by scanning source files for class-name substrings and emitting a rule only for utilities it actually finds. Unused utilities are never generated, so the bundle is proportional to what you use, not to the framework's size.\n\nThe **gotcha**: the scanner does plain text extraction — it does not run your code. So a constructed name like `` `text-${color}-500` `` or `'bg-' + variant` never appears as a literal string in source, the engine never sees it, and the class is missing at runtime.\n\nFixes: (1) write **complete class strings** and select among them — `const c = isError ? 'text-red-500' : 'text-green-500'`; (2) use a lookup map of full classes; (3) for truly dynamic values use an **arbitrary value** with a CSS variable, e.g. `style={{'--c': color}}` plus `text-[var(--c)]`; (4) as a last resort safelist the classes. Concatenating fragments is the single most common reason \"my Tailwind class isn't working.\"",
+        "level": "mid"
+      },
+      {
+        "q": "How does Tailwind v4 differ from v3, and why does CSS-first config plus cascade layers matter for an interview answer?",
+        "a": "**v4 (current in 2026)** is a ground-up rewrite:\n\n- **CSS-first config.** No `tailwind.config.js` by default; you configure via `@import \"tailwindcss\"` and `@theme { --color-*: ... }` directly in CSS. Tokens become real custom properties, usable in plain CSS and readable at runtime.\n- **New engine (Oxide).** Rust + Lightning CSS, dramatically faster builds and automatic content detection (you rarely list `content` paths).\n- **Native cascade layers.** v4 emits `@layer theme, base, components, utilities`. This means utility precedence no longer depends on source order or `!important` hacks — utilities sit in a later layer and win cleanly. It also means **specificity is decoupled from order**, which is the architecturally interesting bit.\n- **Modern CSS output.** Colors in `oklch`, opacity via `color-mix`, container queries built in, `@property` for animatable variables.\n\nWhy it matters: v3 leaned on PostCSS + JS config + a separate purge mental model. v4 makes Tailwind a thin layer over native platform features (custom properties, `@layer`, `color-mix`, container queries), which is exactly the \"use the platform\" direction senior engineers should recognize.",
+        "level": "senior"
+      },
+      {
+        "q": "When does utility-first stop scaling, and how do you manage repetition without throwing away the model?",
+        "a": "Utility-first scales well for **layout and one-off composition** but creates friction when the *same* long class list repeats across many elements — a button used 200 times, a card grid, form fields. Copy-pasting 14 utilities is a maintenance hazard: change the design and you edit 200 sites.\n\nThe senior answer is a **layered strategy**:\n\n1. **Component extraction (preferred).** In a component framework, the repetition lives in *one component* (`<Button/>`), so the class list is written once. This is the idiomatic Tailwind answer — extract a component, not a CSS class.\n2. **`@apply` for framework-less or design-system primitives.** When you genuinely need a reusable *class* (`.btn`, `.prose`), put `@apply px-4 py-2 rounded` in `@layer components`. Keep it rare; over-using `@apply` recreates the very stylesheet-soup Tailwind avoids.\n3. **`cva` / `tailwind-merge`** to manage variant logic and conflicting classes in JS, so `<Button variant=\"primary\" size=\"lg\">` resolves to a clean, de-duplicated class string.\n4. **Design tokens via `@theme`** so spacing/colors stay consistent and a redesign is a token change, not a find-replace.\n\nThe anti-pattern is fleeing back to a giant hand-named stylesheet at the first sign of repetition — that throws away constraint, dead-code elimination, and co-location.",
+        "level": "senior"
+      },
+      {
+        "q": "Explain group, peer, and the cascade implications of arbitrary values.",
+        "a": "`group` and `peer` let a child react to *another element's* state with zero JavaScript.\n\n- **group:** put `group` on an ancestor; descendants use `group-hover:`, `group-focus:`, etc. The generated selector is `.group:hover .group-hover\\:text-red-500`. Useful for \"hovering the card highlights the title.\"\n- **peer:** put `peer` on an element; a **later sibling** uses `peer-checked:`, `peer-invalid:`, etc. Generated selector uses the general sibling combinator `~`. Classic use: style a label/error based on an input's state without JS.\n- Both support **named variants** (`group/item`, `peer/email`) to disambiguate nested groups.\n\n**Arbitrary values** (`top-[117px]`, `bg-[var(--c)]`) generate normal low-specificity utility rules in the `utilities` layer, so they still override component styles like any utility — the cascade behaves the same. The cost is they bypass the token scale, so they should be exceptions. They are evaluated at build time; the bracketed content is escaped and emitted verbatim as the CSS value (with `_` becoming a space).",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Responsive, dark-mode-aware card built entirely from utilities",
+        "html": "<article class=\"max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800\">\n  <h2 class=\"text-lg font-semibold text-slate-900 dark:text-slate-100\">\n    Pro plan\n  </h2>\n  <p class=\"mt-2 text-sm text-slate-600 dark:text-slate-400\">\n    Everything in Free, plus unlimited projects.\n  </p>\n  <button class=\"mt-4 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 md:w-auto\">\n    Upgrade\n  </button>\n</article>",
+        "css": "/* app.css */\n@import \"tailwindcss\";",
+        "explanation": "Every visual decision lives in the class list: spacing (`p-6`, `mt-2`), color (`bg-white` / `dark:bg-slate-800`), elevation (`shadow-sm`), state (`hover:`, `focus-visible:`), and responsiveness (`md:w-auto`). No custom CSS file beyond the single `@import`. Note how dark mode is just a `dark:` variant on the same elements, and the button is full-width on mobile but auto on medium screens — all without writing a media query by hand."
+      },
+      {
+        "title": "Reusing a button with @apply vs. the dynamic-class pitfall",
+        "html": "<!-- Reusable class via @apply -->\n<button class=\"btn\">Save</button>\n\n<!-- WRONG: built string the scanner can't see -->\n<!-- <button class={`bg-${color}-500`}>Bad</button> -->\n\n<!-- RIGHT: full strings selected at runtime -->\n<button class=\"bg-green-500\" data-state=\"ok\">Good</button>",
+        "css": "@import \"tailwindcss\";\n\n@layer components {\n  /* one source of truth for the button shape */\n  .btn {\n    @apply inline-flex items-center justify-center rounded-md\n           bg-blue-600 px-4 py-2 text-sm font-medium text-white\n           hover:bg-blue-700;\n  }\n}",
+        "explanation": "`.btn` collapses a repeated utility list into one component class placed in the `components` layer, so utilities can still override it when needed. The commented line shows the classic failure: `bg-${color}-500` is assembled at runtime and never appears as a literal in source, so the engine never generates `bg-green-500` from it. The fix is to keep complete class strings in the source (a ternary, a map, or a fixed `data-*` driven set) so the scanner can find them."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Constructing class names dynamically: `` `text-${color}-500` `` or `'bg-' + variant`. The class never renders because the literal string isn't in source for the scanner to find.",
+        "fix": "Use complete class strings and choose between them (ternary or lookup map), or use an arbitrary value with a CSS variable: `class=\"text-[var(--c)]\"` + `style={{'--c': color}}`. Safelist only as a last resort."
+      },
+      {
+        "mistake": "Recreating the old workflow by `@apply`-ing everything into per-component CSS files, ending up with a hand-named stylesheet again — losing co-location and dead-code elimination.",
+        "fix": "Prefer extracting a UI *component* over extracting a CSS class. Reserve `@apply` for a few genuine design-system primitives (`.btn`, `.prose`)."
+      },
+      {
+        "mistake": "Reaching for arbitrary values (`mt-[13px]`, `text-[#3a3a3a]`) for everything, defeating the constrained design system and producing inconsistent spacing/color.",
+        "fix": "Stay on the token scale (`mt-3`, `text-slate-700`). If a one-off is truly needed, fine — but if you need a value often, add it to `@theme` so it becomes a first-class token."
+      },
+      {
+        "mistake": "Fighting class-list conflicts by hand when merging props, e.g. a base `px-2` and an override `px-6` both end up in the string and the wrong one wins by source order.",
+        "fix": "Use `tailwind-merge` (and `cva` for variants) to intelligently de-duplicate conflicting utilities so the last intended value wins regardless of order."
+      },
+      {
+        "mistake": "Treating utility class lists as inline styles and giving up — claiming the markup is 'too noisy' and abandoning the constraint/perf benefits.",
+        "fix": "Use editor tooling (Tailwind IntelliSense, Prettier plugin to sort classes consistently) and component extraction. The noise is localized and the trade is fewer files, no naming, and zero dead CSS."
+      }
+    ],
+    "performance": "Tailwind's headline performance trait is **content-aware output size**: because utilities are generated only for the classes you actually use, a large app's CSS is typically tens of KB (often <10 KB gzipped) and stays roughly flat as the app grows, since new screens reuse existing utilities. There is no \"framework tax\" of unused rules.\n\n**Build performance** in v4 is excellent — the Oxide/Rust engine plus Lightning CSS does full builds and incremental rebuilds in milliseconds, with automatic content detection so you rarely maintain glob lists.\n\n**Runtime cost is essentially zero**: Tailwind ships plain CSS with no JS runtime, so there is nothing to parse or execute at load. Utilities have **low, uniform specificity** (single class, in the `utilities` cascade layer), which keeps the CSSOM cheap to build and selector matching fast.\n\nCaveats: (1) repeating long class lists in server-rendered HTML adds **bytes to the HTML payload** (not the CSS) — usually small after gzip, but component extraction reduces duplication. (2) Overusing **arbitrary values** can bloat output with one-off rules; stay on the scale. (3) Animating utility-driven properties still follows the normal pixel pipeline — prefer `transform`/`opacity` utilities (compositor-friendly) over layout-affecting ones to avoid reflow.",
+    "browserCompat": "Tailwind v4's **output** targets modern browsers (Baseline-era): it emits `oklch()` colors, `color-mix()` for opacity, native cascade `@layer`, container queries, and `@property`. These are widely supported in current Chrome, Edge, Firefox, and Safari as of 2026, so v4's generated CSS runs on essentially all evergreen browsers. v4 explicitly drops support for legacy engines (no IE, and it requires Safari 16.4+, Chrome 111+, Firefox 128+ class browsers because of the modern features it emits).\n\nIf you must support older browsers, v3.4 remains available and emits more conservative CSS (rgb/hex, no native `@layer` reliance). The framework itself is build-time, so there are no client-side compatibility concerns beyond the CSS features in the generated output. Cascade layers and `color-mix` are the two features that most often gate v4 adoption on older targets — check those against your support matrix before upgrading.",
+    "bestPractices": [
+      "Stay on the token scale (`p-4`, `text-slate-700`); promote frequently needed one-offs into `@theme` instead of scattering arbitrary values.",
+      "Extract a *component* before extracting a CSS class — let repetition live in `<Button/>`, not in a hand-named stylesheet.",
+      "Use `@apply` sparingly and only inside `@layer components` for genuine, reused primitives.",
+      "Always select among *complete* class strings (ternary/map); never build class names by string concatenation.",
+      "Adopt the Prettier Tailwind plugin to sort classes deterministically, and Tailwind IntelliSense for autocomplete and hover previews.",
+      "Use `tailwind-merge` + `cva` to manage variant props and resolve conflicting utilities predictably.",
+      "Configure tokens (colors, spacing, fonts, breakpoints) in `@theme` so a redesign is a token change, not a find-and-replace across markup.",
+      "Lean on `group`/`peer` for state-driven styling to avoid unnecessary JavaScript, and prefer `focus-visible:` over `focus:` for accessible outlines."
+    ],
+    "relatedConcepts": ["utility-first", "design-tokens", "css-variables", "cascade", "specificity", "dark-mode", "theming", "bem", "css-modules", "performance-optimization"],
+    "exercises": [
+      "Build a responsive navbar that is a hamburger-toggled column on mobile and a horizontal flex row on `md:` and up — using only utilities, no custom CSS.",
+      "Define a `--color-brand` token in `@theme` and use `bg-brand`, `text-brand`, and `border-brand` across three components; then change the token and confirm all three update.",
+      "Reproduce a 'hovering the card reveals an Edit button' interaction using `group` and `group-hover:` with zero JavaScript.",
+      "Take a component with a repeated 12-utility class list and refactor it two ways: once via component extraction, once via `@apply`; compare the generated CSS and the markup.",
+      "Intentionally break a style with `` `bg-${variant}` ``, observe the missing class in DevTools, then fix it three different ways (ternary, lookup map, CSS-variable arbitrary value).",
+      "Build a dark-mode toggle: style a card with `dark:` variants and switch a `.dark` class on `<html>`; verify the same elements re-theme without duplicated markup."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a pricing card that: (1) uses a `--color-brand` theme token for its accent, (2) shows a subtle border and shadow that intensifies on hover, (3) makes the CTA button full-width on mobile but auto-width from `sm:` up, and (4) supports dark mode. Use only Tailwind utilities plus one `@theme` token — no hand-written component CSS.",
+      "starterHtml": "<article class=\"card\">\n  <h3>Starter</h3>\n  <p class=\"price\">$9<span>/mo</span></p>\n  <button class=\"cta\">Choose plan</button>\n</article>",
+      "starterCss": "@import \"tailwindcss\";\n\n/* TODO: add a --color-brand token in @theme */\n/* TODO: replace .card/.price/.cta usage with utilities in HTML */",
+      "solution": "/* app.css */\n@import \"tailwindcss\";\n\n@theme {\n  --color-brand: oklch(0.62 0.21 264);\n}\n\n/* HTML (utilities only): */\n/*\n<article class=\"max-w-xs rounded-xl border border-slate-200 bg-white p-6\n               shadow-sm transition hover:shadow-md\n               dark:border-slate-700 dark:bg-slate-800\">\n  <h3 class=\"text-sm font-medium text-brand\">Starter</h3>\n  <p class=\"mt-2 text-3xl font-bold text-slate-900 dark:text-slate-100\">\n    $9<span class=\"text-base font-normal text-slate-500\">/mo</span>\n  </p>\n  <button class=\"mt-6 w-full rounded-md bg-brand px-4 py-2 text-sm\n                 font-medium text-white hover:bg-brand/90\n                 focus-visible:outline-2 focus-visible:outline-offset-2\n                 sm:w-auto\">\n    Choose plan\n  </button>\n</article>\n*/",
+      "hint": "Defining `--color-brand` in `@theme` automatically gives you `bg-brand`, `text-brand`, `border-brand`, and `bg-brand/90`. For responsive width use `w-full` plus `sm:w-auto`. For the hover elevation pair `shadow-sm` with `hover:shadow-md` and add `transition`."
+    },
+    "cheatSheet": [
+      {"item": "@import \"tailwindcss\";", "note": "v4 single-line setup — pulls in base, components, utilities layers."},
+      {"item": "@theme { --color-brand: ... }", "note": "CSS-first config; each var defines a token AND its utility family."},
+      {"item": "p-4 / px-4 / pt-4", "note": "Spacing scale: -4 = 1rem. All/horizontal/single-side variants."},
+      {"item": "bg-blue-500 / text-slate-700", "note": "Color = property + palette + shade (50–950)."},
+      {"item": "hover: focus-visible: active:", "note": "State variants → pseudo-classes. Prefer focus-visible for a11y."},
+      {"item": "sm: md: lg: xl: 2xl:", "note": "Min-width responsive variants (mobile-first)."},
+      {"item": "dark:bg-slate-800", "note": "Dark-mode variant via prefers-color-scheme or .dark ancestor."},
+      {"item": "group + group-hover:", "note": "Child reacts to ancestor state, no JS."},
+      {"item": "peer + peer-checked:", "note": "Later sibling reacts to an element's state, no JS."},
+      {"item": "top-[117px] bg-[#1da1f2]", "note": "Arbitrary value escape hatch; use _ for spaces."},
+      {"item": "@apply px-4 py-2 rounded;", "note": "Inline utilities into a custom class (use sparingly)."},
+      {"item": "bg-brand/90", "note": "Opacity modifier via color-mix; works on any color utility."},
+      {"item": "tailwind-merge / cva", "note": "De-dupe conflicting classes and manage variant props in JS."}
+    ],
+    "summary": "- **Utility-first**: compose UI from atomic classes (`flex`, `p-4`, `bg-blue-500`) pulled from a constrained token scale — co-located, consistent, no naming to invent.\n- **Build-time generation**: the engine scans your markup and emits CSS only for classes it finds, so output is tiny and dead CSS is impossible — but dynamically built class strings break because the scanner can't see them.\n- **Tailwind v4 (2026)** is CSS-first: configure via `@import \"tailwindcss\"` + `@theme`, tokens become custom properties, and native `@layer` decouples utility precedence from source order.\n- **Variants** (`hover:`, `md:`, `dark:`, `group-*`, `peer-*`) express states/queries that inline styles never could; **arbitrary values** are the escape hatch.\n- **Scale it** by extracting components first, `@apply` rarely, and using `tailwind-merge`/`cva` — not by retreating to a hand-named stylesheet."
+  },
+  "demos": []
+}

@@ -1,0 +1,185 @@
+{
+  "id": "min-fn",
+  "category": "advanced",
+  "title": "min()",
+  "icon": "📉",
+  "level": "intermediate",
+  "summary": "min() picks the smallest of a list of comma-separated values, mixing units freely to cap sizes responsively without media queries.",
+  "tags": ["min", "math-functions", "responsive", "comparison", "clamp", "fluid"],
+  "sections": {
+    "definition": "`min()` is a CSS math function that evaluates a comma-separated list of expressions and resolves to the **smallest** value. You can mix units (`%`, `px`, `rem`, `vw`, `ch`, etc.) in the same call, which is the whole reason it exists — the browser compares the *computed* values at layout time.\n\nThe simplest mental model: `width: min(90%, 600px)` means \"use 90% of the container, but never wider than 600px.\" Counter-intuitively, `min()` is how you set a **maximum** cap, because the smaller of the two candidates wins.\n\nUnder the hood `min()` is one of CSS's comparison functions alongside `max()` and `clamp()`. It is valid anywhere a `<length>`, `<frequency>`, `<angle>`, `<time>`, `<percentage>`, `<number>`, or `<integer>` is allowed, and it can nest with `calc()`, `max()`, and other math functions.\n\nBecause it resolves lazily (at used-value time, against the real containing block and font metrics), `min()` adapts continuously as the viewport or container resizes — no breakpoints required."
+,
+    "whyItExists": "Before comparison functions, capping a fluid size meant pairing two properties or writing media queries. To say \"fluid up to a limit\" you'd write `width: 90%; max-width: 600px;` — two declarations that only work because `max-width` happens to override `width`. That pattern is fine for sizing, but it doesn't compose: you cannot put it inside a `calc()`, a `gap`, a `padding`, a `font-size`, or a `grid-template-columns` track.\n\nThe other historical hack was a thicket of `@media` breakpoints that stepped a value down at fixed widths, producing janky jumps instead of smooth scaling. Designers wanted continuous, intrinsic responsiveness.\n\n`min()` (shipped across all engines by 2020, part of CSS Values and Units Level 4) generalizes the `max-width` trick into a value you can drop *anywhere*. It lets a single declaration express \"this much, but no more than that,\" and lets you cap things that never had a `max-*` companion property — like padding, gap, or a font size."
+,
+    "howItWorks": "When the browser parses `min(a, b, c)`, it stores the argument list as a *calculation tree*. Resolution happens in stages:\n\n1. **Parse / type-check.** Every argument must resolve to the same value type (all lengths, or all angles, etc.). Mixing incompatible types (e.g. a length and an angle) is a parse error and the whole declaration is dropped.\n2. **Simplify.** Sub-expressions made of fixed units (`2rem + 10px` where `rem` is known) may be partially simplified, but anything depending on layout (`%`, `vw`, `vh`, container units, `auto`-ish font metrics) is kept symbolic until layout.\n3. **Resolve at used-value time.** During the layout pass, each argument is computed against the actual containing block, viewport, and font size, then the **numerically smallest** result is chosen. For percentages the resolution basis is whatever the property would normally resolve against (e.g. inline-size of the containing block for `width`).\n4. **Re-evaluate on change.** Because step 3 runs during layout, a resize, font change, or container resize re-runs the comparison automatically.\n\nKey precision rule: comparisons use the resolved numeric values *in a common canonical unit*, so `min(50%, 20vw)` is decided by whichever produces fewer pixels at that moment. Division by zero, or units that cannot be resolved, make the function compute to an invalid value (the property uses its initial/inherited value per normal error handling)."
+,
+    "syntax": [
+      {
+        "caption": "Basic cap: fluid width with a hard maximum",
+        "lang": "css",
+        "code": ".card {\n  /* 90% of the parent, but never more than 600px */\n  width: min(90%, 600px);\n}\n\n/* equivalent to the old two-property idiom: */\n.card-legacy {\n  width: 90%;\n  max-width: 600px;\n}"
+      },
+      {
+        "caption": "Multiple args, nesting with calc(), and use in non-size properties",
+        "lang": "css",
+        "code": ".layout {\n  /* smallest of THREE candidates */\n  inline-size: min(100% - 2rem, 75ch, 50vw);\n\n  /* min() inside calc() and as a gap/padding cap */\n  padding-inline: min(5vw, 2rem);\n  gap: min(4vw, 24px);\n  font-size: min(6vw, 3rem);\n\n  /* nested math: cap a computed value */\n  margin-inline: calc(min(8vw, 64px) / 2);\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "min(a, b, ...)",
+        "values": "one or more comma-separated <calc-sum> expressions of the same type",
+        "description": "Resolves to the smallest argument value. At least one argument is required; commas separate them."
+      },
+      {
+        "name": "argument types",
+        "values": "<length> | <percentage> | <number> | <integer> | <angle> | <time> | <frequency> | <resolution>",
+        "description": "All arguments must reduce to a single consistent type; mixing units within a type (px + % + vw) is allowed and is the point."
+      },
+      {
+        "name": "nesting",
+        "values": "min(max(...)), calc(min(...)), min(calc(...))",
+        "description": "min() composes with calc(), max(), clamp(), and other math functions. Nested calc() parens are optional inside min()."
+      },
+      {
+        "name": "whitespace around operators",
+        "values": "min(100% - 2rem) — spaces around + and - are REQUIRED",
+        "description": "Inside math functions, + and - must be surrounded by whitespace or they're misparsed; * and / do not require it."
+      },
+      {
+        "name": "result as a maximum cap",
+        "values": "width: min(fluid, hardCap)",
+        "description": "Because the smaller wins, min() is the idiomatic way to impose an upper bound (a max), and max() imposes a lower bound (a min)."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Which argument wins as the viewport shrinks: min(90%, 600px)",
+        "ascii": "Container width grows ->\n\n  300px wide:  90% = 270px | 600px        winner = 270px (90%)\n  500px wide:  90% = 450px | 600px        winner = 450px (90%)\n  667px wide:  90% = 600px | 600px        TIE     = 600px\n  900px wide:  90% = 810px | 600px        winner = 600px (cap)\n 1400px wide:  90% =1260px | 600px        winner = 600px (cap)\n\n  smallest value always wins  ->  acts as a MAX cap\n"
+      },
+      {
+        "caption": "min() vs max() vs clamp() roles",
+        "ascii": "value picked\n   ^\n   |          clamp(MIN, ideal, MAX)\n   |        .-------------------------.\nMAX|________|_______________  cap here  (min sets the top)\n   |       /                \\\n   |      /  ideal grows     \\___ floor (max sets the bottom)\nMIN|_____/______________________________\n   +------------------------------------> viewport\n\n   min(a,b)  -> upper bound  (smallest wins)\n   max(a,b)  -> lower bound  (largest wins)\n   clamp     -> both         (= max(MIN, min(ideal, MAX)))\n"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `width: min(90%, 600px)` do, and why does a function called 'min' set a maximum?",
+        "a": "It sets the element's width to the **smaller** of `90%` (of the containing block) and `600px`. While the container is narrow, `90%` is the smaller number, so the element scales fluidly. Once `90%` would exceed `600px` (container wider than ~667px), `600px` becomes the smaller value and wins, capping the width.\n\nThe name refers to the *value selection* (smallest argument), not the layout role. Because picking the smallest of {fluid, fixed} caps growth, `min()` functions as a maximum bound — the same outcome as `width: 90%; max-width: 600px;`, but composable into any value position.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `min(100% - 2rem, 40rem)` fail to parse without spaces, and what are the whitespace rules inside math functions?",
+        "a": "Inside CSS math functions, the binary `+` and `-` operators **must** be surrounded by whitespace. `100%-2rem` is ambiguous to the tokenizer — `-2rem` looks like a signed number, so the parser can't tell you meant subtraction. Writing `100% - 2rem` disambiguates it.\n\nThe `*` and `/` operators do *not* require surrounding whitespace (`50%/2` is fine), because they can't be confused with signed numbers. A malformed expression makes the whole declaration invalid, so the property falls back to its inherited/initial value silently — a classic source of \"my min() just doesn't work\" bugs. Senior tip: always space all operators for consistency and to avoid the trap entirely.",
+        "level": "mid"
+      },
+      {
+        "q": "How would you rewrite `clamp(1rem, 2vw + 1rem, 2rem)` using only `min()` and `max()`, and what does that reveal about evaluation?",
+        "a": "`clamp(MIN, VAL, MAX)` is exactly `max(MIN, min(VAL, MAX))`. So:\n\n```css\nfont-size: max(1rem, min(2vw + 1rem, 2rem));\n```\n\nThis reveals the resolution order: first cap the ideal value at the top (`min(VAL, MAX)`), then enforce the floor (`max(MIN, ...)`). It also explains the edge case where `MIN > MAX`: the inner `min` clamps to `MAX`, then the outer `max` lifts it back to `MIN`, so **MIN wins** — clamp is biased toward its lower bound when the bounds are inverted. Understanding this lets you build conditional-ish logic (e.g. asymmetric bounds, or 3+ way comparisons) that `clamp()` alone can't express.",
+        "level": "senior"
+      },
+      {
+        "q": "When the viewport resizes, what does the browser actually re-run for a `min()` value, and what are the performance implications?",
+        "a": "`min()` arguments that depend on layout (`%`, `vw`, `vh`, container query units, font-relative metrics) stay symbolic after parsing and are resolved during the **layout (reflow) pass**. On resize, the comparison is re-evaluated as part of normal layout — there's no separate, extra cost beyond the reflow the resize already triggers. The comparison itself is a handful of arithmetic ops per usage, effectively free.\n\nThe practical caveats are about *what property* hosts the value. Putting `min()` on a property that already forces layout (`width`, `padding`, `gap`, `grid-template-columns`) is fine and idiomatic. Animating a `min()` that contains layout-relative units will trigger layout on every frame, just as animating `width` would — prefer `transform` for animation. Also, `min()` involving `vw` is recalculated whenever the viewport changes, including the mobile-Safari URL-bar show/hide, which can cause subtle reflows; container units or `dvw`/`svw` can be steadier choices.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Centered content column with a fluid-but-capped width",
+        "html": "<main class=\"prose\">\n  <h1>Readable column</h1>\n  <p>This column is 92% of its parent on small screens, but never\n     grows past 65ch so the line length stays comfortable to read.\n     Resize the frame to watch it cap out.</p>\n</main>",
+        "css": ".prose {\n  inline-size: min(92%, 65ch);\n  margin-inline: auto;\n  padding: 1.5rem;\n  background: #f5f7fb;\n  border-radius: 12px;\n  font: 16px/1.6 system-ui, sans-serif;\n  color: #1f2933;\n}\n.prose h1 { margin-top: 0; }",
+        "explanation": "One declaration replaces `width: 92%; max-width: 65ch;`. The `ch` unit ties the cap to the font's character width, so the line length (not a pixel guess) drives readability. `margin-inline: auto` centers whatever the resolved width turns out to be."
+      },
+      {
+        "title": "Fluid spacing and type that cap themselves (no media queries)",
+        "html": "<section class=\"hero\">\n  <h2>Self-capping hero</h2>\n  <p>Padding, gap, and font-size all scale with the viewport but\n     stop at a sensible ceiling.</p>\n  <a class=\"btn\" href=\"#\">Get started</a>\n</section>",
+        "css": ".hero {\n  display: flex;\n  flex-direction: column;\n  align-items: start;\n  gap: min(3vw, 18px);\n  padding: min(6vw, 48px);\n  background: linear-gradient(135deg, #6d5efc, #4a90e2);\n  border-radius: 16px;\n  color: white;\n}\n.hero h2 {\n  margin: 0;\n  font-size: min(8vw, 2.5rem);\n}\n.hero p { margin: 0; opacity: .9; }\n.btn {\n  background: white;\n  color: #4a90e2;\n  padding: .6em 1.2em;\n  border-radius: 999px;\n  text-decoration: none;\n  font-weight: 600;\n}",
+        "explanation": "`min()` works in `gap`, `padding`, and `font-size` — properties with no `max-*` companion. Each scales with `vw` then freezes at its cap, giving fluid spacing that never blows up on large screens, all without a single `@media` rule."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Thinking `min()` sets a minimum size (using it where you meant `max()`).",
+        "fix": "Remember the value selection vs. layout role flip: `min()` picks the smallest arg, so it CAPS (acts as a maximum). To enforce a floor (a minimum), use `max()`. Mnemonic: `min()` = max cap, `max()` = min floor."
+      },
+      {
+        "mistake": "Omitting spaces around `+`/`-`, e.g. `min(100%-2rem, 40rem)`.",
+        "fix": "Always surround `+` and `-` with whitespace: `min(100% - 2rem, 40rem)`. Without spaces the value is invalid and the property silently falls back, so the cap appears to do nothing."
+      },
+      {
+        "mistake": "Mixing incompatible types or units that can't share a type, e.g. `min(2rem, 30deg)`.",
+        "fix": "All arguments must resolve to one type. Keep them all lengths (px/%/vw/rem/ch are all lengths and may be mixed), or all angles, etc. A type mismatch invalidates the whole declaration."
+      },
+      {
+        "mistake": "Relying on `vw` inside `min()` and being surprised by horizontal scrollbars or mobile-Safari jitter.",
+        "fix": "`vw` includes the scrollbar width and changes with the iOS URL bar. Use `min(100% - gutter, cap)` against the container, or `svw`/`dvw`, to avoid overflow and reflow jitter."
+      }
+    ],
+    "performance": "`min()` is cheap. Its arguments are stored as a small calculation tree at parse time; layout-dependent units stay symbolic and are resolved during the normal layout pass, where the comparison is a few arithmetic operations per usage — negligible next to the reflow the layout change already requires.\n\nWhat to actually watch:\n- **Don't animate layout-relative `min()` values.** `min(50vw, 600px)` on `width` will reflow each frame during a transition, just like animating `width` directly. Animate `transform`/`opacity` instead; reserve `min()` for steady-state sizing.\n- **Viewport units re-resolve on viewport change.** Anything with `vw`/`vh` inside `min()` recomputes on resize and on mobile chrome show/hide. If you see jitter, switch to container units or the stable `svw`/`lvw` family.\n- **Heavy nesting is fine.** Deeply nested `min(max(calc(...)))` still resolves in microseconds; readability is the real constraint, not CPU.\n\nMeasure with DevTools Performance panel: look for Layout (reflow) entries correlated with resize, not at `min()` specifically. There is no separate \"min() cost\" line — it folds into layout."
+,
+    "browserCompat": "`min()` (with `max()` and `clamp()`) is **Baseline Widely available** — shipped in Chrome/Edge 79+, Firefox 75+, and Safari 11.1+ (full multi-arg support Safari 13.4+). As of 2026 it's safe to use unprefixed in production with no fallback needed for any maintained browser.\n\nNotes and quirks:\n- Very old Safari (≤13.3) had bugs with `min()` inside `calc()`; not a concern today.\n- `vw` inside `min()` on iOS Safari is affected by the dynamic URL bar (use `svw`/`dvw`/`lvw` if you need the stable/large/dynamic viewport).\n- If you must support a truly ancient browser, the graceful fallback is to precede the declaration with the static equivalent: `width: 600px; width: min(90%, 600px);` — engines that don't understand the function ignore the second line.\n- Always verify niche combinations (e.g. `min()` in `grid-template-columns` with `minmax()`) on caniuse.com if targeting unusual environments, but the core function is universally supported."
+,
+    "bestPractices": [
+      "Use `min(fluid, cap)` to express \"this big, but no bigger\" — it's the modern replacement for `width + max-width` and works in properties that have no `max-*` companion.",
+      "Always put spaces around `+` and `-` inside math functions to avoid silent parse failures.",
+      "Prefer content-relative caps (`ch` for text columns, `rem` for component max widths) over raw `px` so caps respect the user's font settings.",
+      "Reach for `clamp()` instead of `max(min(...))` when you need both a floor and a ceiling — it's clearer and signals intent.",
+      "Subtract gutters against the container, e.g. `min(100% - 2rem, 60ch)`, rather than using `vw`, to prevent horizontal overflow from scrollbars.",
+      "Don't animate or transition `min()` values that contain viewport/container units; animate transforms instead.",
+      "Comment non-obvious caps (`/* keep line length readable */`) — a bare `min()` in `gap` or `font-size` isn't self-documenting.",
+      "Don't reach for `min()` when a plain value or `max-width` is clearer; use it where composability or a non-size property actually needs it."
+    ],
+    "relatedConcepts": ["max-fn", "clamp-fn", "calc-fn", "container-queries", "viewport-units", "fluid-typography"],
+    "exercises": [
+      "Rewrite `width: 80%; max-width: 720px;` as a single `min()` declaration, then confirm the rendered width matches at 600px, 900px, and 1400px container widths.",
+      "Build a 3-up card grid using `grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr))` and explain why the inner `min()` prevents overflow on very narrow screens.",
+      "Create fluid section padding with `padding: min(8vw, 64px)` and verify it stops growing past the cap using DevTools' computed-value inspector.",
+      "Express `clamp(1rem, 1rem + 1.5vw, 2rem)` using only `min()` and `max()`, and prove the two render identically across viewport sizes.",
+      "Make a media object whose image is `inline-size: min(40%, 200px)` and observe how the breakpoint between the two args moves as you resize the container."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive 'reading card' that is centered, takes up most of a narrow screen but never exceeds a comfortable reading width, and whose internal padding scales with the viewport but caps out. Use only min() (and clamp() if you wish) — no media queries.",
+      "starterHtml": "<article class=\"read-card\">\n  <h2>The case for fluid layouts</h2>\n  <p>Resize the frame. The card should stay readable and never\n     stretch too wide, and its padding should grow on big screens\n     up to a sensible limit.</p>\n</article>",
+      "starterCss": ".read-card {\n  /* TODO: fluid width, capped to ~60ch, centered */\n  width: 100%;\n  /* TODO: padding that scales but caps */\n  padding: 16px;\n  background: #fff;\n  border: 1px solid #e2e8f0;\n  border-radius: 12px;\n  font: 16px/1.6 system-ui, sans-serif;\n}",
+      "solution": ".read-card {\n  inline-size: min(92%, 60ch);\n  margin-inline: auto;\n  padding: min(6vw, 40px);\n  background: #fff;\n  border: 1px solid #e2e8f0;\n  border-radius: 12px;\n  font: 16px/1.6 system-ui, sans-serif;\n}\n.read-card h2 { margin-top: 0; }",
+      "hint": "Two caps: one for width (`min(92%, 60ch)`) and one for padding (`min(6vw, 40px)`). Center with `margin-inline: auto`."
+    },
+    "cheatSheet": [
+      {
+        "item": "width: min(90%, 600px)",
+        "note": "Fluid up to a hard max — replaces width + max-width."
+      },
+      {
+        "item": "min() picks the SMALLEST arg",
+        "note": "So it acts as a MAX cap. max() picks largest = a floor."
+      },
+      {
+        "item": "min(100% - 2rem, 60ch)",
+        "note": "Gutter-aware container cap; avoids vw scrollbar overflow."
+      },
+      {
+        "item": "spaces required around + and -",
+        "note": "`min(100% - 2rem)` valid; `min(100%-2rem)` is not."
+      },
+      {
+        "item": "clamp(a,b,c) == max(a, min(b, c))",
+        "note": "Use clamp when you need a floor AND a ceiling."
+      },
+      {
+        "item": "padding/gap/font-size: min(vw, cap)",
+        "note": "Fluid values for properties with no max-* companion."
+      },
+      {
+        "item": "min(...) nests in calc()/max()/clamp()",
+        "note": "Composable anywhere a length/number/angle is allowed."
+      },
+      {
+        "item": "fallback: width: 600px; width: min(...)",
+        "note": "Only for ancient browsers; unneeded as of 2026 Baseline."
+      }
+    ],
+    "summary": "- `min()` resolves to the **smallest** of its comma-separated args, comparing computed values at layout time — so it acts as a **maximum cap** (`width: min(90%, 600px)`).\n- It's the composable, modern replacement for the `width` + `max-width` idiom, usable in `padding`, `gap`, `font-size`, grid tracks, and inside `calc()`.\n- All args must be the same type; you may freely mix units within that type (px/%/vw/ch/rem).\n- Always space `+`/`-`; an unspaced operator silently invalidates the declaration.\n- `clamp(min, val, max)` == `max(min, min(val, max))`; use `clamp()` for two-sided bounds, `max()` for a floor.\n- Baseline widely available since 2020 — no fallback needed; just watch `vw` + mobile Safari and avoid animating layout-bound `min()` values."
+  },
+  "demos": ["clamp-calc"]
+}

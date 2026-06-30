@@ -1,0 +1,178 @@
+{
+  "id": "pc-disabled",
+  "category": "pseudo",
+  "title": ":disabled",
+  "icon": "🚫",
+  "level": "beginner",
+  "summary": "Styles form controls the user can't interact with, driven by the HTML disabled attribute — not by class names.",
+  "tags": ["disabled", "pseudo-class", "forms", "ui-states", "accessibility", "enabled"],
+  "sections": {
+    "definition": "`:disabled` is a UI-state pseudo-class that matches any element that is currently *disabled* — meaning the user can't interact with it, it can't receive focus, and it won't be submitted with a form. It's the styling hook for the HTML `disabled` attribute.\n\nIn plain English: when you write `<button disabled>` or `<input disabled>`, the browser flips that control into a disabled state, and the `:disabled` selector lets your CSS react to it without touching a single class name.\n\nIt only applies to elements that are *disablable* — the controls that the HTML spec says can be disabled: `<button>`, `<input>`, `<select>`, `<textarea>`, `<option>`, `<optgroup>`, `<fieldset>`, and form-associated custom elements. A `<div>` can never match `:disabled`, even if you add a `disabled` attribute to it, because a plain `<div>` isn't a disablable element.\n\nIts mirror image is `:enabled`. Every disablable element is *either* `:enabled` *or* `:disabled` at any moment — they partition the set of disablable controls. Non-disablable elements (a `<p>`, a `<div>`) match neither."
+  ,
+    "whyItExists": "Before UI-state pseudo-classes, the disabled look was driven entirely by JavaScript and class names: you'd set `element.disabled = true` *and* `element.classList.add('is-disabled')`, then style `.is-disabled`. The state of truth (the `disabled` property) and the styling hook (the class) could drift out of sync — a classic source of bugs where a control looks disabled but is still clickable, or vice versa.\n\n`:disabled` exists so the *single source of truth* — the actual disabled state the browser enforces for interaction, focus, and form submission — is also the styling hook. You set `disabled` once; behavior and appearance stay in lockstep. This is the same philosophy behind `:checked`, `:required`, and `:valid`: style the real state, not a shadow copy of it.\n\nIt also gives you correct semantics for free. A disabled control is announced as such by screen readers and removed from the tab order by the browser. With a class-only hack you'd have to wire all of that up manually (and most teams forgot `aria-disabled`)."
+  ,
+    "howItWorks": "When the HTML parser or DOM sees the `disabled` content attribute on a disablable element, it sets the element's *disabled state* flag. The selector engine then evaluates `:disabled` against that flag during style resolution — it is a live match, re-evaluated whenever the attribute toggles, so styles update with no extra JS.\n\nKey mechanics worth knowing for interviews:\n\n- **Inheritance of disabled-ness.** Disabling a `<fieldset>` disables *all* its descendant form controls (except those inside the `<fieldset>`'s first `<legend>`). Those descendants then *match `:disabled` themselves* — the disabled state propagates to them, it isn't merely inherited visually. This is the only way to disable a whole group of controls at once with one attribute.\n\n- **It's an attribute, not a CSS property.** You cannot make something `:disabled` from CSS. There is no `disabled: true` in CSS. The match is entirely driven by the DOM/HTML side.\n\n- **Specificity.** `:disabled` is a pseudo-class, so it carries pseudo-class specificity: `(0,1,0)` — the same weight as a single class. `button:disabled` is `(0,1,1)`. Order and specificity follow the normal cascade.\n\n- **Default UA styling.** Browsers ship a User-Agent stylesheet rule that greys out disabled controls (typically via reduced opacity / muted colors) and the *form-control rendering* itself becomes inert. Your `:disabled` rules cascade on top of (and can override) those UA defaults.\n\n- **Pointer events & focus are browser-enforced**, not CSS-driven. A disabled control already ignores clicks and is unfocusable at the engine level; you don't need `pointer-events: none` to achieve that for native controls."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic selectors: bare, element-qualified, and the :enabled mirror",
+        "lang": "css",
+        "code": "/* Any disabled control */\n:disabled {\n  cursor: not-allowed;\n  opacity: 0.55;\n}\n\n/* Scope to a specific element type */\nbutton:disabled {\n  background: #d1d5db;\n  color: #6b7280;\n}\n\n/* The mirror image: only interactive controls */\nbutton:enabled {\n  background: #2563eb;\n  color: #fff;\n}\n\n/* Combine with other states (order/specificity matter) */\ninput:disabled::placeholder {\n  color: #9ca3af;\n}"
+      },
+      {
+        "caption": "HTML: what actually triggers :disabled (and what doesn't)",
+        "lang": "html",
+        "code": "<!-- These MATCH :disabled -->\n<button disabled>Can't click</button>\n<input type=\"text\" disabled value=\"locked\">\n<select disabled><option>One</option></select>\n<textarea disabled>read only-ish</textarea>\n\n<!-- Disabling a fieldset disables every control inside it -->\n<fieldset disabled>\n  <legend>Shipping (locked)</legend>\n  <input type=\"text\">   <!-- now matches :disabled -->\n  <button>Save</button> <!-- now matches :disabled -->\n</fieldset>\n\n<!-- This does NOT match :disabled (div isn't disablable) -->\n<div disabled>Just a div with a useless attribute</div>"
+      },
+      {
+        "caption": "JS: toggling the state (the single source of truth)",
+        "lang": "js",
+        "code": "const btn = document.querySelector('#save');\n\n// Set/clear the disabled state — CSS reacts automatically\nbtn.disabled = true;   // now matches :disabled\nbtn.disabled = false;  // now matches :enabled\n\n// Reflecting attribute also works but the property is preferred\nbtn.toggleAttribute('disabled');\n\n// Disable a whole group in one line\ndocument.querySelector('fieldset').disabled = true;"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":disabled",
+        "values": "pseudo-class (no arguments)",
+        "description": "Matches disablable elements in the disabled state. Specificity (0,1,0)."
+      },
+      {
+        "name": ":enabled",
+        "values": "pseudo-class (no arguments)",
+        "description": "Matches disablable elements that are NOT disabled. The exact complement of :disabled among disablable elements."
+      },
+      {
+        "name": "disabled (HTML attribute)",
+        "values": "boolean attribute: present | absent",
+        "description": "The DOM hook that drives :disabled. Valid on button, input, select, textarea, option, optgroup, fieldset, and form-associated custom elements."
+      },
+      {
+        "name": "HTMLElement.disabled (IDL)",
+        "values": "boolean property",
+        "description": "Reflects the attribute. Setting it true/false toggles :disabled live. Preferred over setAttribute/removeAttribute in JS."
+      },
+      {
+        "name": ":read-only",
+        "values": "pseudo-class (no arguments)",
+        "description": "Different concept: a read-only input is still focusable and submitted; a disabled one is neither. Don't conflate them."
+      },
+      {
+        "name": "aria-disabled",
+        "values": "\"true\" | \"false\"",
+        "description": "For custom/composite widgets that must stay focusable. Does NOT trigger :disabled — pair with [aria-disabled=\"true\"] in CSS."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How disablable controls partition into :enabled vs :disabled",
+        "ascii": "  All elements\n  +-----------------------------------------------+\n  |  Non-disablable (div, p, span, a ...)         |\n  |     -> match NEITHER :enabled NOR :disabled   |\n  |                                               |\n  |  Disablable controls                          |\n  |  +-----------------------+-----------------+   |\n  |  |  :enabled             |  :disabled      |   |\n  |  |  button input select  |  [disabled]     |   |\n  |  |  textarea (no attr)   |  set            |   |\n  |  +-----------------------+-----------------+   |\n  |     ^ these two are exact complements         |\n  +-----------------------------------------------+"
+      },
+      {
+        "caption": "fieldset[disabled] propagates the state downward",
+        "ascii": "  <fieldset disabled>          state flows DOWN\n        |                          |\n        |  <legend> (1st)          |  NOT disabled\n        |     <input> ............ |  enabled (escape hatch)\n        |                          v\n        |  <input> ............... :disabled\n        |  <select> .............. :disabled\n        +- <button> .............. :disabled\n\n  one attribute  ==>  every nested control matches :disabled"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between :disabled and a .disabled class?",
+        "a": "`:disabled` matches the *real* disabled state the browser enforces — driven by the HTML `disabled` attribute / DOM property. The browser makes such controls unfocusable, unclickable, and excludes them from form submission, and announces them to assistive tech. A `.disabled` class is just a styling hook with no behavior; you'd have to manually wire up `pointer-events: none`, remove it from the tab order, set `aria-disabled`, and prevent submission. The risk with the class approach is *drift*: the control can look disabled but still be interactive (or vice versa). Rule of thumb: use `:disabled` for native form controls; only reach for a class/`aria-disabled` when you need a *focusable* disabled widget (see the senior question on that).",
+        "level": "junior"
+      },
+      {
+        "q": "Which elements can match :disabled, and what happens with a <div disabled>?",
+        "a": "Only *disablable* elements can match: `button`, `input`, `select`, `textarea`, `option`, `optgroup`, `fieldset`, and form-associated custom elements. A `<div disabled>` will *not* match `:disabled` — `disabled` is just an unknown, inert attribute on a `div`, and `div` isn't in the disablable set. The selector engine never sets the disabled-state flag on it. If you need to style it, target `[disabled]` (attribute selector) instead, but understand you get zero behavior from that — the div remains fully interactive. This trips people up because the attribute *selector* `[disabled]` and the *pseudo-class* `:disabled` look similar but mean very different things.",
+        "level": "mid"
+      },
+      {
+        "q": "How does disabling a <fieldset> interact with :disabled, and what's the legend exception?",
+        "a": "Setting `disabled` on a `<fieldset>` disables every descendant form control — and those descendants then *match `:disabled`* themselves (the state propagates, it's not just a visual cascade). This is the canonical one-line way to lock an entire section of a form, e.g. while a request is in flight. The exception: controls inside the fieldset's *first* `<legend>` are **not** disabled, which gives you an escape hatch — e.g. a 'collapse section' toggle that stays usable while the rest is locked. Gotcha: a disabled fieldset's nested controls are excluded from submission, and toggling `fieldset.disabled` is far cheaper and less bug-prone than iterating and disabling each child in JS.",
+        "level": "mid"
+      },
+      {
+        "q": "A designer wants a disabled-looking button that still shows a tooltip on hover/focus explaining WHY it's disabled. How do you build it accessibly?",
+        "a": "This is the classic `:disabled` trap: a truly `disabled` button is **removed from the tab order and fires no events**, so keyboard users can't focus it to read the tooltip, and `mouseenter`/`focus` may not fire reliably. The accessible pattern is to *not* use the native `disabled` attribute. Instead:\n\n1. Keep the button enabled in the DOM and add `aria-disabled=\"true\"`.\n2. Style it with `[aria-disabled=\"true\"]` to look disabled (reduced opacity, `cursor: not-allowed`).\n3. Prevent the action in the handler: `if (btn.getAttribute('aria-disabled') === 'true') { e.preventDefault(); return; }`.\n4. Because it's still focusable, hover *and* keyboard focus both surface the tooltip; associate the tooltip via `aria-describedby`.\n\nTradeoff: you lose the browser's free behavior (no auto pointer/focus blocking, not excluded from submission), so you must guard the handler and possibly skip its value on submit. Use real `:disabled` when no explanation is needed and the control should be inert; use `aria-disabled` when the control must remain *perceivable and focusable*. A staff-level answer also mentions that `pointer-events: none` would defeat the tooltip on hover, so don't use it here — guard in JS instead.",
+        "level": "senior"
+      },
+      {
+        "q": "Why might a disabled <input>'s value not reach your server, and how do you keep the data while keeping the field non-editable?",
+        "a": "Disabled controls are **barred from constraint validation and from form submission** — their name/value pair is intentionally omitted from the submitted `FormData`. So if you disable an input to 'lock' it but still expect the value server-side, it silently vanishes. Two correct fixes: (1) use `readonly` instead of `disabled` if the field should still submit — readonly fields *are* submitted, remain focusable, and you can target them with `:read-only`; or (2) keep the field disabled for UX but add a `<input type=\"hidden\">` carrying the value, or repopulate it server-side. Senior nuance: `readonly` only applies to text-like inputs (`text`, `search`, `url`, `password`, `number`, textarea, etc.) and *not* to `checkbox`, `radio`, `select`, `file`, or `button` — for those, disabling plus a hidden mirror field is often the only option. Knowing the submission semantics (disabled = excluded, readonly = included) is the key insight.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Submit button that disables while \"saving\"",
+        "html": "<form id=\"f\">\n  <input type=\"email\" placeholder=\"you@example.com\" required>\n  <button id=\"save\" type=\"submit\">Save</button>\n  <button id=\"reset\" type=\"button\">Reset</button>\n</form>\n<p id=\"status\"></p>\n<script>\n  const f = document.getElementById('f');\n  const save = document.getElementById('save');\n  const status = document.getElementById('status');\n  f.addEventListener('submit', (e) => {\n    e.preventDefault();\n    save.disabled = true;\n    save.textContent = 'Saving...';\n    status.textContent = 'Request in flight (button is :disabled)';\n  });\n  document.getElementById('reset').addEventListener('click', () => {\n    save.disabled = false;\n    save.textContent = 'Save';\n    status.textContent = '';\n  });\n</script>",
+        "css": "form { display: flex; gap: 8px; font-family: system-ui, sans-serif; }\ninput { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }\nbutton { padding: 8px 14px; border: 0; border-radius: 6px; cursor: pointer; }\nbutton:enabled { background: #2563eb; color: #fff; }\nbutton:enabled:hover { background: #1d4ed8; }\nbutton:disabled {\n  background: #cbd5e1;\n  color: #64748b;\n  cursor: not-allowed;\n  opacity: 0.85;\n}\np { font-family: system-ui, sans-serif; color: #475569; }",
+        "explanation": "Notice we never add a class. Setting `save.disabled = true` is the single source of truth: the `button:disabled` rule kicks in automatically, the cursor becomes `not-allowed`, and the browser blocks further clicks. Pairing `button:enabled` with `button:disabled` keeps the two visual states explicit and mutually exclusive."
+      },
+      {
+        "title": "Locking a whole section with fieldset[disabled]",
+        "html": "<label><input type=\"checkbox\" id=\"toggle\"> Use saved address</label>\n<fieldset id=\"fs\">\n  <legend>Shipping address</legend>\n  <input type=\"text\" placeholder=\"Street\">\n  <input type=\"text\" placeholder=\"City\">\n  <select><option>Country A</option><option>Country B</option></select>\n  <button type=\"button\">Validate</button>\n</fieldset>\n<script>\n  const toggle = document.getElementById('toggle');\n  const fs = document.getElementById('fs');\n  toggle.addEventListener('change', () => { fs.disabled = toggle.checked; });\n</script>",
+        "css": "fieldset { display: grid; gap: 8px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font-family: system-ui, sans-serif; }\nlegend { font-weight: 600; }\ninput, select, button { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }\n/* One rule styles every descendant that became disabled */\nfieldset:disabled { opacity: 0.6; }\nfieldset:disabled :disabled { cursor: not-allowed; }\nfieldset:disabled legend { opacity: 1; }",
+        "explanation": "Checking the box runs `fs.disabled = true` once, and *every* control inside the fieldset starts matching `:disabled` — no per-element JS. The `fieldset:disabled :disabled` selector targets the propagated children, and we bump the `<legend>` back to full opacity to show it stays readable. This is the cleanest way to lock and unlock a group."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Confusing the attribute selector [disabled] with the pseudo-class :disabled and slapping disabled on a <div>.",
+        "fix": "Use `:disabled` for native controls (it reflects real state + behavior). `[disabled]` on a `<div>` only matches the attribute and gives you no inertness — the div stays clickable and focusable. If you need a fake-disabled non-form element, use `aria-disabled=\"true\"` plus `[aria-disabled=\"true\"]` styling and guard interactions in JS."
+      },
+      {
+        "mistake": "Disabling an input whose value you still need on the server, then wondering why it's missing from FormData.",
+        "fix": "Disabled controls are excluded from submission. Use `readonly` (still submitted, still focusable, styled via `:read-only`) for text-like fields, or keep `disabled` and add a `<input type=\"hidden\">` mirroring the value."
+      },
+      {
+        "mistake": "Building a disabled button that needs a 'why is this off?' tooltip with the native disabled attribute.",
+        "fix": "Native disabled buttons aren't focusable and often don't fire hover/focus events for the tooltip. Use `aria-disabled=\"true\"` (keeps it focusable), style with `[aria-disabled=\"true\"]`, surface the reason via `aria-describedby`, and block the action in the click handler."
+      },
+      {
+        "mistake": "Relying on opacity alone for the disabled look, dropping contrast below accessible thresholds.",
+        "fix": "Disabled controls are exempt from WCAG contrast minimums, but for usability still aim for legible text. Prefer explicit muted `color`/`background` over a blanket `opacity` that also fades borders, focus rings, and any icons to unreadable levels."
+      }
+    ],
+    "performance": "`:disabled` is effectively free. It's a *non-structural* pseudo-class evaluated as a simple flag check on the element during selector matching — no DOM traversal, no layout dependency, far cheaper than structural selectors like `:nth-child()`. Toggling `el.disabled` is a single attribute write; the resulting style recalc is scoped to that element (and, for a fieldset, its descendants).\n\nWhat actually costs you: the *properties* you change in your `:disabled` rules. Switching `background`/`color`/`opacity` triggers a paint (opacity is typically compositor-friendly and can stay off the main paint path). If your disabled style changes `display`, `padding`, `border-width`, or font, you'll force reflow on that subtree. For a `fieldset:disabled` that flips dozens of controls at once, prefer paint/composite-only changes (color, opacity) over geometry changes to keep the toggle snappy.\n\nMeasure with DevTools Performance: toggle the state and look for 'Recalculate Style' + 'Layout' entries. If you only see Recalc + Paint (no Layout), your disabled styling is geometry-stable. In practice this is never a bottleneck unless you're toggling thousands of controls in a tight loop — in which case disable the wrapping `fieldset` once instead of each child."
+  ,
+    "browserCompat": "`:disabled` and `:enabled` are **Baseline: Widely available** — supported in every modern browser for many years (the spec dates to CSS Selectors Level 3 / HTML form semantics), so no prefixes or fallbacks are needed. Treat them as universally safe.\n\nNotes and edge cases: `fieldset[disabled]` propagation to descendants is well supported across modern engines; very old IE had quirks here, but that's irrelevant in 2026. `:disabled` on `<option>`/`<optgroup>` works, though native `<select>` dropdown rendering is OS-controlled, so your CSS reach into the open listbox is limited (the newer customizable `<select>` work changes this where supported — check support before relying on it). Mobile Safari renders disabled controls with its own muted styling and historically reduces opacity aggressively; if your design needs a specific look, set explicit `color`/`background`/`-webkit-text-fill-color` rather than trusting the UA default. When in doubt, verify specifics on caniuse / MDN, but for the core `:disabled` selector you do not need a fallback."
+  ,
+    "bestPractices": [
+      "Drive disabled state from the DOM `disabled` property — never duplicate it with a class that can drift.",
+      "Always pair the look with `cursor: not-allowed` so the inert state is obvious to mouse users.",
+      "Use `fieldset[disabled]` to lock a whole group in one line instead of iterating over children.",
+      "When a control must stay focusable (tooltip explaining why it's off), use `aria-disabled=\"true\"` + a CSS attribute selector, not native `disabled`.",
+      "If you need the value submitted, prefer `readonly` over `disabled`; reserve `disabled` for 'this should not exist in the payload right now'.",
+      "Style `:disabled` and `:enabled` as an explicit pair so the two states are never accidentally identical.",
+      "Avoid `pointer-events: none` on native disabled controls — it's redundant and breaks hover tooltips; the browser already blocks interaction.",
+      "Prefer explicit muted colors over blanket `opacity` so borders and focus rings don't fade into illegibility."
+    ],
+    "relatedConcepts": ["pc-enabled", "pc-checked", "pc-required", "pc-read-only", "pc-focus", "specificity", "attribute-selectors"],
+    "exercises": [
+      "Style a `<button>` with distinct `:enabled` and `:disabled` looks, including a `not-allowed` cursor, without using any class names.",
+      "Build a form where the submit button is disabled until a checkbox is checked — do it with `:disabled` toggled in JS, then note why the pure-CSS `:has()` version is also possible.",
+      "Wrap three inputs and a select in a `<fieldset>` and add a toggle that disables/enables the entire group with a single property write; style the propagated `:disabled` children and keep the `<legend>` fully readable.",
+      "Take a disabled input that must still submit its value and refactor it to use `readonly` instead; style it with `:read-only` and confirm the value now appears in FormData.",
+      "Create an accessible 'disabled-looking' button using `aria-disabled=\"true\"` that stays focusable, shows a tooltip via `aria-describedby`, and blocks its click handler.",
+      "Compare in DevTools the style-recalc cost of disabling 50 individual inputs vs. disabling their wrapping fieldset once."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'Terms agreement' form: a checkbox and an 'Accept' submit button. The button must look and behave disabled until the box is checked. Do it with pure CSS (no JS) so the button styling reacts to the checkbox state, and give clear :enabled vs :disabled styling plus a not-allowed cursor when off.",
+      "starterHtml": "<form class=\"terms\">\n  <label><input type=\"checkbox\" id=\"agree\"> I agree to the terms</label>\n  <button id=\"accept\" type=\"submit\">Accept</button>\n</form>",
+      "starterCss": ".terms { display: flex; gap: 12px; align-items: center; font-family: system-ui, sans-serif; }\nbutton { padding: 8px 16px; border: 0; border-radius: 6px; }\n/* TODO: style enabled vs disabled, and disable the button until checked */",
+      "solution": ".terms { display: flex; gap: 12px; align-items: center; font-family: system-ui, sans-serif; }\nbutton { padding: 8px 16px; border: 0; border-radius: 6px; }\n\n/* Enabled (interactive) look */\nbutton:enabled {\n  background: #16a34a;\n  color: #fff;\n  cursor: pointer;\n}\nbutton:enabled:hover { background: #15803d; }\n\n/* Disabled look */\nbutton:disabled {\n  background: #d1d5db;\n  color: #6b7280;\n  cursor: not-allowed;\n}\n\n/* Pure-CSS gate: when the checkbox is NOT checked, disable the button via :has() */\n.terms:has(#agree:not(:checked)) button {\n  pointer-events: none;\n}\n/* And reflect the off-state visually even though it's technically :enabled */\n.terms:has(#agree:not(:checked)) button {\n  background: #d1d5db;\n  color: #6b7280;\n  cursor: not-allowed;\n}",
+      "hint": "There's no CSS property that sets `disabled`, so for a true zero-JS solution use `:has()` on the form to react to `#agree:not(:checked)` and restyle/inert the button. For a real app, toggling `button.disabled` in a `change` handler is simpler and gives you genuine :disabled behavior."
+    },
+    "cheatSheet": [
+      {"item": ":disabled", "note": "Matches a disablable control in the disabled state. Specificity (0,1,0)."},
+      {"item": ":enabled", "note": "The complement — disablable controls that are NOT disabled."},
+      {"item": "button:disabled { cursor: not-allowed; }", "note": "Standard disabled-button affordance."},
+      {"item": "<button disabled>", "note": "HTML attribute that triggers :disabled and blocks interaction/submission."},
+      {"item": "el.disabled = true", "note": "JS single source of truth; CSS reacts live. Preferred over setAttribute."},
+      {"item": "<fieldset disabled>", "note": "Disables every nested control (legend's first child controls excepted)."},
+      {"item": "[disabled] (attr selector)", "note": "Matches the attribute on ANY element but gives no behavior — not the same as :disabled."},
+      {"item": "[aria-disabled=\"true\"]", "note": "Use for focusable fake-disabled widgets; pair with a JS guard."},
+      {"item": "readonly vs disabled", "note": "readonly: focusable + submitted (:read-only). disabled: inert + excluded from submission."}
+    ],
+    "summary": "- `:disabled` styles native form controls in the real disabled state (driven by the HTML `disabled` attribute), keeping behavior and appearance in sync — never reach for a `.disabled` class.\n- Only *disablable* elements match (button, input, select, textarea, option, optgroup, fieldset, form-associated custom elements); `:enabled` is its exact complement.\n- `<fieldset disabled>` propagates to every descendant control (except the first `<legend>`'s) — the one-line way to lock a group.\n- Disabled controls are unfocusable and excluded from form submission; use `readonly` when you still need the value, and `aria-disabled` when the control must stay focusable for a tooltip.\n- It's cheap to match and toggle — costs come only from the properties you animate; prefer color/opacity over geometry changes, and avoid redundant `pointer-events: none`."
+  },
+  "demos": ["live-editor"]
+}

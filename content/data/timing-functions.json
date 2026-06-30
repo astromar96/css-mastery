@@ -1,0 +1,181 @@
+{
+  "id": "timing-functions",
+  "category": "animation",
+  "title": "Animation Timing Functions",
+  "icon": "📈",
+  "level": "advanced",
+  "summary": "Easing functions reshape how an animation distributes progress over time, turning robotic linear motion into natural acceleration.",
+  "tags": ["easing", "cubic-bezier", "steps", "transition", "animation", "timing-function", "linear"],
+  "sections": {
+    "definition": "A timing function (also called an *easing function*) controls **how the in-between values of an animation are distributed across its duration**. It does not change *how long* the animation runs (that's `duration`) — it changes the *rate of progress* at each instant. With `linear`, the element covers equal distance in equal time; with `ease`, it starts slow, speeds up in the middle, and slows down at the end, which reads as far more natural.\n\nFormally, a timing function maps an **input progress** `t` (0 → 1, the fraction of the duration that has elapsed) to an **output progress** (0 → 1, the fraction of the value change that has been applied). The animated property is then interpolated by that output fraction. So easing is a function `f(t)` applied *on top of* the linear march of time.\n\nThe two properties that take a timing function are `transition-timing-function` and `animation-timing-function`. They accept the same value space: keywords (`ease`, `linear`, `ease-in-out`…), the `cubic-bezier()` function for smooth custom curves, the `steps()` / `step-start` / `step-end` functions for discrete jumps, and — new in modern CSS — the `linear()` function for arbitrary multi-point curves (great for spring/bounce approximations).\n\nMastering easing is what separates animations that feel cheap from ones that feel designed. A senior engineer knows not just the keywords but the underlying Bézier math, why `ease-in` alone feels wrong for things entering the screen, and how `steps()` powers sprite animations and typewriter effects."
+  ,
+    "whyItExists": "Real-world motion is almost never linear. A dropped ball accelerates; a drawer slides open fast then settles; a finger-flicked card decelerates to rest. Linear motion — constant speed, then an instant dead stop — looks robotic and is the single biggest tell of an amateur animation. Timing functions exist to encode the *physics-inspired feel* of acceleration and deceleration declaratively, without writing per-frame JavaScript.\n\nBefore CSS transitions/animations existed, all motion was done in JS with `setInterval`/`setTimeout` (later `requestAnimationFrame`) plus easing math copied from libraries like jQuery (`swing`, `easeInOutQuad`) or Robert Penner's classic easing equations. Every animation was main-thread work, hand-tuned, and easy to jank. CSS pulled the easing concept into the platform: you declare the curve once and the browser interpolates — often off the main thread.\n\nThe value space grew over time to cover real needs: keyword `ease*` for the common cases, `cubic-bezier()` so designers could draw any S-curve, `steps()` for frame-by-frame/discrete effects that *shouldn't* be smooth (sprites, ticking clocks, typewriters), and finally `linear()` (Baseline 2023) to approximate springs and bounces — curves a single cubic Bézier mathematically cannot represent — without resorting to JavaScript."
+  ,
+    "howItWorks": "Conceptually the browser computes animated values in two composed steps each frame:\n\n1. **Time fraction.** The engine computes the *uneased* progress `t = (now - start) / duration`, clamped to `[0, 1]` for that iteration (after applying `delay`, `direction`, and `iteration` math for `@keyframes`).\n2. **Eased fraction.** It passes `t` through the timing function to get the *output* progress `p = f(t)`. The actual property value is then `from + (to - from) * p` (using the property's own interpolation rules — numeric, color, transform-matrix, etc.).\n\nKey mechanics to be precise about:\n\n- **`cubic-bezier(x1, y1, x2, y2)`** defines a cubic Bézier curve with fixed endpoints **P0 = (0,0)** and **P3 = (1,1)** and two control points **P1 = (x1,y1)**, **P2 = (x2,y2)**. The x-axis is input time, the y-axis is output progress. The `x` coordinates **must be in [0, 1]** (time can't run backwards); the `y` coordinates are unconstrained, so **y > 1 or y < 0 produces overshoot/anticipation** (the value goes past its target and comes back — that's how 'bounce-ish' eases work). Because x is a non-linear function of the Bézier parameter, the browser numerically solves for the parameter that gives a particular time x, then reads off y.\n- **Keywords are aliases for specific Béziers:** `linear` = `cubic-bezier(0,0,1,1)`; `ease` = `cubic-bezier(0.25, 0.1, 0.25, 1.0)`; `ease-in` = `cubic-bezier(0.42, 0, 1, 1)`; `ease-out` = `cubic-bezier(0, 0, 0.58, 1)`; `ease-in-out` = `cubic-bezier(0.42, 0, 0.58, 1)`.\n- **`steps(n, <jumpterm>)`** divides the [0,1] output into `n` equal-height stairs; the `<jumpterm>` (`jump-start`, `jump-end` (default), `jump-none`, `jump-both`) decides whether the jump happens at the start/end/both/neither of each interval, which controls how many distinct rendered states you actually see. `step-start` = `steps(1, jump-start)`, `step-end` = `steps(1, jump-end)`.\n- **`linear(...)`** is a piecewise-linear function defined by a list of stops, optionally with input percentages (e.g. `linear(0, 0.25 25%, 1)`). The browser connects the points with straight segments, so many points approximate any smooth curve — including springs/bounces a single cubic Bézier can't express.\n- **Per-property timing in transitions.** When you list multiple transitions, each gets its own timing function, matched positionally to `transition-property`.\n- **Per-keyframe override in animations.** An `animation-timing-function` declared *inside* a keyframe applies to the segment that **begins** at that keyframe, overriding the animation-level value for that leg only.\n- **Compositor vs main thread.** Easing math itself is cheap; what determines smoothness is *which property* you animate. `transform`/`opacity` can run on the compositor with the timing function evaluated there; layout-affecting properties force per-frame main-thread work regardless of easing."
+  ,
+    "syntax": [
+      {
+        "caption": "Where timing functions go: transitions and animations",
+        "lang": "css",
+        "code": "/* On a transition */\n.btn {\n  transition-property: transform, background-color;\n  transition-duration: 200ms, 150ms;\n  /* one timing function per listed property, matched by position */\n  transition-timing-function: ease-out, linear;\n}\n\n/* Shorthand form: property duration timing delay */\n.card {\n  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 0s;\n}\n\n/* On a @keyframes animation */\n.spinner {\n  animation: spin 1s linear infinite;\n}\n@keyframes spin {\n  to { transform: rotate(360deg); }\n}"
+      },
+      {
+        "caption": "The full value space: keywords, cubic-bezier, steps, and linear()",
+        "lang": "css",
+        "code": "/* Keyword eases (aliases for specific cubic-beziers) */\n.a { transition-timing-function: ease; }          /* default */\n.b { transition-timing-function: linear; }\n.c { transition-timing-function: ease-in; }       /* slow start */\n.d { transition-timing-function: ease-out; }      /* slow end  */\n.e { transition-timing-function: ease-in-out; }   /* slow both */\n\n/* Custom smooth curve. y>1 => overshoot (a gentle 'pop') */\n.pop { transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); }\n\n/* Discrete jumps: 4 stair steps, jump at end of each interval */\n.sprite { animation-timing-function: steps(4, jump-end); }\n.type   { animation-timing-function: steps(20, jump-none); }\n\n/* linear() — approximate a spring/bounce a single bezier can't do */\n.spring {\n  transition-timing-function:\n    linear(0, 0.4 12%, 1.08 33%, 0.96 50%, 1.02 70%, 1);\n}"
+      },
+      {
+        "caption": "Per-keyframe timing functions override the animation-level one",
+        "lang": "css",
+        "code": "/* The animation-level ease-out is overridden segment-by-segment */\n.ball { animation: bounce 1.2s ease-out infinite; }\n\n@keyframes bounce {\n  0%   { transform: translateY(0);     animation-timing-function: ease-in; }\n  /* ^ this ease-in governs 0% -> 50% (the fall: accelerates down) */\n  50%  { transform: translateY(180px); animation-timing-function: ease-out; }\n  /* ^ this ease-out governs 50% -> 100% (the rise: decelerates up) */\n  100% { transform: translateY(0); }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "transition-timing-function",
+        "values": "<easing-function>#  (ease | linear | ease-in | ease-out | ease-in-out | cubic-bezier() | steps() | linear() | step-start | step-end)",
+        "description": "Easing for a transition. Comma-separated list matched positionally to transition-property. Default is ease."
+      },
+      {
+        "name": "animation-timing-function",
+        "values": "<easing-function>#",
+        "description": "Easing for a @keyframes animation. Default ease. When set inside a keyframe block, it applies only to the segment starting at that keyframe."
+      },
+      {
+        "name": "ease / linear / ease-in / ease-out / ease-in-out",
+        "values": "keyword",
+        "description": "Predefined curves. ease=fast-middle default, linear=constant speed, ease-in=accelerate, ease-out=decelerate, ease-in-out=accelerate then decelerate."
+      },
+      {
+        "name": "cubic-bezier()",
+        "values": "cubic-bezier(x1, y1, x2, y2)  — x in [0,1]; y unbounded",
+        "description": "Custom smooth curve via two control points. P0=(0,0), P3=(1,1) are fixed. y outside [0,1] gives overshoot/anticipation; x outside [0,1] is invalid."
+      },
+      {
+        "name": "steps()",
+        "values": "steps(<int>, <jump-start|jump-end|jump-none|jump-both>)",
+        "description": "Discrete stair-step easing into n intervals. jumpterm (default jump-end) controls when each jump fires and thus how many distinct frames render."
+      },
+      {
+        "name": "step-start / step-end",
+        "values": "keyword",
+        "description": "Shorthands: step-start = steps(1, jump-start) (jump to end immediately); step-end = steps(1, jump-end) (hold start, jump at the very end)."
+      },
+      {
+        "name": "linear()",
+        "values": "linear(<number> [<percentage>]?, ...)",
+        "description": "Piecewise-linear easing from a list of output stops (optional input %). Approximates springs/bounces a single cubic Bézier can't represent. Baseline 2023."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Output progress vs input time for the four keyword eases",
+        "ascii": "output\n 1.0|             ___---===   <- ease-out (fast then slow)\n    |          _-/ ___---\n    |        _/  _/  linear (straight diagonal)\n    |      _/ __/\n    |    _/ _/\n    |  _/ /        ease-in (slow then fast) curves up late\n 0.0|_/_/____________________ input time\n    0.0                   1.0\nease-in:  hugs bottom early, shoots up near the end\nease-out: shoots up early, flattens near the end\nease-in-out: an S-curve combining both"
+      },
+      {
+        "caption": "cubic-bezier control points (overshoot when y2 > 1)",
+        "ascii": "y\n1.5|            P2=(0.64,1.56)  *  <- y>1 => overshoot\n    |                       _-* \\\n1.0|...................__--*.....\\....  target line y=1\n    |              _-/ curve        \\__ settles back to (1,1)\n    |           _-/\n0.5|        _-/\n    |     _-/\n0.0| P0*-/__________________________  x = input time\n    |  (0,0)        P1=(0.34, ...)   P3=(1,1)\n    0.0                            1.0\nThe curve rising above y=1 is the element going PAST its\ntarget then easing back — a tasteful 'pop'."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between `ease-in` and `ease-out`, and which would you use for an element entering the screen?",
+        "a": "`ease-in` starts **slow and accelerates** — the element creeps then rushes to a sudden stop. `ease-out` starts **fast and decelerates** — it leaps in then glides gently to rest. (`ease-in-out` does both: slow start, fast middle, slow end.)\n\nFor something **entering** the screen (a modal, toast, dropdown), you almost always want **`ease-out`**. The element arrives quickly, so the UI feels responsive, then settles softly, which reads as natural deceleration toward its resting place. `ease-in` for an entrance feels sluggish and ends with a jarring hard stop.\n\nThe mirror rule: use **`ease-in`** for elements **leaving** the screen (they accelerate away, and you don't care that the very end is abrupt because they're gone). A common refined pattern is `ease-out` for enter and `ease-in` (or a snappier custom curve) for exit. The default `ease` is a reasonable in-out compromise but rarely the *best* choice for either direction.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain `cubic-bezier(x1, y1, x2, y2)`. What do the four numbers mean, and what happens if `y` is greater than 1 or `x` is outside [0,1]?",
+        "a": "`cubic-bezier()` defines a cubic Bézier curve with **fixed endpoints P0 = (0,0) and P3 = (1,1)** and **two control points** you supply: **P1 = (x1, y1)** and **P2 = (x2, y2)**. The horizontal axis is *input progress / elapsed-time fraction*; the vertical axis is *output progress / how much of the value change has been applied*. The shape of the curve between (0,0) and (1,1) is the easing.\n\n- **x must be in [0, 1].** x is time, and time can't run backwards or jump outside the duration, so an x outside [0,1] makes the whole value **invalid** (the declaration is dropped and the default `ease` is used).\n- **y is unbounded.** Because y is output value, **y > 1 means overshoot** — the property animates *past* its target and then eases back (a 'pop'/'bounce-ish' feel, e.g. `cubic-bezier(0.34, 1.56, 0.64, 1)`). **y < 0 means anticipation** — the property first moves *backwards* before going forward (a little wind-up).\n\nMechanically, the browser can't just plug in time as the Bézier parameter, because x is itself a nonlinear function of that parameter. For each frame it **numerically solves for the parameter `t_b` such that the curve's x equals the current time fraction**, then evaluates the curve's y at `t_b` to get output progress. A senior point: a single cubic Bézier is **monotonic in x but limited in y shape** — it can do *one* overshoot, but it **cannot represent a multi-bounce spring**, which is exactly why `linear()` was added.",
+        "level": "mid"
+      },
+      {
+        "q": "When and why would you use `steps()`? Walk through how `steps(4, jump-end)` vs `steps(4, jump-start)` vs `steps(4, jump-none)` differ.",
+        "a": "`steps()` makes easing **discrete instead of continuous** — the animated value holds, then jumps, holds, then jumps. You want this whenever smoothness would be *wrong*: **CSS sprite-sheet animations** (advance one frame at a time), **typewriter text reveals**, **ticking clock hands**, **segmented progress meters**, or any 'frame-by-frame' look. It also powers the `steps(<frames>)` technique where each step exposes one cell of a background-position'd sprite.\n\n`steps(n, jumpterm)` divides progress into `n` equal intervals. The jumpterm decides **where within each interval the jump occurs**, which changes how many *distinct rendered states* you see:\n\n- **`jump-end`** (the default): hold at the start value during the first interval, then jump. You render values at 0/4, 1/4, 2/4, 3/4 — you **never reach the final value via a held state** at the very last instant before completion, and you start at 0. (n distinct in-between states; the end is reached at the boundary.)\n- **`jump-start`**: jump *immediately* at the beginning of each interval. You render 1/4, 2/4, 3/4, 4/4 — you **skip the initial 0 state and do show the final value** held.\n- **`jump-none`**: no jump at either edge of the full run; you get exactly `n` evenly spaced states **including both the first and last** (so steps span 0 → 1 across n−1 jumps internally). This is the right choice for a typewriter of N characters where you want to show *both* the empty start and the full string, with N visible stages.\n- **`jump-both`**: jumps at both ends, giving `n+1` rendered states.\n\nFor a 4-frame sprite sheet you typically use `steps(4, jump-end)` (or `steps(4)`), because you have exactly 4 cells and want each shown once per loop without a duplicate final frame. For a typewriter revealing the full word *and* showing the empty start, `steps(n, jump-none)` lines up cleaner.",
+        "level": "senior"
+      },
+      {
+        "q": "Why was `linear()` added when we already had `cubic-bezier()`, and how would you build a spring/bounce with it? What are the trade-offs vs a JS spring?",
+        "a": "A **single cubic Bézier is mathematically limited**: with fixed endpoints and two control points it can produce at most **one overshoot** and is monotonic in time. Real **springs and bounces oscillate** — they cross the target multiple times with decaying amplitude. You simply cannot express 'overshoot, undershoot, overshoot, settle' with one `cubic-bezier()`. Historically that forced people into JavaScript spring libraries (or chained keyframes).\n\n**`linear()`** solves this by letting you define a **piecewise-linear curve from a list of output stops**, optionally with input percentages: `linear(0, 1.1 30%, 0.95 50%, 1.02 70%, 1)`. The browser connects the points with straight segments. With enough points you approximate *any* smooth curve — including multi-bounce springs — to the eye. The standard workflow is to **sample a real spring's position over time in JS, emit ~20–50 `linear()` stops, and paste the result** (tools/generators exist for this). The animation then runs natively, can be composited, and needs **zero runtime JS**.\n\nTrade-offs vs a true JS spring (e.g. a physics engine or `Web Animations` spring): a JS spring is **dynamic** — it can respond to velocity at interruption, retarget mid-flight, and be parameterized by mass/stiffness/damping at runtime. A baked `linear()` is **static**: it's a fixed pre-sampled curve, so it doesn't adapt to gesture velocity or interruption gracefully. Use `linear()` for **decorative, fixed-duration spring *feel*** with great performance and no JS; reach for a real spring (Framer Motion, React Spring, WAAPI + JS) when the motion must be **interruptible/velocity-aware**. Also note `linear()` is Baseline 2023 — provide a `cubic-bezier()` fallback for very old engines if needed.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Five eases racing — see the curves as motion",
+        "html": "<div class=\"track\">\n  <div class=\"row\"><span>linear</span><div class=\"dot d-linear\"></div></div>\n  <div class=\"row\"><span>ease</span><div class=\"dot d-ease\"></div></div>\n  <div class=\"row\"><span>ease-in</span><div class=\"dot d-in\"></div></div>\n  <div class=\"row\"><span>ease-out</span><div class=\"dot d-out\"></div></div>\n  <div class=\"row\"><span>pop (bezier)</span><div class=\"dot d-pop\"></div></div>\n</div>",
+        "css": ".track { display: grid; gap: 10px; padding: 16px; font: 13px/1 system-ui, sans-serif; background: #0f172a; color: #e2e8f0; border-radius: 10px; }\n.row { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 10px; }\n.dot {\n  width: 22px; height: 22px; border-radius: 50%;\n  background: #38bdf8;\n  transform: translateX(0);\n  animation: run 2.2s infinite alternate;\n}\n.d-linear { animation-timing-function: linear; }\n.d-ease   { animation-timing-function: ease; }\n.d-in     { animation-timing-function: ease-in; }\n.d-out    { animation-timing-function: ease-out; }\n.d-pop    { background: #f472b6; animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); }\n@keyframes run { to { transform: translateX(calc(100% - 22px)); } }\n@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }",
+        "explanation": "All five dots share the same 2.2s duration and the same distance, so the **only** difference is the timing function. Watch how `linear` keeps constant speed (and looks mechanical), `ease-in` lags then sprints, `ease-out` sprints then glides, and the pink `pop` shoots past the right edge slightly and snaps back — that's the `y2 = 1.56` overshoot. This is the fastest way to *feel* what each curve does."
+      },
+      {
+        "title": "steps() typewriter and a sprite-style frame ticker",
+        "html": "<div class=\"demo\">\n  <p class=\"typer\">npm run build</p>\n  <div class=\"ticker\" aria-hidden=\"true\"></div>\n</div>",
+        "css": ".demo { display: grid; gap: 18px; padding: 20px; background: #111827; border-radius: 10px; }\n.typer {\n  font: 18px/1 ui-monospace, monospace;\n  color: #34d399;\n  width: 12ch;                 /* exact length of the text */\n  white-space: nowrap;\n  overflow: hidden;\n  border-right: 2px solid #34d399;\n  /* type out 12 chars in discrete jumps + blink the caret */\n  animation: type 2s steps(12, jump-none) forwards,\n             blink 700ms steps(1, jump-end) infinite;\n}\n@keyframes type  { from { width: 0; } to { width: 12ch; } }\n@keyframes blink { 50% { border-color: transparent; } }\n\n.ticker {\n  width: 48px; height: 48px; border-radius: 8px;\n  background: conic-gradient(#f59e0b 0 25%, #6366f1 0 50%, #ef4444 0 75%, #10b981 0);\n  /* rotate in 8 hard clicks like a discrete dial */\n  animation: tick 2.4s steps(8, jump-end) infinite;\n}\n@keyframes tick { to { transform: rotate(360deg); } }\n@media (prefers-reduced-motion: reduce) {\n  .typer, .ticker { animation: none; }\n  .typer { width: 12ch; }\n}",
+        "explanation": "The typewriter animates `width` from 0 to `12ch` with `steps(12, jump-none)` so it reveals exactly one character per step and shows both the empty and full states. The blinking caret uses `steps(1)` to toggle instantly (no fade). The dial rotates in 8 discrete clicks via `steps(8, jump-end)` — the same mechanism CSS sprite-sheet characters use to flip through frames. Note how `steps()` is the *correct* tool here; a smooth ease would ruin both effects."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `linear` (or the default) for UI motion, making everything feel mechanical and robotic.",
+        "fix": "Use `ease-out` for entrances and most UI movement, `ease-in` for exits, or a tuned `cubic-bezier()`. Reserve `linear` for things that genuinely have constant speed — spinners, marquees, progress bars."
+      },
+      {
+        "mistake": "Writing an invalid `cubic-bezier()` with an x outside [0,1] (e.g. `cubic-bezier(-0.2, 0, 1.4, 1)` thinking x can overshoot like y).",
+        "fix": "Only the **y** values may exceed [0,1] for overshoot/anticipation; **x must stay in [0,1]**. An out-of-range x makes the whole property invalid and silently falls back to `ease`. Put the overshoot in y2 instead, e.g. `cubic-bezier(0.34, 1.56, 0.64, 1)`."
+      },
+      {
+        "mistake": "Off-by-one on `steps()` for typewriters/sprites — picking the wrong count or jumpterm so you see a duplicated or missing frame.",
+        "fix": "Match the step count to your real frame/character count and pick the jumpterm deliberately: `steps(n)` / `jump-end` for n sprite cells, `steps(n, jump-none)` when you must show both the first and last state (typewriter showing empty + full)."
+      },
+      {
+        "mistake": "Expecting a single `cubic-bezier()` to produce a realistic multi-bounce spring.",
+        "fix": "One cubic Bézier can only overshoot once. Use `linear()` with sampled stops for oscillating springs/bounces, or chained `@keyframes`, or a JS spring if you need interruptible/velocity-aware motion."
+      }
+    ],
+    "performance": "Timing functions themselves are essentially **free** — evaluating a Bézier, a step, or a piecewise-linear segment is trivial math the browser does once per frame. The performance of an animation is determined almost entirely by **which property you animate**, not by the easing curve.\n\nThe cost model: animating `transform` and `opacity` can be handled on the **compositor thread** (no layout, no paint), and in that case the timing function is evaluated by the compositor too — buttery even when the main thread is busy. Animating layout-affecting properties (`width`, `height`, `top`, `left`, `margin`, anything that changes geometry) forces **reflow + repaint every frame** on the main thread; no choice of easing rescues that. So 'make it smooth' is rarely about the curve and almost always about animating `transform`/`opacity` instead.\n\nA few easing-specific notes: (1) `steps()` is *cheaper to perceive* but the engine may still composite each held frame — it doesn't reduce frame work, it just changes the values. (2) Very high-resolution `linear()` curves (hundreds of stops) add negligible per-frame cost but bloat your CSS; keep stop counts reasonable (~20–50 for a spring). (3) Easing has no bearing on whether a layer is promoted — that's `will-change`/`transform` territory.\n\nTo measure: open DevTools Performance, record the interaction, and confirm the animation shows only **Composite** work (no purple Layout, minimal green Paint). If you see Layout/Paint each frame, you're animating the wrong property — fix that before touching the timing function. Chrome's 'Animations' panel also lets you inspect and live-edit the curve.",
+    "browserCompat": "Keyword eases, `cubic-bezier()`, and `steps()`/`step-start`/`step-end` are **Baseline / universally supported** across all modern and legacy-relevant browsers — no prefixes needed today. (The old `-webkit-`/`-moz-` transition prefixes are long obsolete.)\n\nThe `steps()` syntax modernized: the older `steps(n, start|end)` keywords were replaced by `jump-start`/`jump-end`/`jump-none`/`jump-both`. `start`/`end` still work as legacy aliases (`end` = `jump-end`, `start` = `jump-start`), but prefer the `jump-*` forms in new code. `jump-none`/`jump-both` are widely supported in current evergreen browsers.\n\n**`linear()`** is the newest piece: it reached **Baseline (newly available) in 2023** across Chromium, Firefox, and Safari. It's safe in modern projects, but for very old engines provide a `cubic-bezier()` fallback by declaring the property twice (older browsers ignore the unparsed `linear()` line). There are no notable mobile-Safari quirks for timing functions specifically; the usual iOS caveat is about *what* you animate (compositing) rather than the easing. When unsure about a specific feature's exact support, check caniuse rather than guessing.",
+    "bestPractices": [
+      "Default to `ease-out` for entrances and most UI motion; use `ease-in` for exits. Avoid `linear` for UI unless the motion is genuinely constant-speed (spinners, progress, marquees).",
+      "Tune custom curves with `cubic-bezier()` and a visual editor; a small overshoot (`y2` slightly > 1, e.g. `cubic-bezier(0.34, 1.56, 0.64, 1)`) adds a tasteful 'pop' to entrances.",
+      "Keep `x` coordinates of `cubic-bezier()` inside [0,1]; only put overshoot/anticipation in the `y` coordinates.",
+      "Use `steps()` deliberately for discrete effects (sprites, typewriters, ticking) and choose the jumpterm to match the exact number of states you want to render.",
+      "Reach for `linear()` (with a `cubic-bezier()` fallback) to get spring/bounce feel without JavaScript; sample ~20–50 stops, not hundreds.",
+      "Define easing tokens as CSS custom properties (e.g. `--ease-out-quad`, `--ease-spring`) so the whole product shares a consistent motion language.",
+      "Remember the curve doesn't fix jank — animate `transform`/`opacity` so the work stays on the compositor, then pick the easing.",
+      "Always provide a `@media (prefers-reduced-motion: reduce)` fallback; reduce or remove the easing-driven motion for users who request it."
+    ],
+    "relatedConcepts": ["transition", "keyframes", "transform", "opacity", "will-change"],
+    "exercises": [
+      "Build a row of five boxes that all translate the same distance over the same duration, each with a different timing function (linear, ease, ease-in, ease-out, ease-in-out). Watch them race and describe in words how each one moves.",
+      "Take an entrance animation that uses `ease` and convert it to `ease-out`, then to a custom `cubic-bezier(0.34, 1.56, 0.64, 1)`. Note how the overshoot changes the feel and identify which control-point value causes it.",
+      "Create a typewriter effect that reveals an exact string using `steps()`. Make it show both the empty start and the full text, then experiment with `jump-end` vs `jump-none` to see the off-by-one difference.",
+      "Animate a 4-cell horizontal sprite sheet (use a wide background image or a CSS gradient as a stand-in) with `steps(4)` so each cell shows once per loop, advancing `background-position`.",
+      "Use per-keyframe `animation-timing-function` to build a realistic ball bounce: `ease-in` on the fall and `ease-out` on the rise within a single `@keyframes`.",
+      "Replace a `cubic-bezier()` 'pop' with a multi-bounce spring using `linear()` (paste ~20 sampled stops), and add a `cubic-bezier()` fallback line above it for old browsers."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a notification toast that slides up and fades in with a natural deceleration, plus a subtle overshoot so it 'pops' into place. It must enter with an ease-out-ish curve (not the boring default) and respect reduced-motion. The provided CSS uses a clunky `linear` ease — fix the motion.",
+      "starterHtml": "<div class=\"stage\">\n  <div class=\"toast\">\n    <strong>Saved</strong> — your changes are live.\n  </div>\n</div>",
+      "starterCss": ".stage {\n  height: 160px;\n  display: grid;\n  place-items: end center;\n  padding: 16px;\n  background: #0b1220;\n}\n.toast {\n  background: #1f2937;\n  color: #e5e7eb;\n  padding: 12px 16px;\n  border-radius: 10px;\n  font: 14px/1.3 system-ui, sans-serif;\n  /* TODO: this enters with a robotic linear curve — improve it */\n  animation: enter 400ms linear forwards;\n}\n@keyframes enter {\n  from { opacity: 0; transform: translateY(24px); }\n  to   { opacity: 1; transform: translateY(0); }\n}",
+      "solution": ".stage {\n  height: 160px;\n  display: grid;\n  place-items: end center;\n  padding: 16px;\n  background: #0b1220;\n}\n.toast {\n  background: #1f2937;\n  color: #e5e7eb;\n  padding: 12px 16px;\n  border-radius: 10px;\n  font: 14px/1.3 system-ui, sans-serif;\n  /* Overshoot cubic-bezier: decelerates in, pops slightly past, settles */\n  animation: enter 400ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;\n}\n@keyframes enter {\n  from { opacity: 0; transform: translateY(24px); }\n  to   { opacity: 1; transform: translateY(0); }\n}\n@media (prefers-reduced-motion: reduce) {\n  .toast { animation: none; opacity: 1; transform: none; }\n}",
+      "hint": "Entrances feel best decelerating. Swap `linear` for an ease-out-style curve, and for the 'pop' push the second control point's y above 1 (e.g. `cubic-bezier(0.34, 1.56, 0.64, 1)`). Don't forget the reduced-motion guard."
+    },
+    "cheatSheet": [
+      {"item": "transition-timing-function / animation-timing-function", "note": "The two properties that take an easing value. Default: ease."},
+      {"item": "ease", "note": "Default. cubic-bezier(0.25,0.1,0.25,1). Fast middle, gentle ends."},
+      {"item": "linear", "note": "Constant speed. Use for spinners/progress, not UI motion."},
+      {"item": "ease-in", "note": "Slow start, accelerate. Best for EXITS."},
+      {"item": "ease-out", "note": "Fast start, decelerate. Best for ENTRANCES."},
+      {"item": "ease-in-out", "note": "S-curve: slow, fast, slow. Good for in-place toggles."},
+      {"item": "cubic-bezier(x1,y1,x2,y2)", "note": "x in [0,1]; y unbounded. y>1 overshoot, y<0 anticipation."},
+      {"item": "cubic-bezier(0.34,1.56,0.64,1)", "note": "Popular 'pop'/back-out overshoot for entrances."},
+      {"item": "steps(n)", "note": "= steps(n, jump-end). Discrete jumps for sprites/typewriters."},
+      {"item": "steps(n, jump-none)", "note": "n states INCLUDING first and last. Typewriter showing empty + full."},
+      {"item": "step-start / step-end", "note": "steps(1, jump-start) / steps(1, jump-end). Instant toggle."},
+      {"item": "linear(0, 1.1 30%, 0.95 50%, 1)", "note": "Piecewise-linear; approximate springs/bounces. Baseline 2023."},
+      {"item": "per-keyframe animation-timing-function", "note": "Inside a keyframe, eases the segment STARTING there (overrides level)."},
+      {"item": "curve ≠ smoothness", "note": "Animate transform/opacity for compositor; easing can't fix layout jank."}
+    ],
+    "summary": "- A timing function maps **input time (0→1)** to **output progress (0→1)**; it changes the *rate* of an animation, not its duration.\n- Use **`ease-out` for entrances**, **`ease-in` for exits**; avoid `linear` for UI unless motion is genuinely constant-speed.\n- **`cubic-bezier(x1,y1,x2,y2)`** has fixed endpoints (0,0)→(1,1); **x must stay in [0,1]**, while **y>1 overshoots** and **y<0 anticipates**.\n- **`steps()`** makes motion discrete (sprites, typewriters, ticking); pick the jumpterm to control exactly how many states render.\n- **`linear()`** (Baseline 2023) approximates **springs/bounces** a single Bézier can't — sample stops, add a `cubic-bezier()` fallback.\n- The easing curve is cheap; smoothness comes from animating **`transform`/`opacity`** on the compositor. Always honor `prefers-reduced-motion`."
+  },
+  "demos": ["easing-visualizer"]
+}

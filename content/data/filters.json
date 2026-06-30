@@ -1,0 +1,188 @@
+{
+  "id": "filters",
+  "category": "styling",
+  "title": "Filters",
+  "icon": "🔮",
+  "level": "intermediate",
+  "summary": "Apply graphical effects like blur, brightness, and color shifts to elements with the filter and backdrop-filter properties.",
+  "tags": ["filter", "backdrop-filter", "blur", "drop-shadow", "color-effects"],
+  "sections": {
+    "definition": "The `filter` property applies graphical effects — blur, brightness, contrast, grayscale, hue rotation, drop shadows, and more — to an element and everything painted inside it. Think of it as an Instagram-style post-processing pass: the element renders normally, then the filter reprocesses those pixels before they appear on screen.\n\nFilters take a space-separated list of *filter functions* that are applied left-to-right, so order matters. `filter: grayscale(1) blur(4px)` first desaturates, then blurs the gray result. There is also a `<filter-value>: url()` form that points at an SVG `<filter>` for arbitrary custom effects.\n\nThe sibling property `backdrop-filter` applies the same functions to the area *behind* a (typically translucent) element rather than to the element itself — this is how you build frosted-glass UI. Filters operate on the rendered raster output of an element, not on its DOM, so they affect text, images, borders, and child elements uniformly."
+  ,
+    "whyItExists": "Before `filter`, producing effects like a blurred thumbnail, a desaturated disabled state, or a colored drop shadow meant pre-baking image variants in Photoshop, shipping multiple assets, or hacking with stacked pseudo-elements and box-shadows. None of those worked for live content (video, dynamically generated DOM) and they bloated payloads.\n\nCSS filters, borrowed conceptually from SVG filter primitives, brought GPU-accelerated, animatable, content-agnostic image processing to any element. A single `filter: grayscale(1)` desaturates a whole card — text, images, icons — with one declaration and zero extra assets.\n\n`backdrop-filter` arrived later to solve a specific, previously near-impossible problem: blurring whatever sits *behind* an overlay (frosted-glass nav bars, modal scrims, iOS-style panels). Doing that before required rendering the background twice or screenshotting the page, both impractical on the live web."
+  ,
+    "howItWorks": "Filters live in the paint/composite stages of the rendering pipeline, after layout. The browser rasterizes the element (and its descendants) into an offscreen buffer, runs the filter functions over those pixels, then composites the result. Key mechanics:\n\n- **Order is sequential.** Each function consumes the output of the previous one. `blur(5px) brightness(2)` blurs then brightens; reversing changes the result.\n- **A filtered element becomes a containing block** for `position: fixed` and `absolute` descendants (like `transform`), and it establishes a new **stacking context**. This is a frequent source of surprises.\n- **Filters clip child overflow into a new isolated layer**, so a `blur` or `drop-shadow` can spill outside the element's border box (unlike `overflow: hidden` clipping).\n- **`drop-shadow` follows the alpha channel** of the content, so it traces the actual non-transparent shape (e.g. a PNG icon) instead of the rectangular box like `box-shadow` does.\n- **`backdrop-filter`** samples the already-composited backdrop, so it requires the element to have some transparency to be visible, and it needs `isolation`/stacking awareness to sample the right layers.\n- Filters are GPU-accelerated where possible and are cheap to **animate** because they generally trigger only repaint/composite, not layout — though large blur radii can be expensive to rasterize."
+  ,
+    "syntax": [
+      {
+        "caption": "The filter shorthand: a space-separated, ordered list of filter functions",
+        "lang": "css",
+        "code": "/* Single function */\n.img { filter: blur(4px); }\n\n/* Multiple functions applied left-to-right */\n.photo {\n  filter: grayscale(0.4) contrast(1.2) brightness(1.1);\n}\n\n/* Colored, shape-aware shadow that respects alpha */\n.icon {\n  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));\n}\n\n/* Reference an SVG filter for custom effects */\n.fancy { filter: url(#myDuotone); }\n\n/* Remove all filtering */\n.reset { filter: none; }"
+      },
+      {
+        "caption": "backdrop-filter for frosted glass (needs a translucent background)",
+        "lang": "css",
+        "code": ".glass {\n  background: rgba(255, 255, 255, 0.15);\n  backdrop-filter: blur(12px) saturate(160%);\n  /* Safari historically needed the prefix; still safe to include */\n  -webkit-backdrop-filter: blur(12px) saturate(160%);\n  border: 1px solid rgba(255, 255, 255, 0.25);\n}"
+      },
+      {
+        "caption": "Animating a filter on interaction",
+        "lang": "css",
+        "code": ".thumb {\n  filter: grayscale(1);\n  transition: filter 200ms ease;\n}\n.thumb:hover,\n.thumb:focus-visible {\n  filter: grayscale(0);\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "filter",
+        "values": "none | <filter-function>+ | url(<svg>)",
+        "description": "Applies graphical effects to the element's own rendered pixels (and descendants). Functions apply in order, left to right."
+      },
+      {
+        "name": "backdrop-filter",
+        "values": "none | <filter-function>+ | url(<svg>)",
+        "description": "Applies filter functions to the content behind the element. Element needs partial transparency for the effect to show."
+      },
+      {
+        "name": "blur()",
+        "values": "blur(<length>)",
+        "description": "Gaussian blur with the given radius (no percentages, must be non-negative). blur(0) is a no-op; larger radii are costlier."
+      },
+      {
+        "name": "brightness() / contrast()",
+        "values": "brightness(<number|%>) / contrast(<number|%>)",
+        "description": "Linear multipliers. 1 (100%) is unchanged, 0 is black/gray, >1 brightens or increases contrast. No upper bound."
+      },
+      {
+        "name": "grayscale() / sepia() / invert() / saturate()",
+        "values": "fn(<number|%>)",
+        "description": "Color transforms. grayscale/sepia/invert clamp 0–1 (full effect at 1); saturate is an unbounded multiplier (0 = gray, >1 = vivid)."
+      },
+      {
+        "name": "hue-rotate()",
+        "values": "hue-rotate(<angle>)",
+        "description": "Rotates hues around the color wheel by an angle (deg, turn, etc.). 0deg and 360deg are identical; great for theming/animation."
+      },
+      {
+        "name": "drop-shadow()",
+        "values": "drop-shadow(<offset-x> <offset-y> <blur>? <color>?)",
+        "description": "Shadow that follows the content's alpha shape (unlike box-shadow). No spread parameter, and no inset keyword."
+      },
+      {
+        "name": "opacity()",
+        "values": "opacity(<number|%>)",
+        "description": "Like the opacity property but composable in the filter chain; useful when combined with other filter functions."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Where filters sit in the rendering pipeline",
+        "ascii": "  Style  ->  Layout  ->  Paint  ->  [ FILTER ]  ->  Composite\n  (CSSOM)    (geometry)  (raster)   (reprocess     (to screen)\n                                     pixels)\n\n  filter runs AFTER paint: it reprocesses the rasterized\n  output. So it never moves boxes (no reflow), only repaints."
+      },
+      {
+        "caption": "drop-shadow (alpha-aware) vs box-shadow (box-aware)",
+        "ascii": "  box-shadow traces the BORDER BOX:\n    +--------+\n    |  star  |          shadow is a rectangle\n    +--------+ ##\n      ############\n\n  drop-shadow traces the ALPHA shape:\n        *\n       /|\\               shadow follows the star outline\n      / | \\##\n     *--+--* ##"
+      },
+      {
+        "caption": "filter vs backdrop-filter target",
+        "ascii": "  filter:            blurs THE ELEMENT itself\n  +===================+\n  | ~~~ blurred ~~~~~ |   <- element pixels reprocessed\n  +===================+\n\n  backdrop-filter:   blurs WHAT IS BEHIND the element\n  +===================+\n  |  crisp content    |   <- element stays sharp\n  |...................|   <- backdrop behind is blurred\n  +===================+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does the CSS `filter` property do, and give two example functions.",
+        "a": "`filter` applies graphical post-processing effects to an element's rendered pixels (and all its descendants). It takes one or more filter functions applied in order. Common examples: `blur(4px)` applies a Gaussian blur, and `grayscale(1)` fully desaturates the element. Other functions include `brightness()`, `contrast()`, `hue-rotate()`, `invert()`, `sepia()`, `saturate()`, `opacity()`, and `drop-shadow()`. It can also reference an SVG `<filter>` via `url(#id)`.",
+        "level": "junior"
+      },
+      {
+        "q": "What's the difference between `filter: drop-shadow()` and `box-shadow`, and when would you choose each?",
+        "a": "`box-shadow` draws a shadow based on the element's **border box** (a rectangle, respecting `border-radius`), supports `spread` and `inset`, and does not trigger the filter machinery. `filter: drop-shadow()` traces the **alpha channel** of the actual painted content, so it follows non-rectangular shapes — a transparent PNG icon, an SVG, or text — producing a shadow that hugs the real silhouette. drop-shadow has no spread and no inset.\n\nChoose `box-shadow` for cards, buttons, and any rectangular UI (it's cheaper and supports inset). Choose `drop-shadow` when you need the shadow to follow an irregular shape — logos, cutout images, speech bubbles made with clip-path, or icon fonts. Note drop-shadow also creates a stacking context and containing block, which box-shadow does not.",
+        "level": "mid"
+      },
+      {
+        "q": "How does `backdrop-filter` differ from `filter`, and what are its gotchas?",
+        "a": "`filter` reprocesses the element's *own* pixels; `backdrop-filter` reprocesses the pixels of the *backdrop* — everything painted behind the element within the same stacking context — and shows the result through the element. The classic use is frosted glass.\n\nGotchas: (1) The element must be at least partially transparent (e.g. `background: rgba(...)`), or you'll see nothing because the opaque background covers the blurred backdrop. (2) It establishes a new stacking context and is sensitive to `isolation` — nesting and z-index can change what gets sampled. (3) Performance: it forces the browser to read back and blur the composited backdrop on every frame it's visible, which is expensive, especially on scroll. (4) Historically Safari required `-webkit-backdrop-filter`, and some Android browsers needed flags; it's broadly Baseline now but still worth checking. (5) Combining a parent `filter` with a child `backdrop-filter` can break sampling because the parent flattens layers.",
+        "level": "senior"
+      },
+      {
+        "q": "A developer adds `filter: blur(0)` to a fixed-position banner and now its `position: fixed` children scroll with the page instead of staying fixed. Why, and how would you debug it?",
+        "a": "Any non-`none` `filter` value — including the no-op `blur(0)` — makes the element a **containing block for descendants with `position: fixed` (and `absolute`)**, just like `transform`, `perspective`, `will-change`, and `contain: paint` do. So the child's `fixed` positioning now resolves against the filtered ancestor's box rather than the viewport, and it appears to scroll with that ancestor.\n\nTo debug: search ancestors for `filter`, `transform`, `will-change`, `perspective`, `contain`, or `backdrop-filter` — these all create containing blocks for fixed elements. The fix is to remove the unnecessary filter (a `blur(0)` does nothing visually anyway), or restructure so the fixed element is not a descendant of the filtered ancestor. This is also why `filter` establishes a new stacking context, which can independently surprise you with z-index ordering.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Hover to colorize a grayscale gallery",
+        "html": "<div class=\"gallery\">\n  <figure class=\"card\"><div class=\"swatch a\"></div><figcaption>Coral</figcaption></figure>\n  <figure class=\"card\"><div class=\"swatch b\"></div><figcaption>Teal</figcaption></figure>\n  <figure class=\"card\"><div class=\"swatch c\"></div><figcaption>Gold</figcaption></figure>\n</div>",
+        "css": ".gallery { display: flex; gap: 16px; font-family: system-ui, sans-serif; }\n.card { margin: 0; text-align: center; }\n.swatch {\n  width: 120px; height: 90px; border-radius: 10px;\n  filter: grayscale(1);\n  transition: filter 250ms ease;\n}\n.card:hover .swatch,\n.card:focus-within .swatch { filter: grayscale(0); }\n.a { background: linear-gradient(135deg, #ff7a59, #ff3d71); }\n.b { background: linear-gradient(135deg, #2dd4bf, #0ea5e9); }\n.c { background: linear-gradient(135deg, #fbbf24, #f59e0b); }\nfigcaption { margin-top: 8px; font-size: 14px; }",
+        "explanation": "Notice the whole swatch desaturates with a single `grayscale(1)` and animates smoothly because `transition: filter` only repaints — no layout. Using `:focus-within` alongside `:hover` keeps it keyboard-accessible. One declaration replaces shipping both color and grayscale image variants."
+      },
+      {
+        "title": "Frosted-glass card with backdrop-filter",
+        "html": "<div class=\"scene\">\n  <div class=\"glass\">\n    <h3>Frosted Panel</h3>\n    <p>The colorful background behind me is blurred.</p>\n  </div>\n</div>",
+        "css": ".scene {\n  min-height: 240px; padding: 40px; border-radius: 16px;\n  background: radial-gradient(circle at 20% 20%, #f472b6, transparent 40%),\n              radial-gradient(circle at 80% 30%, #38bdf8, transparent 45%),\n              radial-gradient(circle at 50% 80%, #a3e635, transparent 50%),\n              #1e293b;\n  display: grid; place-items: center;\n  font-family: system-ui, sans-serif;\n}\n.glass {\n  padding: 24px 28px; max-width: 280px; border-radius: 14px;\n  background: rgba(255, 255, 255, 0.12);\n  backdrop-filter: blur(14px) saturate(170%);\n  -webkit-backdrop-filter: blur(14px) saturate(170%);\n  border: 1px solid rgba(255, 255, 255, 0.3);\n  color: #fff;\n}\n.glass h3 { margin: 0 0 8px; }\n.glass p { margin: 0; font-size: 14px; opacity: 0.9; }",
+        "explanation": "The key is `background: rgba(255,255,255,0.12)` — without transparency the blur behind would be hidden. `saturate(170%)` boosts the colors bleeding through, which is what makes Apple-style glass look vivid rather than gray. The `-webkit-` prefix is kept for older Safari builds."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting `backdrop-filter` to work on an element with an opaque background.",
+        "fix": "The blurred backdrop is behind the element, so an opaque `background` covers it. Use a translucent background like `rgba(255,255,255,0.15)` (or `hsl(... / 0.15)`) so the blurred area shows through."
+      },
+      {
+        "mistake": "Being surprised that `filter` (even `blur(0)`) breaks `position: fixed` children or reorders z-index.",
+        "fix": "Any non-none filter creates a new stacking context and a containing block for fixed/absolute descendants. Don't add throwaway filters; if you need one, account for the new stacking/positioning context or move the fixed element out of the subtree."
+      },
+      {
+        "mistake": "Using `filter: drop-shadow()` on a rectangular card where `box-shadow` would do, then wondering why it's slow or lacks spread/inset.",
+        "fix": "Use `box-shadow` for rectangular UI — it's cheaper, supports `spread` and `inset`, and respects `border-radius`. Reserve `drop-shadow` for irregular/alpha shapes (PNGs, SVGs, clip-path)."
+      },
+      {
+        "mistake": "Animating a huge `blur()` radius on scroll or many elements and tanking frame rate.",
+        "fix": "Large blur radii are expensive to rasterize every frame. Keep radii modest, limit the number of filtered elements, and prefer animating cheap functions (opacity, hue-rotate). Use `will-change: filter` sparingly to hint the compositor."
+      }
+    ],
+    "performance": "Filters run in the paint/composite stages, so they never trigger **layout/reflow** — they only repaint and (often) composite on the GPU. That makes most filters cheap to animate compared to width/height/top/left. `hue-rotate`, `opacity`, `brightness`, `contrast`, `grayscale`, `sepia`, `invert`, and `saturate` are essentially per-pixel color math and are inexpensive.\n\nThe expensive ones are **`blur()` and `drop-shadow()`** (which uses blur internally): cost scales with the blur radius and the rasterized area, because the browser must sample many neighboring pixels. A 40px blur over a full-screen element animated every frame can drop you below 60fps, especially on mobile GPUs.\n\n**`backdrop-filter` is the heaviest** — it must read back the composited backdrop, blur it, and recomposite on every frame the element is visible, and it defeats some compositor optimizations. Be cautious using it on scroll-pinned bars or large overlays on low-end devices.\n\nTo measure: open DevTools Performance/Rendering, enable **Paint flashing** and the **Layers** panel, and watch for long Paint/Composite times during interaction. Promote with `will-change: filter` only when profiling shows a benefit — overusing it wastes GPU memory. Prefer static filters over animated ones when you can, and animate the cheapest function that achieves the look."
+  ,
+    "browserCompat": "`filter` and all the standard filter functions are **Baseline / widely available** across Chrome, Edge, Firefox, and Safari (desktop and mobile) and have been for years — no prefix needed for `filter` in modern browsers.\n\n`backdrop-filter` is now **Baseline** as well, but with caveats: Safari supported it early but required (and some older versions still need) the `-webkit-backdrop-filter` prefix, so include both for maximum reach. Firefox shipped it relatively late, and a handful of low-end Android browsers historically gated it behind flags — provide a graceful fallback (a semi-opaque solid background) for browsers where it may be missing.\n\nMobile Safari quirks to remember: stacking and `isolation` interactions with `backdrop-filter` can cause it to sample the wrong layer or appear to do nothing inside transformed/overflow-clipped ancestors; sometimes adding `isolation: isolate` or restructuring fixes it. SVG `url()` filters are widely supported but performance varies. As always, verify the exact functions and `backdrop-filter` against caniuse.com for your support matrix before relying on them."
+  ,
+    "bestPractices": [
+      "Order filter functions deliberately — `grayscale(1) blur(4px)` differs from `blur(4px) grayscale(1)`; apply color changes before/after blur intentionally.",
+      "Always pair `backdrop-filter` with a translucent background and include `-webkit-backdrop-filter` for older Safari.",
+      "Provide a fallback solid/semi-opaque background for `backdrop-filter` so unsupported browsers still get a readable panel.",
+      "Use `box-shadow` for rectangles and `filter: drop-shadow()` only for irregular/alpha shapes.",
+      "Animate cheap filters (opacity, hue-rotate) freely; keep `blur()` radii small and avoid animating blur on many or large elements.",
+      "Remember that any non-none filter creates a stacking context and a containing block for fixed/absolute children — don't add filters casually to layout-critical ancestors.",
+      "Apply `will-change: filter` only when profiling shows a real win, and remove it when the animation is done.",
+      "Keep keyboard users in mind: when a filter conveys state (e.g. grayscale = disabled), also reflect it with `:focus-within`/ARIA, not color alone."
+    ],
+    "relatedConcepts": ["box-shadow", "opacity", "stacking-context", "transform", "blend-modes", "transitions"],
+    "exercises": [
+      "Build an image card that is `grayscale(1)` by default and animates to full color on hover and keyboard focus using `transition: filter`.",
+      "Create a frosted-glass navigation bar over a colorful hero image using `backdrop-filter: blur() saturate()`, with a semi-opaque fallback background.",
+      "Take a transparent PNG or SVG icon and give it a soft colored `drop-shadow()`, then compare visually against `box-shadow` on the same element.",
+      "Animate a `hue-rotate(0deg -> 360deg)` loop on a gradient banner with `@keyframes` and observe that it stays at 60fps (it only repaints).",
+      "Demonstrate the containing-block trap: nest a `position: fixed` badge inside a parent, add `filter: blur(0)` to the parent, and explain the change.",
+      "Stack multiple functions (`contrast() brightness() sepia()`) to make a vintage-photo effect and tune the values to taste."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a frosted-glass login card centered over a colorful gradient background. The card must blur and slightly saturate what's behind it, stay readable, and degrade to a semi-opaque background where backdrop-filter is unsupported.",
+      "starterHtml": "<div class=\"bg\">\n  <form class=\"card\">\n    <h2>Sign in</h2>\n    <input type=\"email\" placeholder=\"Email\" />\n    <input type=\"password\" placeholder=\"Password\" />\n    <button type=\"button\">Continue</button>\n  </form>\n</div>",
+      "starterCss": ".bg {\n  min-height: 320px;\n  display: grid;\n  place-items: center;\n  /* TODO: colorful background so the blur is visible */\n}\n.card {\n  width: 260px;\n  padding: 24px;\n  border-radius: 16px;\n  /* TODO: translucent background + backdrop blur + fallback */\n}",
+      "solution": ".bg {\n  min-height: 320px;\n  display: grid;\n  place-items: center;\n  font-family: system-ui, sans-serif;\n  background: radial-gradient(circle at 25% 20%, #f472b6, transparent 40%),\n             radial-gradient(circle at 80% 25%, #38bdf8, transparent 45%),\n             radial-gradient(circle at 55% 85%, #a3e635, transparent 50%),\n             #0f172a;\n}\n.card {\n  width: 260px;\n  padding: 24px;\n  border-radius: 16px;\n  display: grid;\n  gap: 12px;\n  /* Fallback: semi-opaque background for unsupported browsers */\n  background: rgba(255, 255, 255, 0.55);\n  border: 1px solid rgba(255, 255, 255, 0.35);\n  color: #0f172a;\n}\n/* Progressive enhancement: lighter background only where blur works */\n@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {\n  .card {\n    background: rgba(255, 255, 255, 0.15);\n    -webkit-backdrop-filter: blur(16px) saturate(160%);\n    backdrop-filter: blur(16px) saturate(160%);\n    color: #fff;\n  }\n}\n.card h2 { margin: 0 0 4px; }\n.card input,\n.card button {\n  padding: 10px 12px;\n  border-radius: 10px;\n  border: 1px solid rgba(255, 255, 255, 0.4);\n  font-size: 14px;\n}\n.card button {\n  background: #6366f1;\n  color: #fff;\n  border: none;\n  cursor: pointer;\n}",
+      "hint": "Use @supports to detect backdrop-filter: give an opaque-ish fallback background by default, then swap to a translucent background + blur only inside the @supports block."
+    },
+    "cheatSheet": [
+      { "item": "filter: blur(4px);", "note": "Gaussian blur; radius is a length; costly at large radii." },
+      { "item": "filter: grayscale(1);", "note": "Full desaturate; 0–1 (or 0%–100%). Great for disabled states." },
+      { "item": "filter: brightness(1.2) contrast(1.1);", "note": "Tone adjustments; 1 = unchanged, applied in order." },
+      { "item": "filter: hue-rotate(90deg);", "note": "Shift all hues; cheap to animate for theming/loops." },
+      { "item": "filter: drop-shadow(0 2px 4px #0006);", "note": "Alpha-aware shadow for irregular shapes; no spread/inset." },
+      { "item": "filter: invert(1);", "note": "Quick dark-mode hack for images/icons (use carefully)." },
+      { "item": "backdrop-filter: blur(12px) saturate(160%);", "note": "Frosted glass; needs translucent bg + -webkit- prefix." },
+      { "item": "filter: none;", "note": "Resets; note even blur(0) still creates a stacking context." },
+      { "item": "@supports (backdrop-filter: blur(1px)) { }", "note": "Feature-detect to provide a solid fallback background." },
+      { "item": "Gotcha: filter => new stacking context + fixed/absolute containing block.", "note": "Mirrors transform/will-change behavior." }
+    ],
+    "summary": "- `filter` post-processes an element's rendered pixels with ordered functions (blur, brightness, grayscale, hue-rotate, drop-shadow, etc.); order matters.\n- `backdrop-filter` blurs/processes what's *behind* the element — needs a translucent background and benefits from the `-webkit-` prefix and an `@supports` fallback.\n- `drop-shadow()` follows the content's alpha shape; use `box-shadow` for rectangles (spread/inset, cheaper).\n- Filters run after layout: they repaint/composite (no reflow), so they animate well — but `blur()` and especially `backdrop-filter` are expensive at scale.\n- Any non-none filter creates a new stacking context and a containing block for fixed/absolute descendants — a classic interview gotcha."
+  },
+  "demos": ["filter-demo"]
+}

@@ -1,0 +1,190 @@
+{
+  "id": "grid-container",
+  "category": "grid",
+  "title": "Grid Container",
+  "icon": "🧩",
+  "level": "intermediate",
+  "summary": "display: grid turns an element into a grid container that owns a two-dimensional track grid its direct children snap into.",
+  "tags": ["grid", "display-grid", "grid-template", "grid-container", "tracks", "layout", "two-dimensional"],
+  "sections": {
+    "definition": "A **grid container** is any element you give `display: grid` (or `display: inline-grid`). That one declaration switches the element into the grid *formatting context*, and from that moment its **direct children become grid items** that you can place into a two-dimensional matrix of rows and columns. Everything about CSS Grid — tracks, lines, areas, gaps, auto-placement — is configured *on the container*.\n\nThe container is the *layout authority*: it decides how many columns and rows exist, how wide and tall each track is, how the implicit (auto-created) tracks behave, and how the whole grid is aligned inside its own box. The items just say *where* they want to sit; the container defines the coordinate system they sit in.\n\nThe key word is **two-dimensional**. Unlike a flex container, which lays out along one axis at a time, a grid container manages rows *and* columns simultaneously. That is the whole reason Grid exists: you can align content in both directions at once, and an item placed in row 2, column 3 is genuinely in a cell, not just the n-th thing in a line.\n\nMastering the grid container means knowing the difference between the **explicit grid** you author with `grid-template-*` and the **implicit grid** the browser invents when items overflow it — and knowing every container-level property that shapes both.",
+    "whyItExists": "Before Grid, building a real two-dimensional layout meant abusing tools designed for something else. Floats gave you columns but needed clearfixes and collapsed heights; `display: table` gave you rows and columns but was rigid and source-order-bound; absolute positioning gave you placement but no flow or content-driven sizing. Flexbox (2012-ish) solved one-dimensional layout beautifully but still struggled with aligning things across *both* axes at once — you ended up nesting flex rows inside flex columns and fighting to keep them aligned.\n\nThe grid container exists to make true 2D layout a first-class, declarative feature. With a single element as the container you describe the *whole* grid — `grid-template-columns`, `grid-template-rows`, named areas — and the browser handles intrinsic sizing, alignment in both directions, and gaps natively. No clearfix, no source-order coupling, no wrapper-div soup.\n\nCrucially, Grid lets the layout structure live on the *parent* and stay decoupled from markup order, so you can rearrange a layout responsively (`grid-template-areas` in a media query) without touching the HTML — something none of the older techniques could do cleanly.",
+    "howItWorks": "When a box gets `display: grid`, the browser establishes a grid formatting context and runs the CSS Grid layout algorithm on the container's direct children. The container-relevant steps:\n\n1. **Build the explicit grid.** The browser reads `grid-template-columns`, `grid-template-rows`, and `grid-template-areas` to create the explicit track list and the **grid lines** that bound them (line 1 is the start edge; an N-track axis has N+1 lines).\n2. **Place items.** Items with explicit placement (`grid-column`/`grid-row`/`grid-area`) are positioned first. Remaining items are auto-placed by the **auto-placement algorithm**, scanning in the direction set by `grid-auto-flow` (`row` by default), filling cells left-to-right, top-to-bottom.\n3. **Create the implicit grid.** If an item is placed (or flows) outside the explicit tracks, the container generates **implicit tracks** to hold it. Their size comes from `grid-auto-rows` / `grid-auto-columns` (default `auto`).\n4. **Resolve track sizes.** This is the heart of it: the algorithm resolves intrinsic sizes, then distributes leftover space to flexible (`fr`) tracks. `minmax()`, `min-content`, `max-content`, `fit-content()`, and `auto` are all resolved here. `fr` units only receive *leftover* space after fixed/intrinsic tracks and gaps are accounted for.\n5. **Apply gaps.** `gap` (formerly `grid-gap`) inserts gutters between tracks — they consume space *between* tracks but never at the outer edges.\n6. **Align everything.** `justify-items`/`align-items` align items *within* their cells; `justify-content`/`align-content` align the *whole track grid* within the container when the tracks don't fill it.\n\nKey consequence: all of this is configured on the **container**. Items only override placement and self-alignment. The container owns the coordinate system; understanding the explicit-vs-implicit split and the track-sizing pass is what separates competent from expert grid usage.",
+    "syntax": [
+      {
+        "caption": "Minimal grid container: declare display, columns, rows, and a gap",
+        "lang": "css",
+        "code": "/* The single line that makes a grid container */\n.layout {\n  display: grid;                 /* direct children become grid items */\n  grid-template-columns: 200px 1fr;  /* 2 explicit columns */\n  grid-template-rows: auto 1fr auto; /* 3 explicit rows */\n  gap: 16px;                     /* gutter between tracks (rows + cols) */\n}\n\n/* inline-grid: same grid behavior, but the container itself is\n   inline-level (flows alongside text like inline-block) */\n.badge {\n  display: inline-grid;\n  grid-auto-flow: column;\n  gap: 4px;\n}"
+      },
+      {
+        "caption": "The full container vocabulary in one place",
+        "lang": "css",
+        "code": ".container {\n  display: grid;\n\n  /* EXPLICIT grid */\n  grid-template-columns: repeat(3, 1fr);\n  grid-template-rows: 80px auto;\n  grid-template-areas:\n    \"head head head\"\n    \"side main main\";\n\n  /* IMPLICIT grid (sizes auto-created tracks) */\n  grid-auto-rows: minmax(100px, auto);\n  grid-auto-columns: 1fr;\n  grid-auto-flow: row;        /* row | column | dense */\n\n  /* GAPS */\n  column-gap: 24px;\n  row-gap: 12px;              /* shorthand: gap: 12px 24px; */\n\n  /* ALIGNMENT of items within cells */\n  justify-items: stretch;     /* inline (column) axis */\n  align-items: stretch;       /* block (row) axis */\n\n  /* ALIGNMENT of the whole track grid within the container */\n  justify-content: start;\n  align-content: start;\n}"
+      },
+      {
+        "caption": "Responsive auto-fit grid with no media queries",
+        "lang": "css",
+        "code": ".cards {\n  display: grid;\n  /* As many equal columns as fit, each >= 220px,\n     wrapping automatically. The classic RAM pattern. */\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n  gap: 16px;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "display",
+        "values": "grid | inline-grid",
+        "description": "Turns the element into a grid container. grid is block-level (takes the full available inline size); inline-grid is inline-level and sizes to content, flowing alongside text like inline-block."
+      },
+      {
+        "name": "grid-template-columns / grid-template-rows",
+        "values": "<track-list> e.g. 1fr 2fr | repeat(3, 1fr) | [name] 200px minmax(0,1fr)",
+        "description": "Define the EXPLICIT tracks and the lines between them. Accept lengths, %, fr, auto, minmax(), fit-content(), repeat(), and optional [line-name] tokens. The backbone of the grid."
+      },
+      {
+        "name": "grid-template-areas",
+        "values": "strings of named cells, one string per row, e.g. \"head head\" \"nav main\"",
+        "description": "Names regions of the explicit grid. Items reference a name via grid-area. A '.' marks an empty cell. Each string is a row; every row must have the same number of columns and areas must be rectangular."
+      },
+      {
+        "name": "grid-auto-rows / grid-auto-columns",
+        "values": "auto | <length> | minmax() | fr | <track-list>",
+        "description": "Size the IMPLICIT tracks the browser creates when items overflow the explicit grid (e.g. extra rows for auto-placed items). Default auto. A multi-value list cycles across successive implicit tracks."
+      },
+      {
+        "name": "grid-auto-flow",
+        "values": "row | column | row dense | column dense",
+        "description": "Controls the auto-placement algorithm: which axis it fills first (row default), and whether 'dense' backfills earlier holes (can reorder items visually relative to source)."
+      },
+      {
+        "name": "gap (row-gap / column-gap)",
+        "values": "<length> | <percentage> {1,2}",
+        "description": "Gutter between tracks. gap: 12px sets both; gap: 12px 24px is row-gap column-gap. Gaps appear only BETWEEN tracks, never at the container's outer edges. Replaces the old grid-gap."
+      },
+      {
+        "name": "justify-items / align-items / place-items",
+        "values": "start | end | center | stretch (default)",
+        "description": "Default self-alignment of items WITHIN their cells. justify-items = inline (column) axis, align-items = block (row) axis. place-items is the shorthand (align then justify)."
+      },
+      {
+        "name": "justify-content / align-content / place-content",
+        "values": "start | end | center | stretch | space-between | space-around | space-evenly",
+        "description": "Align the WHOLE track grid within the container when tracks don't fill it (e.g. fixed-px tracks in a wider container). Distinct from *-items, which align inside cells."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Grid container anatomy: lines, tracks, cells, gaps, and a multi-cell area",
+        "ascii": "grid-template-columns: 1fr 1fr 1fr;  (3 columns, 4 lines)\ngrid-template-rows: 60px 1fr;        (2 rows, 3 lines)\n\n        col line 1   2          3          4\n            |        |          |          |\n row line 1 +--------+----------+----------+\n            | cell   |  cell    |  cell    |  <- row track 1\n row line 2 +--------+----------+----------+\n            | cell   |  AREA  ............  |  <- row track 2\n            |        |  (spans cols 2->4)   |\n row line 3 +--------+----------+----------+\n\n  TRACK = a full row or column.   CELL = one row x one column.\n  LINE  = the numbered boundary.  GAP   = gutter between tracks.\n  An item placed by line numbers occupies one or more cells."
+      },
+      {
+        "caption": "Explicit grid vs implicit grid (overflow creates auto tracks)",
+        "ascii": "Explicit: grid-template-columns: 100px 100px;  (2 cols)\nFive items, grid-auto-flow: row, grid-auto-rows: 50px\n\n  +-------+-------+\n  |  1    |  2    |   <- explicit row 1\n  +-------+-------+\n  |  3    |  4    |   <- explicit row 2\n  +=======+=======+   ===== boundary of explicit grid =====\n  |  5    |       |   <- IMPLICIT row, sized by grid-auto-rows\n  +-------+-------+\n\n  You authored 2 columns; the 3rd row was invented by the\n  container to hold the overflowing item. grid-auto-rows\n  controls its height; grid-template-rows would NOT apply."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does display: grid do, and what is the difference between grid and inline-grid?",
+        "a": "`display: grid` makes the element a **grid container**: it establishes a grid formatting context, and its **direct children** become **grid items** laid out in a two-dimensional grid of rows and columns. All the grid structure (`grid-template-columns/rows/areas`, `gap`, auto-placement, alignment) is configured on the container.\n\nThe difference between `grid` and `inline-grid` is purely the container's *outer* display role, not its inner layout:\n- **`grid`** is block-level — the container generates a block box, so it takes up the full available inline size and starts on its own line (like a `<div>`).\n- **`inline-grid`** is inline-level — the container flows inline alongside text and other inline boxes (like `inline-block`), sizing to its content unless constrained.\n\nInside, both behave identically as grids. You pick `inline-grid` when you want a grid that sits in a line of text or next to other inline content, e.g. a small icon+label badge.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the explicit grid versus the implicit grid. Which properties control each, and when does the implicit grid get created?",
+        "a": "The **explicit grid** is the one *you* author with `grid-template-columns`, `grid-template-rows`, and `grid-template-areas`. It defines a fixed set of tracks and the numbered lines between them.\n\nThe **implicit grid** is created *by the browser* when items end up outside the explicit grid — either because auto-placement runs out of explicit cells, or because an item is explicitly placed at a line beyond what you defined (e.g. `grid-row: 5` when you only declared 2 rows). The container invents the extra tracks needed to hold those items.\n\nProperty mapping:\n- **Explicit:** `grid-template-columns`, `grid-template-rows`, `grid-template-areas`.\n- **Implicit track *sizing*:** `grid-auto-rows`, `grid-auto-columns` (default `auto`).\n- **Implicit *placement direction*:** `grid-auto-flow` (row/column, plus `dense`).\n\nA classic gotcha: people set `grid-template-rows: 100px` expecting every row to be 100px, then wonder why row 3 collapsed — row 3 is *implicit*, so it's sized by `grid-auto-rows`, not `grid-template-rows`. The fix is to set `grid-auto-rows` (or use `repeat(auto-fill, ...)` thinking, depending on the case).",
+        "level": "mid"
+      },
+      {
+        "q": "What's the difference between justify-content/align-content and justify-items/align-items on a grid container? When does each actually do something?",
+        "a": "They operate at two different levels:\n\n- **`justify-items` / `align-items`** set the default alignment of each **item *within its own cell***. `justify-items` is the inline (column) axis; `align-items` is the block (row) axis. The default is `stretch`, which is why grid items fill their cells unless you change it. Items can override these per-item with `justify-self` / `align-self`.\n\n- **`justify-content` / `align-content`** align the **entire track grid *within the container*** — they only matter when the sum of the track sizes (plus gaps) is **smaller than the container**, leaving leftover space to distribute. They accept the distribution keywords (`space-between`, `space-around`, `space-evenly`) in addition to `start`/`center`/`end`/`stretch`.\n\nWhen does each do nothing?\n- `*-items` is a no-op for an item whose content already fills the cell *and* is `stretch`, or for the axis where the item is sized to the cell.\n- `*-content` is a no-op when the tracks already fill the container — e.g. with `1fr` columns there is no leftover space, so `justify-content: space-between` changes nothing. It shines with fixed-size tracks (`grid-template-columns: 100px 100px`) in a wider container.\n\nMnemonic: **content moves the grid; items move things inside the grid.** `place-content` and `place-items` are the respective shorthands (`align` then `justify`).",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how the grid container resolves track sizes when you mix fr, minmax(), auto, and fixed px columns — and where fr-distribution and content-based sizing can surprise you.",
+        "a": "Track sizing runs in a defined order, and the surprises come from *when* `fr` gets its space and how intrinsic minimums behave.\n\n**The order, roughly:**\n1. **Initialize** each track to its base size (its min) and growth limit (its max). For `minmax(a, b)`, base = `a`, limit = `b`. For `auto`, base = min-content, limit = max-content. Fixed `px`/`%` resolve directly.\n2. **Resolve intrinsic tracks** by examining the items in them — distributing item sizes to satisfy `min-content`/`max-content`/`auto` minimums and maximums. Spanning items distribute across the tracks they span.\n3. **Maximize tracks** up to their growth limits using available space.\n4. **Distribute the remaining free space to `fr` tracks**, proportionally. This is the critical part: **`fr` only ever divides up *leftover* space** — the space remaining *after* fixed tracks, intrinsic content minimums, and gaps are subtracted. `1fr 1fr` are equal only if their content minimums are equal.\n\n**Where it surprises people:**\n- **`1fr` is really `minmax(auto, 1fr)`**, and `auto` here means the track won't shrink below its content's min-content size. So a `1fr` column containing a long unbreakable word (or a `<pre>`, or an image) **won't shrink** to its 'fair share' and can blow out the layout. The fix is `minmax(0, 1fr)`, whose floor is 0, allowing the track to shrink — the single most common 'my grid overflows' fix.\n- **Percentages and `fr` in gaps:** gaps are subtracted before `fr` distribution, so adding a large `gap` steals space from `fr` tracks, not from fixed ones.\n- **`auto` tracks compete with `fr`:** an `auto` track takes its content size *first*, then `fr` tracks split what's left, so `auto 1fr` is a great 'sidebar sized to content + main fills rest' pattern.\n- **`min-content`/`max-content` measure the *content*, not the box**, so replaced elements and `white-space: nowrap` text dominate these calculations.\n\nStaff-level diagnostic: when a grid overflows its container, the first question is 'is a track refusing to shrink below its content min-content?' — and the first remedy is `minmax(0, 1fr)` and/or `min-width: 0` on the offending items.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Holy-grail layout with named areas on the container",
+        "html": "<div class=\"page\">\n  <header class=\"hd\">Header</header>\n  <nav class=\"nv\">Nav</nav>\n  <main class=\"mn\">Main content</main>\n  <aside class=\"sb\">Sidebar</aside>\n  <footer class=\"ft\">Footer</footer>\n</div>",
+        "css": ".page {\n  display: grid;\n  grid-template-columns: 160px 1fr 200px;\n  grid-template-rows: auto 1fr auto;\n  grid-template-areas:\n    \"hd hd hd\"\n    \"nv mn sb\"\n    \"ft ft ft\";\n  gap: 10px;\n  min-height: 320px;\n  font-family: sans-serif;\n}\n.hd { grid-area: hd; background: #6366f1; }\n.nv { grid-area: nv; background: #0d9488; }\n.mn { grid-area: mn; background: #f59e0b; }\n.sb { grid-area: sb; background: #ec4899; }\n.ft { grid-area: ft; background: #64748b; }\n.page > * { color: #fff; padding: 12px; border-radius: 6px; }",
+        "explanation": "The **container** owns the entire layout via `grid-template-areas`; each child just claims a name with `grid-area`. Notice the layout is fully decoupled from source order — you could reorder the HTML and it wouldn't move. Try changing the areas string in a media query to restack on mobile without touching markup. The middle row's `1fr` makes the body fill remaining height, while `auto` header/footer hug their content."
+      },
+      {
+        "title": "Explicit vs implicit: where do the extra rows come from?",
+        "html": "<div class=\"grid\">\n  <span>1</span><span>2</span><span>3</span>\n  <span>4</span><span>5</span><span>6</span>\n  <span>7</span>\n</div>",
+        "css": ".grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  grid-template-rows: 60px;        /* ONE explicit row only */\n  grid-auto-rows: 40px;            /* implicit rows are 40px */\n  gap: 8px;\n  font-family: sans-serif;\n}\n.grid span {\n  display: grid;\n  place-items: center;\n  background: #4f46e5;\n  color: #fff;\n  border-radius: 6px;\n}\n.grid span:nth-child(n+4) { background: #0d9488; }",
+        "explanation": "Only **one** explicit row (60px) is declared, but seven items need three rows. The container *invents* the implicit rows — and they're sized by `grid-auto-rows: 40px`, not `grid-template-rows`. The purple items (1-3) sit in the taller explicit row; the teal items flow into shorter implicit rows. Change `grid-auto-rows` and watch only the lower rows resize — proof of the explicit/implicit split."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting grid-template-rows to size every row, then being confused when rows past the explicit ones collapse or differ.",
+        "fix": "grid-template-rows only sizes EXPLICIT rows. Rows the container auto-creates for overflowing/auto-placed items are IMPLICIT and sized by grid-auto-rows (default auto). Set grid-auto-rows to control them."
+      },
+      {
+        "mistake": "Using 1fr columns and finding the grid overflows its container when an item has long text or an image.",
+        "fix": "1fr is minmax(auto, 1fr); the auto floor refuses to shrink below content min-content. Use minmax(0, 1fr) (and/or min-width: 0 / overflow on the item) so the track can shrink. This is the #1 grid overflow fix."
+      },
+      {
+        "mistake": "Reaching for justify-content: space-between to spread items and seeing no effect because the tracks are fr.",
+        "fix": "justify-content/align-content align the WHOLE track grid and only do something when tracks DON'T fill the container. With fr tracks there's no leftover space. To space items inside cells use justify-items; to distribute use fixed/auto tracks or gap."
+      },
+      {
+        "mistake": "Setting display: grid on a wrapper and styling the grandchildren, expecting them to be grid items.",
+        "fix": "Only DIRECT children of the grid container become grid items. Grandchildren are laid out by their own parent. Use subgrid (grid-template-columns: subgrid) if you need nested items to share the outer tracks."
+      }
+    ],
+    "performance": "Establishing a grid container and resolving its tracks is layout work, and like all layout it triggers **reflow** when it changes. The cost is dominated by the **track-sizing algorithm**: intrinsic sizing (`auto`, `min-content`, `max-content`, `fit-content()`) is more expensive than fixed/`fr` tracks because the browser must measure item content to resolve track sizes — and spanning items make that measurement cross multiple tracks. For typical page layouts (dozens of items, a handful of tracks) this is negligible and runs once per layout pass.\n\nWhere it gets costly: very large grids (hundreds/thousands of items), grids with many intrinsic tracks, and grids whose contents change frequently and force repeated re-resolution. `grid-auto-flow: dense` adds a backfilling pass over the placement grid; harmless for small grids, measurable for huge ones. Subgrid adds cross-grid size dependencies that can widen the layout scope.\n\nWhat triggers reflow: changing any container track/gap/placement property (`grid-template-*`, `gap`, `grid-auto-*`, `grid-auto-flow`), adding/removing items, or content resizing within intrinsic tracks. Repaint/composite only (cheap) happens for `background`, `color`, `transform`, `opacity` on items. Practical guidance: prefer fixed or `fr` tracks over many `auto` tracks on hot paths; for huge collections virtualize the DOM rather than relying on one giant grid; never animate `grid-template-columns` per frame (it relayouts) — animate `transform`/`opacity` instead. Measure in the DevTools Performance panel and watch for long 'Layout' bars after class toggles; 'Layout shift' regions reveal grids re-resolving unexpectedly."
+    ,
+    "browserCompat": "CSS Grid is **Baseline: Widely available** — fully supported unprefixed in all modern browsers (Chrome, Edge, Firefox, Safari) and current mobile browsers for years. `display: grid`/`inline-grid`, `grid-template-columns/rows/areas`, `gap` (the unprefixed `gap` works in grid in all current browsers; the old `grid-gap` alias still works but is legacy), `repeat()`, `minmax()`, `auto-fit`/`auto-fill`, and the alignment properties are all safe to use today without fallbacks.\n\nNotable, more recent additions to verify against your support matrix:\n- **`subgrid`** (`grid-template-columns: subgrid`) is now supported across the major engines and is Baseline as of recent years, but if you target older releases, provide a non-subgrid fallback.\n- **`masonry` / `grid-template-rows: masonry`** is still experimental/under standardization in 2026 — do not rely on it in production; check caniuse before use.\n\nLegacy quirks (only relevant for ancient browsers): IE 10/11 shipped an old `-ms-grid` syntax with different property names (`-ms-grid-columns`, `-ms-grid-row`) and no `gap`, `repeat()`, `auto-placement`, or named areas — it is not the modern spec and should be treated as a separate, dead dialect. For 2026 evergreen targets you need no prefixes; for unusual requirements verify on caniuse.com."
+    ,
+    "bestPractices": [
+      "Author structure on the CONTAINER (grid-template-columns/rows/areas) and keep items declarative (just placement) — this decouples layout from markup order and makes responsive restacking a single property change.",
+      "Reach for repeat(auto-fit, minmax(MIN, 1fr)) for responsive card grids before writing media queries — it wraps automatically and stays fluid.",
+      "Default your flexible columns to minmax(0, 1fr) instead of 1fr when content can be long or unbreakable, to prevent the auto-min overflow trap.",
+      "Use grid-template-areas for page-level layouts: the ASCII-art string doubles as documentation and lets you remap regions per breakpoint without touching HTML.",
+      "Remember the two alignment levels: *-items / *-self align inside cells; *-content aligns the whole track grid — pick based on whether tracks fill the container.",
+      "Set grid-auto-rows / grid-auto-columns explicitly whenever items can overflow the explicit grid, so implicit tracks don't collapse to content unexpectedly.",
+      "Prefer gap over margins for gutters — it only spaces between tracks, never the outer edge, and works on both axes at once.",
+      "Use inline-grid (not grid) when the container must flow within a line of text or alongside other inline content."
+    ],
+    "relatedConcepts": [
+      "grid-tracks",
+      "grid-lines",
+      "grid-template-areas",
+      "grid-auto-placement",
+      "grid-alignment",
+      "subgrid",
+      "flex-container",
+      "display"
+    ],
+    "exercises": [
+      "Turn a plain <div> of six children into a 3-column grid with a 16px gap using only container properties; confirm the children became grid items with no per-item CSS.",
+      "Declare grid-template-rows with exactly one explicit row, add enough items to force a second and third row, then use grid-auto-rows to size those implicit rows differently from the explicit one — observe which property controls which row.",
+      "Build a header/nav/main/sidebar/footer page using grid-template-areas, then add a max-width: 600px media query that redefines the areas string to stack everything in one column — without changing the HTML.",
+      "Create a fixed-track grid (grid-template-columns: 120px 120px 120px) inside a wide container and experiment with justify-content: start / center / space-between to move the whole track grid; then switch the tracks to 1fr and watch justify-content stop having any effect.",
+      "Reproduce the auto-fit responsive card pattern with repeat(auto-fit, minmax(220px, 1fr)); then swap auto-fit for auto-fill and describe the difference when there are fewer items than columns.",
+      "Trigger the 1fr overflow bug on purpose: put a very long unbreakable string in a 1fr column so the grid overflows, then fix it with minmax(0, 1fr) and explain why in terms of the auto min-content floor."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a dashboard shell as a single grid container: a full-width top bar, a fixed 220px sidebar on the left, a fluid main area, and a full-width footer. The body row must fill remaining viewport height. Use grid-template-areas so the structure is readable, and add an @media (max-width: 640px) rule that restacks everything into one column (bar, then sidebar, then main, then footer) WITHOUT changing the HTML.",
+      "starterHtml": "<div class=\"app\">\n  <header class=\"bar\">Top Bar</header>\n  <aside class=\"side\">Sidebar</aside>\n  <main class=\"content\">Main</main>\n  <footer class=\"foot\">Footer</footer>\n</div>",
+      "starterCss": ".app {\n  display: grid;\n  /* TODO: define columns, rows, areas, gap, and full height */\n  font-family: sans-serif;\n  min-height: 100vh;\n}\n.bar  { grid-area: bar;  background: #6366f1; }\n.side { grid-area: side; background: #0d9488; }\n.content { grid-area: content; background: #f59e0b; }\n.foot { grid-area: foot; background: #64748b; }\n.app > * { color: #fff; padding: 16px; }\n\n/* TODO: at max-width 640px, restack into a single column */",
+      "solution": ".app {\n  display: grid;\n  grid-template-columns: 220px 1fr;\n  grid-template-rows: auto 1fr auto;\n  grid-template-areas:\n    \"bar  bar\"\n    \"side content\"\n    \"foot foot\";\n  gap: 10px;\n  min-height: 100vh;\n  font-family: sans-serif;\n}\n.bar  { grid-area: bar;  background: #6366f1; }\n.side { grid-area: side; background: #0d9488; }\n.content { grid-area: content; background: #f59e0b; }\n.foot { grid-area: foot; background: #64748b; }\n.app > * { color: #fff; padding: 16px; }\n\n@media (max-width: 640px) {\n  .app {\n    grid-template-columns: 1fr;\n    grid-template-rows: auto auto 1fr auto;\n    grid-template-areas:\n      \"bar\"\n      \"side\"\n      \"content\"\n      \"foot\";\n  }\n}",
+      "hint": "You don't touch a single child rule in the media query — only the container's grid-template-columns/rows/areas change. Each area name simply moves to its new position in the new string."
+    },
+    "cheatSheet": [
+      { "item": "display: grid | inline-grid", "note": "Makes a grid container. grid = block-level; inline-grid = inline-level (flows in text)." },
+      { "item": "grid-template-columns / -rows", "note": "Define the EXPLICIT tracks + lines. Use 1fr, repeat(), minmax(), auto, [line-names]." },
+      { "item": "grid-template-areas: \"a b\" \"a c\"", "note": "Name regions; items claim them with grid-area. '.' = empty cell. Areas must be rectangular." },
+      { "item": "grid-auto-rows / -columns", "note": "Size IMPLICIT (auto-created) tracks. Default auto. Set these when items overflow the explicit grid." },
+      { "item": "grid-auto-flow: row | column | dense", "note": "Auto-placement direction; dense backfills holes (may reorder visually)." },
+      { "item": "gap: <row> <col>", "note": "Gutter BETWEEN tracks only, never at outer edges. Replaces grid-gap." },
+      { "item": "justify-items / align-items", "note": "Default item alignment WITHIN cells. justify = inline axis, align = block axis. Default stretch." },
+      { "item": "justify-content / align-content", "note": "Align the WHOLE track grid in the container — only when tracks don't fill it." },
+      { "item": "repeat(auto-fit, minmax(220px,1fr))", "note": "Responsive wrapping grid with no media queries (the RAM pattern)." },
+      { "item": "minmax(0, 1fr)", "note": "Use instead of 1fr to let a column shrink below content — fixes the overflow trap." }
+    ],
+    "summary": "- `display: grid` (or `inline-grid`) makes an element a **grid container**; its **direct children** become grid items in a true **2D** row/column system.\n- The **container owns the structure**: `grid-template-columns/rows/areas` define the EXPLICIT grid; `grid-auto-rows/columns` + `grid-auto-flow` govern the IMPLICIT grid the browser invents for overflow.\n- Two alignment levels: **`*-items`/`*-self`** align items *inside cells*; **`*-content`** aligns the *whole track grid* in the container (only when tracks don't fill it).\n- **`fr` only divides leftover space** after fixed/intrinsic tracks and gaps; `1fr` is `minmax(auto, 1fr)`, so use `minmax(0, 1fr)` to avoid content-driven overflow.\n- `gap` spaces between tracks only; `repeat(auto-fit, minmax(MIN, 1fr))` gives responsive grids without media queries.\n- Grid decouples layout from markup order — restack responsively by redefining `grid-template-areas`, no HTML changes needed."
+  },
+  "demos": ["grid-playground"]
+}

@@ -1,0 +1,172 @@
+{
+  "id": "content-visibility",
+  "category": "advanced",
+  "title": "content-visibility",
+  "icon": "👁️",
+  "level": "advanced",
+  "summary": "Skip rendering of off-screen content so the browser only lays out and paints what the user can actually see.",
+  "tags": ["content-visibility", "performance", "rendering", "contain-intrinsic-size", "lazy-render", "css-containment"],
+  "sections": {
+    "definition": "`content-visibility` is a CSS property that lets you tell the browser it may skip the rendering work (layout, style, paint) for an element's contents until that element is needed — typically when it scrolls near the viewport. The contents are still in the DOM, still accessible, still findable, but the expensive rendering work is deferred.\n\nThink of it as a hint that says: \"This subtree is probably off-screen right now. Don't bother measuring, styling, or painting its descendants until they matter.\" When the element approaches the viewport, the browser renders it just in time.\n\nThe headline value is `content-visibility: auto`, which is automatic and scroll-aware. There is also `content-visibility: hidden`, a manual, scriptable variant that keeps a subtree un-rendered (and cached) until you remove the value — a much faster cousin of `display: none`. The default is `visible`, meaning no special behavior.\n\nUnder the hood, `content-visibility` is built on **CSS Containment**. `auto` and `hidden` apply layout, style, paint, and (for `auto`) size containment to the element, which is what makes it safe for the browser to skip the inner work."
+  ,
+    "whyItExists": "Long pages are expensive. If you render a 10,000-row table, a feed with hundreds of cards, or a documentation page with 200 sections, the browser pays the full layout + paint cost for *everything* on initial load, even the 95% the user will never scroll to. That blows up your Largest Contentful Paint, Time to Interactive, and main-thread blocking time.\n\nBefore `content-visibility`, the standard fix was **virtualization / windowing** (react-window, react-virtualized, custom IntersectionObserver code): you only mount the DOM nodes near the viewport and recycle them as the user scrolls. This works but it is complex, breaks in-page find (Ctrl+F), breaks anchor links and accessibility, fights with the browser's native scroll anchoring, and requires you to know item heights.\n\n`content-visibility: auto` was introduced (CSS Containment Module Level 2) to give you most of virtualization's win with almost none of the cost: the DOM stays intact (so Ctrl+F, screen readers, and `#hash` links keep working), and the *browser* decides when to render based on proximity to the viewport. You opt in with one CSS line plus a size hint. It is the rare performance optimization that is both simpler and more correct than the thing it replaces."
+  ,
+    "howItWorks": "When you set `content-visibility: auto`, the browser does the following:\n\n1. **Applies containment.** The element gets `contain: layout style paint`, and additionally **size containment** *while it is skipping*. Containment guarantees the subtree cannot affect the geometry or styling of anything outside it, which is the precondition that makes skipping safe.\n2. **Checks relevance to the user.** The element is considered \"relevant to the user\" if it is on or near the screen, contains the current selection or focus, is the target of a scroll-into-view or `#hash` navigation, or is being searched by the browser's find-in-page. The browser uses a proximity heuristic (a viewport-sized margin, roughly 50% on each axis) so content renders *before* it scrolls into view, avoiding blank flashes.\n3. **Skips or renders.** When the element is **not** relevant, the browser skips its descendants' layout, styling, and painting entirely — they are treated as having no contents for sizing purposes, which is why you must supply `contain-intrinsic-size` (otherwise the element collapses to height 0 and scroll height becomes wrong). When the element **becomes** relevant, the browser drops size containment, renders the real contents, and the element takes its true size.\n4. **Fires `contentvisibilityautostatechange`.** A JS event fires each time an element flips between skipped and rendered, so you can lazy-init charts, start/stop animations, or defer expensive work.\n\n`content-visibility: hidden` is the manual variant: the subtree is *always* skipped regardless of viewport, but unlike `display: none` the browser **caches the rendered state**, so toggling it back to `visible` is much cheaper than re-rendering a `display: none` subtree. It is ideal for show/hide UI (tabs, virtualized custom scrollers) where you want fast re-show.\n\nThe key mental model: `content-visibility` does not change *what* is rendered, only *when*. The cost is paid lazily, spread across scrolling, instead of all at once on load."
+  ,
+    "syntax": [
+      {
+        "caption": "The canonical pattern: auto + an intrinsic size placeholder",
+        "lang": "css",
+        "code": ".card {\n  content-visibility: auto;\n  /* Reserve space so the scrollbar + layout are correct\n     while contents are skipped. width auto-ish, height ~480px. */\n  contain-intrinsic-size: auto 480px;\n}"
+      },
+      {
+        "caption": "All three values of the property",
+        "lang": "css",
+        "code": "/* Default: render normally, no skipping. */\n.a { content-visibility: visible; }\n\n/* Auto: skip rendering when off-screen, render near viewport. */\n.b { content-visibility: auto; }\n\n/* Hidden: always skip (manual), but cache for fast re-show. */\n.c { content-visibility: hidden; }"
+      },
+      {
+        "caption": "React to the render/skip flip in JavaScript",
+        "lang": "js",
+        "code": "const card = document.querySelector('.card');\ncard.addEventListener('contentvisibilityautostatechange', (e) => {\n  // e.skipped === true  -> contents were just skipped (off-screen)\n  // e.skipped === false -> contents are now being rendered\n  if (e.skipped) {\n    pauseChart(card);   // stop work for off-screen content\n  } else {\n    initChart(card);    // lazy-init only when it becomes visible\n  }\n});"
+      },
+      {
+        "caption": "contain-intrinsic-size with the auto keyword (remember last real size)",
+        "lang": "css",
+        "code": "/* `auto <length>`: use the length as a placeholder, but once the\n   element has been rendered once, remember its LAST rendered size\n   and reuse that instead of the guess. Best of both worlds. */\n.section {\n  content-visibility: auto;\n  contain-intrinsic-size: auto 600px;  /* fallback guess */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "content-visibility",
+        "values": "visible | auto | hidden",
+        "description": "The property itself. `visible` = normal. `auto` = skip rendering off-screen, render near viewport (scroll-aware). `hidden` = always skip, JS-controlled, cached for fast re-show."
+      },
+      {
+        "name": "contain-intrinsic-size",
+        "values": "none | <length>{1,2} | auto <length>{1,2} | auto none",
+        "description": "Placeholder size used while contents are skipped. One value = both axes; two = width then height. `auto` prefix makes the browser remember the last real rendered size. Essential with `content-visibility: auto`."
+      },
+      {
+        "name": "contain-intrinsic-width / -height",
+        "values": "none | <length> | auto <length> | auto none",
+        "description": "Longhands for the single-axis intrinsic size. Use when you only know/need one dimension."
+      },
+      {
+        "name": "contentvisibilityautostatechange",
+        "values": "Event (read-only `skipped: boolean`)",
+        "description": "Fires on an `auto` element each time it flips between rendered and skipped. `event.skipped` tells you the new state. Hook for lazy init / pausing work."
+      },
+      {
+        "name": "contain (implied)",
+        "values": "layout | style | paint | size (applied automatically)",
+        "description": "`content-visibility: auto`/`hidden` implicitly apply layout, style, and paint containment, plus size containment while skipping. You usually do not set `contain` yourself when using `content-visibility`."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "auto: only near-viewport sections are actually rendered",
+        "ascii": "         viewport\n        +----------------------+\n  [ ]   |                      |  <- skipped (above, far)\n  [ ]   |                      |\n  ======|======================|====== render margin (~50%)\n  [#]   |  RENDERED            |  <- near viewport: rendered\n  [#]   |  RENDERED (visible)  |\n  [#]   |  RENDERED            |\n  ======|======================|====== render margin\n  [ ]   |                      |  <- skipped (below, far)\n  [ ]   |                      |\n        +----------------------+\n\n  [#] = layout + style + paint done\n  [ ] = subtree skipped, sized by contain-intrinsic-size"
+      },
+      {
+        "caption": "Cost over time: eager render vs content-visibility",
+        "ascii": "  Eager (no content-visibility):\n  load |##############################|  big up-front layout/paint\n       0ms                         900ms\n\n  content-visibility: auto:\n  load |####|...scroll...|##|...|##|...   work spread out\n       0ms 120ms        as user scrolls\n\n  Same total pixels, but the initial frame is far cheaper."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `content-visibility: auto` do, in one or two sentences?",
+        "a": "It tells the browser it may skip the rendering work (layout, styling, painting) for an element's subtree while that element is off-screen, and render it lazily as it approaches the viewport. The DOM is untouched, so accessibility, find-in-page, and anchor links keep working — you get most of the benefit of virtualization with a single CSS declaration.",
+        "level": "junior"
+      },
+      {
+        "q": "Why do you almost always pair `content-visibility: auto` with `contain-intrinsic-size`, and what breaks if you don't?",
+        "a": "While an `auto` element is being skipped, the browser also applies **size containment**, meaning it ignores the (un-rendered) contents when computing the element's size. Without a hint, the element collapses to `0` height. With hundreds of collapsed elements, your total scroll height is wrong, the scrollbar is tiny, and as elements render/un-render the page height jumps around (scroll-jank, the scrollbar thumb resizing). `contain-intrinsic-size` supplies a placeholder size so the layout and scrollbar are correct before contents render. Using the `auto <length>` form is even better: the length is just a first guess, and once an element has rendered once, the browser remembers its real size and reuses it, so subsequent skips are dimensionally accurate.",
+        "level": "mid"
+      },
+      {
+        "q": "Compare `content-visibility: hidden` with `display: none` and with `visibility: hidden`. When would you reach for each?",
+        "a": "**`visibility: hidden`** keeps the element in layout (it still takes space) but makes it invisible and non-interactive; it is fully rendered, so no perf win. **`display: none`** removes the element from layout and rendering entirely (takes no space, not painted), but the browser *throws away* the rendered subtree — re-showing it pays the full layout/paint cost again, and it is inaccessible while hidden. **`content-visibility: hidden`** also skips rendering and takes no contents into account for size (you control sizing via `contain-intrinsic-size`), but crucially the browser **caches the rendered state**, so flipping back to `visible` is dramatically faster than un-`display:none`-ing the same content. Reach for `content-visibility: hidden` for show/hide UI that toggles often (tab panels, accordions, custom virtual scrollers) where re-show latency matters and you still want the content in the DOM for a11y/search. Use `display: none` when you genuinely want the element gone from layout and do not care about re-show cost. Use `visibility: hidden` only when you need the element to keep occupying space.",
+        "level": "senior"
+      },
+      {
+        "q": "You add `content-visibility: auto` to feed cards and the page now scrolls erratically — the scrollbar jumps and Ctrl+F sometimes scrolls to the wrong place. Diagnose and fix.",
+        "a": "This is the classic symptom cluster of **bad or missing intrinsic sizing**. Each card is being sized by an estimate; when a card scrolls into the render margin and gets its *real* (different) height, the total document height changes, which shifts everything below it and makes the scrollbar thumb jump. Find-in-page navigates to skipped content (which forces it to render), and if the estimate was wrong the final scroll position is off.\n\nFixes, in order: (1) Always set `contain-intrinsic-size` and make the estimate close to the real average height — measure your actual cards. (2) Use the `auto <length>` form so the browser remembers each card's true rendered size after first render, eliminating drift on re-skip. (3) If items have a known fixed height, hard-code it. (4) Consider only applying `content-visibility: auto` below the first viewport of items (the first screenful renders eagerly), so the initial above-the-fold experience is rock solid. (5) Verify you are not nesting `content-visibility: auto` inside another `auto` container with a wildly wrong parent estimate, which compounds the error. Also remember that triggering layout-affecting JS (measuring, scrollIntoView) on skipped subtrees can force synchronous rendering — keep an eye on forced reflows in the performance panel.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Lazy-rendered long article sections",
+        "html": "<main>\n  <section class=\"chapter\"><h2>Chapter 1</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Repeat this many times in real life.</p><p>More body text that costs layout and paint when rendered.</p></section>\n  <section class=\"chapter\"><h2>Chapter 2</h2><p>Each section is skipped until it nears the viewport.</p><p>Scroll to see them render just in time.</p></section>\n  <section class=\"chapter\"><h2>Chapter 3</h2><p>The DOM stays intact, so Ctrl+F still finds this text.</p><p>And anchor links still jump here.</p></section>\n</main>",
+        "css": "main { max-width: 40ch; margin: 0 auto; font: 16px/1.5 system-ui, sans-serif; }\n.chapter {\n  content-visibility: auto;\n  contain-intrinsic-size: auto 220px; /* placeholder until rendered */\n  border: 1px solid #d0d7de;\n  border-radius: 8px;\n  padding: 1rem;\n  margin-block: 1rem;\n}\nh2 { margin-top: 0; }",
+        "explanation": "Each `.chapter` is laid out and painted only when it is near the viewport. The `contain-intrinsic-size: auto 220px` reserves ~220px tall per section so the scrollbar is correct before sections render, and `auto` lets the browser remember each section's real height after first render. In a real article with hundreds of sections this can cut initial layout/paint time dramatically while keeping find-in-page and `#anchor` links fully functional."
+      },
+      {
+        "title": "Fast show/hide tab panel with content-visibility: hidden",
+        "html": "<div class=\"tabs\">\n  <button data-tab=\"0\" class=\"active\">Overview</button>\n  <button data-tab=\"1\">Details</button>\n  <button data-tab=\"2\">Reviews</button>\n</div>\n<div class=\"panel\" data-panel=\"0\"><h3>Overview</h3><p>Shown by default. Content stays in the DOM for accessibility and search.</p></div>\n<div class=\"panel hide\" data-panel=\"1\"><h3>Details</h3><p>Cached while hidden, so re-showing is fast.</p></div>\n<div class=\"panel hide\" data-panel=\"2\"><h3>Reviews</h3><p>Cheaper to toggle than display:none.</p></div>",
+        "css": ".tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }\n.tabs button { padding: .4rem .8rem; cursor: pointer; }\n.tabs button.active { font-weight: 700; border-bottom: 2px solid #0969da; }\n.panel {\n  border: 1px solid #d0d7de;\n  border-radius: 8px;\n  padding: 1rem;\n}\n.panel.hide {\n  /* Skipped + cached, faster to re-show than display:none */\n  content-visibility: hidden;\n}",
+        "explanation": "Inactive panels use `content-visibility: hidden` instead of `display: none`. They are not rendered (no paint cost), but the browser caches their rendered state, so switching tabs re-shows them quickly. A tiny click handler would toggle the `.hide` class and the `.active` button. Because the panels remain in the DOM, screen readers and Ctrl+F still reach the hidden content — a meaningful accessibility upgrade over `display: none`."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `content-visibility: auto` without `contain-intrinsic-size`, so skipped elements collapse to 0 height and the scrollbar/scroll height is wrong and jumpy.",
+        "fix": "Always pair `auto` with `contain-intrinsic-size`. Estimate the real average size and prefer the `auto <length>` form so the browser remembers each element's true size after it renders once."
+      },
+      {
+        "mistake": "Slapping `content-visibility: auto` on small, already-cheap elements (every list item, every span) — the overhead of containment + relevance checks can cost more than it saves.",
+        "fix": "Apply it to reasonably large, independent chunks that are genuinely expensive to render (cards, sections, table row groups, long list segments), and measure before/after. It is a coarse-grained optimization, not a per-node one."
+      },
+      {
+        "mistake": "Forgetting that `auto` applies layout/paint/size containment, then being surprised when sticky positioning, `position: fixed` descendants escaping, percentage-height children, or contents bleeding out of the box stop working as expected.",
+        "fix": "Account for containment side effects. Don't rely on a skipped subtree influencing outside geometry; give containers explicit sizing; test sticky/overflow behavior; if containment breaks a specific feature, exclude that element from `content-visibility`."
+      },
+      {
+        "mistake": "Putting `content-visibility: auto` on above-the-fold / LCP content, which can delay the very pixels that determine Largest Contentful Paint.",
+        "fix": "Render the first screenful eagerly (no `content-visibility`) and only apply `auto` to below-the-fold content. The whole point is to defer what the user can't see — don't defer what they see first."
+      }
+    ],
+    "performance": "**Cost model.** `content-visibility: auto` trades a large up-front cost for many small lazy costs. On load, the browser still does layout for the *containing* boxes (sized by `contain-intrinsic-size`) but **skips layout, style recalc, and paint for the skipped subtrees**. As the user scrolls, each subtree pays its real render cost once it enters the render margin. Net effect: dramatically lower initial layout/paint and main-thread blocking, at the price of a little work during scroll and a small per-element containment/relevance-check overhead.\n\n**What still happens.** The skipped elements are in the DOM and in the box tree; only their *contents'* rendering is deferred. Triggering anything that forces the contents to render — find-in-page hitting them, focus moving into them, `scrollIntoView`, or JS that measures their geometry (`offsetHeight`, `getBoundingClientRect` on descendants) — can cause synchronous rendering and a forced reflow. Avoid measuring skipped subtrees on the hot path.\n\n**When to worry / use it.** Reach for it when initial render is dominated by off-screen content: long feeds, big tables, multi-section docs, dashboards with many cards. Don't reach for it for short pages, or to micro-optimize tiny elements — the bookkeeping can dominate.\n\n**How to measure.** In Chrome DevTools, use the Performance panel: record a load and look at the time in *Layout* and *Paint* before vs after, and watch *Rendering* > *Show frame rendering stats*. The Performance Insights / Lighthouse can show LCP and Total Blocking Time deltas. Use the *Layers* and *Rendering* tools, and check for \"forced reflow\" warnings. Compare `performance.now()` around your render or use long-task observers. Always validate that you actually moved layout/paint time off the initial frame, and that scrolling stays at 60fps."
+  ,
+    "browserCompat": "`content-visibility`, `contain-intrinsic-size`, and CSS Containment are supported in all current Chromium browsers (Chrome/Edge since 85), Firefox (since 125), and Safari (since 18 / 2024). As of 2026 it is **Baseline (newly available)** — broadly usable on up-to-date browsers, but you should treat it as a progressive enhancement for users on older Safari/Firefox.\n\nBecause it is purely a *rendering hint*, the graceful-degradation story is excellent: a browser that doesn't understand `content-visibility` simply renders everything eagerly (correct, just less optimized) and ignores `contain-intrinsic-size`. There is no visual breakage and no prefix needed. The `contentvisibilityautostatechange` event tracks support of the property.\n\nNotable gaps and quirks: feature support has improved fast, so verify exact versions on caniuse/MDN for your support matrix. Watch for interactions with sticky positioning and scroll anchoring across engines, and re-test find-in-page behavior — it has historically had subtle differences between Chromium and other engines. Mobile Safari supports it from iOS 18; older iOS will fall back to eager rendering. For broad audiences, feature-detect with `CSS.supports('content-visibility', 'auto')` if you need to branch behavior in JS."
+  ,
+    "bestPractices": [
+      "Always pair `content-visibility: auto` with `contain-intrinsic-size`, and prefer the `auto <length>` form so the browser remembers real sizes after first render.",
+      "Apply it to large, independent, expensive chunks (cards, sections, row groups) — not to tiny elements; measure load layout/paint before and after.",
+      "Keep above-the-fold / LCP content rendered eagerly; only defer what is below the fold.",
+      "Use `content-visibility: hidden` instead of `display: none` for frequently toggled, in-DOM content you want to re-show quickly (tabs, accordions).",
+      "Make intrinsic-size estimates close to real average heights to avoid scrollbar jump and find-in-page mis-scrolls.",
+      "Avoid measuring or `scrollIntoView`-ing skipped subtrees on the hot path; it forces synchronous rendering and reflow.",
+      "Use the `contentvisibilityautostatechange` event to lazy-init heavy widgets (charts, maps) and pause off-screen animations/timers.",
+      "Treat it as a progressive enhancement — verify graceful fallback on older Safari/Firefox and test sticky/overflow behavior under the implied containment."
+    ],
+    "relatedConcepts": ["contain", "will-change", "transform", "position", "overflow", "grid-container"],
+    "exercises": [
+      "Take a page with 100 repeated cards. Add `content-visibility: auto` + `contain-intrinsic-size` to each card and use the Performance panel to record initial Layout + Paint time before and after. Note the delta.",
+      "Reproduce scrollbar jump: apply `content-visibility: auto` WITHOUT `contain-intrinsic-size`, observe the collapsed/jumpy scroll, then fix it with a good intrinsic size estimate.",
+      "Convert a `display: none` tab/accordion panel system to `content-visibility: hidden` and verify with Ctrl+F that the hidden content is now findable while still not painted.",
+      "Wire up `contentvisibilityautostatechange` so a chart (or a console.log) only initializes when its section becomes visible and pauses when skipped.",
+      "Experiment with the `auto <length>` vs plain `<length>` forms of `contain-intrinsic-size` on variable-height items; observe whether re-skipping after first render keeps the size stable.",
+      "Apply `content-visibility: auto` to only the items below the first viewport and confirm the above-the-fold LCP element is unaffected."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a performant 'long feed' where each post is rendered lazily as it nears the viewport, the scrollbar stays stable (no jumping), and the first post is always rendered eagerly so it can be the LCP element. The starter CSS is missing the deferral and sizing logic.",
+      "starterHtml": "<main class=\"feed\">\n  <article class=\"post first\"><h2>Post 1 (eager / LCP)</h2><p>This is the hero post, should render immediately.</p></article>\n  <article class=\"post\"><h2>Post 2</h2><p>Body text...</p></article>\n  <article class=\"post\"><h2>Post 3</h2><p>Body text...</p></article>\n  <article class=\"post\"><h2>Post 4</h2><p>Body text...</p></article>\n  <article class=\"post\"><h2>Post 5</h2><p>Body text...</p></article>\n</main>",
+      "starterCss": ".feed { max-width: 50ch; margin: 0 auto; font: 16px/1.5 system-ui, sans-serif; }\n.post {\n  border: 1px solid #d0d7de;\n  border-radius: 8px;\n  padding: 1rem;\n  margin-block: 1rem;\n  /* TODO: defer rendering of off-screen posts */\n  /* TODO: reserve space so the scrollbar does not jump */\n}\n.first {\n  /* TODO: make sure the first post is NOT deferred */\n}",
+      "solution": ".feed { max-width: 50ch; margin: 0 auto; font: 16px/1.5 system-ui, sans-serif; }\n.post {\n  border: 1px solid #d0d7de;\n  border-radius: 8px;\n  padding: 1rem;\n  margin-block: 1rem;\n  content-visibility: auto;            /* skip off-screen posts */\n  contain-intrinsic-size: auto 180px;  /* reserve space; remember real size */\n}\n.first {\n  content-visibility: visible;         /* keep the LCP post eager */\n  contain-intrinsic-size: none;\n}",
+      "hint": "Defer the generic `.post` with `content-visibility: auto` plus a `contain-intrinsic-size` placeholder, then override the `.first` post back to `visible` so the above-the-fold LCP element renders immediately."
+    },
+    "cheatSheet": [
+      { "item": "content-visibility: auto;", "note": "Skip rendering off-screen, render near viewport. The main optimization." },
+      { "item": "contain-intrinsic-size: auto 480px;", "note": "Required partner: placeholder size; `auto` remembers real size after first render." },
+      { "item": "content-visibility: hidden;", "note": "Always skip, JS-toggled, cached for fast re-show. Faster than display:none." },
+      { "item": "content-visibility: visible;", "note": "Default / opt-out. Use to keep above-the-fold + LCP content eager." },
+      { "item": "el.addEventListener('contentvisibilityautostatechange', e => e.skipped)", "note": "Lazy-init or pause work when an element flips rendered/skipped." },
+      { "item": "contain-intrinsic-width / contain-intrinsic-height", "note": "Per-axis longhands when you only know one dimension." },
+      { "item": "CSS.supports('content-visibility','auto')", "note": "Feature-detect before branching JS behavior." },
+      { "item": "Apply to big chunks, not tiny nodes; measure Layout/Paint.", "note": "Coarse-grained tool; overhead can exceed savings on small elements." }
+    ],
+    "summary": "- `content-visibility: auto` lets the browser skip layout/style/paint for off-screen subtrees and render them just in time near the viewport — virtualization-like wins with the DOM left intact.\n- Always pair it with `contain-intrinsic-size` (prefer `auto <length>`) or skipped elements collapse to 0 and your scrollbar jumps.\n- It works by applying CSS containment plus a viewport-proximity relevance check; `contentvisibilityautostatechange` fires on each render/skip flip.\n- `content-visibility: hidden` is a faster, cached, accessibility-friendly alternative to `display: none` for toggled in-DOM content.\n- Keep above-the-fold/LCP content eager; apply deferral to large, expensive, below-the-fold chunks and measure before/after.\n- Baseline in modern Chromium, Firefox 125+, Safari 18+; degrades gracefully (eager render) on older engines — a safe progressive enhancement."
+  },
+  "demos": ["live-editor"]
+}

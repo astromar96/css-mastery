@@ -1,0 +1,222 @@
+{
+  "id": "clamp",
+  "category": "advanced",
+  "title": "clamp()",
+  "icon": "🗜️",
+  "level": "advanced",
+  "summary": "clamp(MIN, PREFERRED, MAX) returns a value locked between a floor and ceiling — the one-liner behind fluid type and spacing.",
+  "tags": [
+    "clamp",
+    "math-functions",
+    "fluid-typography",
+    "responsive",
+    "calc",
+    "min-max"
+  ],
+  "sections": {
+    "definition": "`clamp()` is a CSS **math function** that takes three comma-separated values — `clamp(MIN, PREFERRED, MAX)` — and returns the `PREFERRED` value, but never lets it drop below `MIN` or rise above `MAX`. In plain English: *\"use this value, but keep it between these two limits.\"*\n\nIt is exactly equivalent to `max(MIN, min(PREFERRED, MAX))`. The middle argument is usually a *dynamic* expression (one that grows with the viewport or container, e.g. `4vw`), while `MIN` and `MAX` are fixed bounds (e.g. `1rem` and `3rem`). The result tracks the dynamic value in the comfortable middle range and flattens to a constant at the extremes.\n\n`clamp()` is valid anywhere a `<length>`, `<frequency>`, `<angle>`, `<time>`, `<percentage>`, `<number>`, or `<integer>` is accepted — so it works on `font-size`, `width`, `padding`, `gap`, `line-height`, `letter-spacing`, even inside `calc()` and grid track functions. The three arguments may themselves contain `calc()`-style math and may mix units (`rem`, `vw`, `%`, `ch`, `cqi`) without wrapping them in `calc()`.\n\nThe defining property: `clamp()` is *continuous*. Unlike a media-query breakpoint that snaps a value from one size to another, `clamp()` interpolates smoothly, so a design looks intentional at every width, not just the three you tested.",
+    "whyItExists": "Before `clamp()`, building responsive sizes meant a staircase of media queries: `font-size: 1rem;` then `@media (min-width: 768px) { font-size: 1.25rem; }` then another jump at `1200px`. Every token — type scale, padding, gaps — had to be redeclared inside every breakpoint, the values jumped discontinuously, and the in-between widths were left to chance.\n\nPeople tried to fake fluidity with raw viewport units (`font-size: 4vw`), but that has no floor or ceiling: text becomes microscopic on a phone and absurd on a 4K monitor, and it fails accessibility because the user can't effectively zoom past it. The pre-`clamp()` workaround was the infamous \"CSS locks\" pattern — a hand-derived `calc()` with a media query on either side to cap it — which was verbose and error-prone.\n\n`clamp()` collapses all of that into a single declaration that encodes intent: *a minimum for readability, a fluid middle that scales with space, and a maximum so it never gets ridiculous.* It shipped as part of CSS Values and Units / CSS Math Functions and reached cross-browser baseline around 2020, making fluid typography and fluid spacing a one-line default rather than a clever trick.",
+    "howItWorks": "`clamp(MIN, VAL, MAX)` is defined to compute identically to `max(MIN, min(VAL, MAX))`. The engine evaluates the inner `min(VAL, MAX)` first (cap at the ceiling), then `max(...)` with `MIN` (lift to the floor). Note the edge case: if you supply `MIN > MAX`, `MIN` wins — the floor takes precedence, because `max()` is applied last.\n\nResolution happens during the **layout / value-resolution phase**, not at parse time, because the arguments often contain context-dependent units:\n\n- **Relative units resolve against context.** `vw`/`vh` resolve against the viewport; `%` resolves against the containing block; `cqi`/`cqb` resolve against the nearest container with a containment context; `em`/`rem` against font sizes. `clamp()` re-evaluates whenever any input changes (window resize, browser zoom, container resize, font-size change).\n\n- **Mixed units are allowed without `calc()`.** Inside any of the three slots you can write `0.5rem + 2vw` directly — math functions imply a calc context. The browser keeps the terms in their native units and only collapses them to a single pixel value at used-value time, when the viewport/container size is known.\n\n- **It does not introduce its own clamping for layout minimums.** A `clamp()` result can still be overridden by box-model constraints: an explicit `min-width`/`max-width`, an intrinsic content minimum (a long unbreakable word), or flex/grid distribution. `clamp()` resolves to a length first; sizing constraints apply afterward.\n\n- **For `font-size`, accessibility math matters.** If the fluid term uses only `vw` (e.g. `clamp(1rem, 5vw, 3rem)`), the size stops responding to the user's *page zoom* in the fluid range in some engines because `vw` is viewport-relative, not text-relative. Mixing in a `rem` term (`clamp(1rem, 1rem + 2vw, 3rem)`) keeps it zoom-responsive, which is the recommended pattern.",
+    "syntax": [
+      {
+        "caption": "Core signature and the identity it expands to",
+        "lang": "css",
+        "code": "/* clamp(MIN, PREFERRED, MAX) */\n.title { font-size: clamp(1.5rem, 1rem + 3vw, 3rem); }\n\n/* Exactly equivalent to: */\n.title { font-size: max(1.5rem, min(1rem + 3vw, 3rem)); }\n\n/* Mixed units are fine WITHOUT calc() — math context is implied: */\n.box {\n  width:   clamp(20ch, 50% + 4vw, 60ch);\n  padding: clamp(0.75rem, 2vw, 1.5rem);\n  gap:     clamp(0.5rem, 1vw, 1rem);\n}"
+      },
+      {
+        "caption": "Deriving the fluid middle term (the slope-intercept method)",
+        "lang": "css",
+        "code": "/* Goal: size grows linearly from MIN at minVW to MAX at maxVW.\n   slope     = (maxSize - minSize) / (maxVW - minVW)\n   yIntercept = minSize - slope * minVW\n   preferred  = yIntercept(in rem) + (slope * 100)vw           */\n\n/* Example: 16px -> 32px between 320px and 1280px viewports.\n   slope = (32-16)/(1280-320) = 0.016667\n   100*slope = 1.6667vw ; intercept = 16 - 0.016667*320 = 10.67px = 0.667rem */\n:root {\n  --fluid-body: clamp(1rem, 0.667rem + 1.667vw, 2rem);\n}\nbody { font-size: var(--fluid-body); }"
+      },
+      {
+        "caption": "clamp() inside calc(), grid tracks, and with custom properties",
+        "lang": "css",
+        "code": ".grid {\n  display: grid;\n  /* clamp a track's basis, then 1fr for the rest */\n  grid-template-columns:\n    repeat(auto-fit, minmax(clamp(14rem, 30%, 22rem), 1fr));\n  gap: clamp(1rem, 2vw, 2rem);\n}\n\n/* nest clamp inside calc for compound math */\n.hero { block-size: calc(100dvh - clamp(3rem, 8vw, 6rem)); }"
+      },
+      {
+        "caption": "A fluid type scale built once with clamp() tokens",
+        "lang": "css",
+        "code": ":root {\n  --step--1: clamp(0.83rem, 0.78rem + 0.25vw, 0.94rem);\n  --step-0:  clamp(1rem,    0.91rem + 0.43vw, 1.25rem);\n  --step-1:  clamp(1.2rem,  1.05rem + 0.76vw, 1.67rem);\n  --step-2:  clamp(1.44rem, 1.2rem  + 1.2vw,  2.22rem);\n  --step-3:  clamp(1.73rem, 1.35rem + 1.9vw,  2.96rem);\n}\nsmall { font-size: var(--step--1); }\np     { font-size: var(--step-0); }\nh3    { font-size: var(--step-1); }\nh2    { font-size: var(--step-2); }\nh1    { font-size: var(--step-3); }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "clamp(MIN, VAL, MAX)",
+        "values": "clamp(<calc-sum>, <calc-sum>, <calc-sum>)",
+        "description": "Returns VAL constrained to [MIN, MAX]. Equivalent to max(MIN, min(VAL, MAX)). Each argument may be a full math expression with mixed units."
+      },
+      {
+        "name": "MIN (1st arg)",
+        "values": "any length/number/%/angle/time expression",
+        "description": "The floor. The result is never smaller than this. For type, set it to your minimum readable size (>= ~16px for body)."
+      },
+      {
+        "name": "PREFERRED (2nd arg)",
+        "values": "usually a fluid expr e.g. 1rem + 2vw",
+        "description": "The fluid target. Mix a rem/px intercept with a vw/%/cqi slope so it scales smoothly AND stays zoom-responsive."
+      },
+      {
+        "name": "MAX (3rd arg)",
+        "values": "any length/number/%/angle/time expression",
+        "description": "The ceiling. The result never exceeds this. Caps growth on large viewports. If MIN > MAX, MIN wins (floor applied last)."
+      },
+      {
+        "name": "min(a, b, ...)",
+        "values": "comma-separated values, picks smallest",
+        "description": "Related primitive. min(VAL, MAX) is the ceiling half of clamp. min(90%, 60ch) is the canonical 'don't overflow' guard."
+      },
+      {
+        "name": "max(a, b, ...)",
+        "values": "comma-separated values, picks largest",
+        "description": "Related primitive. max(MIN, VAL) is the floor half of clamp. max(16px, 1em) enforces an absolute minimum on a relative value."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How the clamp output tracks viewport width (flat, sloped, flat)",
+        "ascii": "font-size: clamp(1rem, 1rem + 2vw, 2rem)\n\nsize\n 2rem |............____________________  <- MAX (ceiling)\n      |          /\n      |        /  <- PREFERRED scales (the slope)\n      |      /\n 1rem |_____/.........................   <- MIN (floor)\n      +----+------+-----------------+--> viewport width\n         clampStart           clampEnd\n    [ floor ][   fluid range   ][ ceiling ]"
+      },
+      {
+        "caption": "Evaluation order: clamp == max(MIN, min(VAL, MAX))",
+        "ascii": "         clamp(MIN, VAL, MAX)\n                 |\n        +--------+--------+\n        |  step 1: cap    |\n        |  t = min(VAL,MAX)|\n        +--------+--------+\n                 |\n        +--------+--------+\n        |  step 2: lift   |\n        |  out = max(MIN,t)|\n        +--------+--------+\n                 |\n             final value\n   (if MIN > MAX, the floor wins: out = MIN)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does clamp() do, and what are its three arguments?",
+        "a": "`clamp(MIN, PREFERRED, MAX)` returns the `PREFERRED` value but clamped to the inclusive range `[MIN, MAX]`. The first argument is the floor (result never goes below it), the second is the ideal/fluid value (often viewport- or container-relative), and the third is the ceiling (result never exceeds it). It is mathematically identical to `max(MIN, min(PREFERRED, MAX))`.\n\nThe most common use is fluid typography and spacing: `font-size: clamp(1rem, 1rem + 2vw, 2rem)` keeps text at least `1rem`, scales it with the viewport in the middle, and caps it at `2rem` so it never gets oversized.",
+        "level": "junior"
+      },
+      {
+        "q": "Why prefer clamp() over a media-query breakpoint staircase for sizing?",
+        "a": "Three reasons. **Continuity:** breakpoints snap values at discrete widths, so the design only looks tuned at the exact widths you tested and jumps awkwardly in between; `clamp()` interpolates smoothly across every width. **Maintainability:** with breakpoints, every token has to be redeclared inside every `@media` block; `clamp()` encodes the whole min→fluid→max behavior in one declaration, often stored once as a custom property. **Intent:** a `clamp()` literally reads as \"between this floor and this ceiling, scale with space,\" which is self-documenting.\n\nBreakpoints still have their place — for *layout changes* (one column to two, showing/hiding a sidebar) rather than for resizing individual values. The senior take is: use `clamp()`/`min()`/`max()` for sizing, reserve media/container queries for structural changes.",
+        "level": "mid"
+      },
+      {
+        "q": "Your fluid font-size uses clamp(1rem, 5vw, 3rem) and an accessibility audit flags that zoom doesn't enlarge the text in the middle range. Why, and how do you fix it?",
+        "a": "Because in the fluid range the size is driven purely by `5vw`, which is relative to the *viewport*, not to the user's text size. When a user increases page zoom or the default font size, `vw`-only fluid type can fail to scale proportionally — WCAG 1.4.4 requires text to be resizable up to 200% without loss of content. A `vw`-only middle term effectively pins the text to viewport pixels and ignores the user's preference.\n\nThe fix is to include a *relative* (rem/em) term in the preferred value so part of the size always tracks the root font size: `clamp(1rem, 1rem + 2.5vw, 3rem)`. Now even in the fluid range there is a `rem` component that grows with zoom/root-size, keeping it accessible. Rule of thumb: **never let the preferred term be `vw`-only — always anchor it with a `rem` intercept.** Also confirm the `MIN` is at least ~`1rem` (16px) for body text.",
+        "level": "senior"
+      },
+      {
+        "q": "Derive the clamp() that scales font-size from 18px at a 360px viewport to 40px at a 1440px viewport, growing linearly between them, and explain how it behaves outside that range.",
+        "a": "Use slope-intercept. Convert px to rem assuming 16px root: 18px = 1.125rem, 40px = 2.5rem.\n\n`slope = (40 - 18) / (1440 - 360) = 22 / 1080 = 0.02037 px per px` of viewport. As a `vw` value that's `0.02037 * 100 = 2.037vw`.\n\n`intercept = 18 - 0.02037 * 360 = 18 - 7.333 = 10.667px = 0.667rem`.\n\nSo: `font-size: clamp(1.125rem, 0.667rem + 2.037vw, 2.5rem);`\n\nBehavior: at exactly 360px the preferred term evaluates to ~1.125rem and below that the **MIN floor** holds it at 1.125rem (18px). At exactly 1440px it reaches ~2.5rem and above that the **MAX ceiling** holds it at 2.5rem (40px). Between 360 and 1440 it interpolates linearly. The senior note: keeping a `rem` intercept (`0.667rem`) preserves zoom accessibility, and in practice you'd let a tool/Utopia generate these or store them as `--step-*` tokens rather than hand-deriving each one.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Fluid heading + card padding (resize to see it scale)",
+        "html": "<article class=\"card\">\n  <h1 class=\"card__title\">clamp() scales me</h1>\n  <p class=\"card__body\">Drag the preview width. The heading grows and\n  shrinks smoothly but never gets smaller than 1.4rem or larger than\n  3rem. The padding is fluid too.</p>\n</article>",
+        "css": ".card {\n  max-inline-size: 40rem;\n  margin-inline: auto;\n  padding: clamp(1rem, 4vw, 2.5rem);\n  border: 2px solid #6c5ce7;\n  border-radius: 12px;\n  background: #f6f5ff;\n  font-family: system-ui, sans-serif;\n}\n.card__title {\n  margin: 0 0 0.5em;\n  line-height: 1.1;\n  font-size: clamp(1.4rem, 1rem + 4vw, 3rem);\n  color: #4834d4;\n}\n.card__body {\n  margin: 0;\n  font-size: clamp(1rem, 0.95rem + 0.5vw, 1.25rem);\n  line-height: 1.6;\n  color: #2d2d44;\n}",
+        "explanation": "Notice three things. **Heading:** the preferred term `1rem + 4vw` mixes a `rem` intercept with a `vw` slope — it scales but stays zoom-accessible. **Padding:** `clamp(1rem, 4vw, 2.5rem)` makes the gutter breathe on large screens yet stay compact on phones, with no media query. **`max-inline-size`** still caps the overall column — `clamp()` handles the per-value sizing, classic constraints handle the layout box."
+      },
+      {
+        "title": "Self-limiting readable column with min()/clamp()",
+        "html": "<div class=\"prose\">\n  <h2>Readable measure</h2>\n  <p>This column is never wider than ~62 characters for comfortable\n  reading, never wider than the available space (so it can't overflow\n  on a phone), and its gap scales fluidly. Resize to test.</p>\n  <p>The width uses min(); the vertical rhythm uses clamp().</p>\n</div>",
+        "css": ".prose {\n  inline-size: min(62ch, 100% - 2rem);\n  margin-inline: auto;\n  display: grid;\n  gap: clamp(0.75rem, 2vw, 1.5rem);\n  padding-block: clamp(1rem, 5vw, 3rem);\n  font-family: Georgia, serif;\n  font-size: clamp(1.05rem, 1rem + 0.4vw, 1.3rem);\n  line-height: 1.7;\n  color: #1f2430;\n}\n.prose h2 {\n  margin: 0;\n  font-size: clamp(1.5rem, 1.1rem + 2vw, 2.4rem);\n  color: #0b7285;\n}\n.prose p { margin: 0; }",
+        "explanation": "`min(62ch, 100% - 2rem)` is the canonical fluid-width guard: cap the measure at ~62 characters for readability, but if the container is narrow, fall back to `100% - 2rem` so the text never overflows or hugs the edges. Then `clamp()` drives the *gap*, *block padding*, *body size*, and *heading size* — four fluid values, zero media queries. This is the modern article-layout default."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using a vw-only preferred term, e.g. font-size: clamp(1rem, 5vw, 3rem) — breaks zoom/accessibility (WCAG 1.4.4) because the fluid range ignores the user's text-size preference.",
+        "fix": "Always anchor the preferred value with a rem/em intercept plus a smaller vw slope: clamp(1rem, 1rem + 2.5vw, 3rem). The rem component keeps it responsive to zoom and root font-size."
+      },
+      {
+        "mistake": "Swapping the argument order or assuming MIN/MAX auto-sort. Writing clamp(3rem, 5vw, 1rem) (min > max) doesn't error — it silently returns 3rem everywhere because the floor is applied last.",
+        "fix": "Order is strictly (MIN, PREFERRED, MAX). Keep MIN <= MAX. Read it as max(MIN, min(PREFERRED, MAX)) to predict the result and catch inverted bounds."
+      },
+      {
+        "mistake": "Wrapping arguments in calc() unnecessarily, or putting commas inside without realizing min()/max() also take commas — leading to parse confusion like clamp(1rem, calc(1rem, 2vw), 3rem).",
+        "fix": "Inside clamp() each slot is already a calc context: write clamp(1rem, 1rem + 2vw, 3rem) directly, no calc() needed. Only nest calc()/min()/max() when you genuinely need extra operations in one slot."
+      },
+      {
+        "mistake": "Expecting clamp() to fix overflow on its own. clamp(20rem, 50vw, 40rem) on a 320px screen still wants 20rem (320px) and can overflow because the MIN is larger than the viewport.",
+        "fix": "Pair clamp() with a percentage/min() guard for width: width: clamp(min(20rem, 100%), 50vw, 40rem), or just min(40rem, 100% - 2rem). Make the floor relative or guarded so it can shrink on tiny screens."
+      }
+    ],
+    "performance": "`clamp()` is essentially free at the computation level: it is a couple of comparisons resolved during the normal value-resolution/layout pass, the same pass that already computes any length. There is no separate animation, no extra paint, no compositor cost intrinsic to the function itself.\n\nWhat *can* cost is **what the clamp depends on**. If the preferred term uses `vw`/`vh`/`%`/`cqi`, the value is recomputed on every resize, zoom, or container-size change, which triggers a **reflow** of any element whose size or text metrics changed (and a repaint). For a font-size driven by `clamp()`, continuous window resizing reflows text — normal and unavoidable for fluid layouts, and far cheaper than the alternative of JS resize listeners.\n\nTwo practical notes: (1) Avoid putting `clamp()` with viewport units on hundreds of elements with expensive text layout in a resize-heavy context (e.g. a live-dragged split pane) — prefer container queries / `cqi` so only the resized subtree reflows. (2) `clamp()` is not animatable as a smooth tween of its own — to animate a clamped property, animate a custom property registered with `@property` and reference it inside the clamp, or animate the underlying length. Measure with DevTools Performance: look for long 'Layout' / 'Recalculate Style' bars during resize, not for the clamp itself.",
+    "browserCompat": "`clamp()` (along with `min()` and `max()`) is **Baseline: widely available** — supported in Chrome/Edge 79+, Firefox 75+, and Safari 13.1+ since early 2020. In 2026 you can use it with no prefix and no fallback for the vast majority of audiences; verify edge cases on caniuse if you support very old enterprise browsers.\n\nNotable points: there is **no vendor prefix** and never was. For ancient browsers (IE11, pre-2020 Safari) provide a static fallback via the cascade — declare a plain value first, then the `clamp()` line; unsupported engines ignore the `clamp()` declaration: `font-size: 1.25rem; font-size: clamp(1rem, 1rem + 2vw, 2rem);`. Mobile Safari supports `clamp()` fully, but watch the *units inside it* rather than the function: combine `clamp()` with `dvh`/`svh` (not legacy `vh`) for full-height heroes so the iOS toolbar show/hide doesn't cause jumps, and remember `cqi`/container units require a defined containment context. The function nests freely and mixes units; that has been interoperable for years.",
+    "bestPractices": [
+      "Anchor the preferred term with a rem/em intercept plus a vw/cqi slope (clamp(1rem, 1rem + 2vw, 2rem)); never use a vw-only middle for type — it breaks zoom.",
+      "Store fluid sizes as custom-property tokens (--step-0, --space-m) so the clamp math lives in one place and the rest of the CSS reads semantically.",
+      "Prefer container query units (cqi) over vw for component-level fluidity so a card scales with its container, not the whole window.",
+      "Keep MIN >= a readable/usable floor (about 1rem for body text) and pick MAX from your design's largest sensible size; read clamp as max(MIN, min(VAL, MAX)) to sanity-check bounds.",
+      "Use clamp()/min()/max() for sizing values; reserve media/container queries for structural layout changes (column count, showing a sidebar).",
+      "Guard widths against overflow: combine clamp() with min(..., 100%) or use min(60ch, 100% - 2rem) so the floor can still shrink on tiny screens.",
+      "Don't hand-derive every fluid step by hand for a whole scale — use a generator (e.g. Utopia) or a Sass/JS helper, but understand the slope-intercept math behind it.",
+      "Provide a static fallback line before the clamp() only if you truly support pre-2020 browsers; otherwise it's unnecessary noise."
+    ],
+    "relatedConcepts": [
+      "fluid-layouts",
+      "viewport-units",
+      "units",
+      "typography",
+      "media-queries",
+      "grid-minmax",
+      "grid-responsive",
+      "box-model"
+    ],
+    "exercises": [
+      "Write a clamp() for body text that is 16px minimum, 22px maximum, and scales linearly between 375px and 1280px viewports. Derive the middle term with the slope-intercept formula and verify the endpoints in DevTools by resizing.",
+      "Convert a media-query staircase (three font-size breakpoints) for an h1 into a single clamp() declaration. Confirm the rendered sizes at the old breakpoints roughly match.",
+      "Build a card grid using repeat(auto-fit, minmax(clamp(14rem, 30%, 20rem), 1fr)) and a clamp()-driven gap. Resize from 320px to 1600px and confirm there are no horizontal scrollbars and columns reflow smoothly.",
+      "Take a fluid font-size that uses a vw-only preferred term and break it with browser zoom; then refactor it to be zoom-accessible by adding a rem intercept, and re-test at 200% zoom.",
+      "Make a hero section that is calc(100dvh - clamp(3rem, 8vw, 6rem)) tall with a clamp()-sized headline. Test on a mobile emulator and confirm the dvh handles the toolbar show/hide without layout jumps.",
+      "Replace vw with cqi in a component's clamp() sizes, give the wrapper container-type: inline-size, and demonstrate the component scaling independently inside a narrow vs wide column on the same page."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive pricing card whose title, body text, padding, and the card's own max width are all fluid using clamp()/min(). The title must scale from 1.5rem to 2.75rem, body text from 1rem to 1.2rem, padding from 1rem to 2.5rem, and the card must never exceed 26rem nor overflow a narrow viewport. No media queries allowed.",
+      "starterHtml": "<section class=\"price\">\n  <h2 class=\"price__name\">Pro Plan</h2>\n  <p class=\"price__amount\">$29<span>/mo</span></p>\n  <p class=\"price__desc\">Everything in Free, plus unlimited projects,\n  priority support, and advanced analytics.</p>\n  <button class=\"price__cta\">Choose Pro</button>\n</section>",
+      "starterCss": ".price {\n  /* TODO: fluid max width that can't overflow */\n  inline-size: 26rem;\n  margin-inline: auto;\n  /* TODO: fluid padding */\n  padding: 1.5rem;\n  border: 2px solid #2f9e44;\n  border-radius: 14px;\n  font-family: system-ui, sans-serif;\n  text-align: center;\n}\n.price__name { /* TODO: fluid 1.5rem -> 2.75rem */ margin: 0; }\n.price__amount { font-size: 2rem; font-weight: 700; margin: .25em 0; }\n.price__amount span { font-size: .5em; font-weight: 400; }\n.price__desc { /* TODO: fluid 1rem -> 1.2rem */ line-height: 1.6; }\n.price__cta {\n  margin-top: 1rem; padding: .6em 1.4em; border: 0;\n  border-radius: 8px; background: #2f9e44; color: #fff;\n  font: inherit; cursor: pointer;\n}",
+      "solution": ".price {\n  inline-size: min(26rem, 100% - 2rem);\n  margin-inline: auto;\n  padding: clamp(1rem, 4vw, 2.5rem);\n  border: 2px solid #2f9e44;\n  border-radius: 14px;\n  font-family: system-ui, sans-serif;\n  text-align: center;\n}\n.price__name {\n  margin: 0;\n  font-size: clamp(1.5rem, 1.1rem + 2vw, 2.75rem);\n  line-height: 1.1;\n}\n.price__amount { font-size: 2rem; font-weight: 700; margin: .25em 0; }\n.price__amount span { font-size: .5em; font-weight: 400; }\n.price__desc {\n  font-size: clamp(1rem, 0.95rem + 0.4vw, 1.2rem);\n  line-height: 1.6;\n}\n.price__cta {\n  margin-top: 1rem; padding: .6em 1.4em; border: 0;\n  border-radius: 8px; background: #2f9e44; color: #fff;\n  font: inherit; cursor: pointer;\n}",
+      "hint": "The width needs a guard so the 26rem floor can shrink on small screens — min(26rem, 100% - 2rem). For each fluid value use clamp(MIN, <rem intercept> + <vw slope>, MAX) and keep a rem term in the middle for zoom."
+    },
+    "cheatSheet": [
+      {
+        "item": "clamp(MIN, VAL, MAX)",
+        "note": "== max(MIN, min(VAL, MAX)). Floor, fluid target, ceiling."
+      },
+      {
+        "item": "clamp(1rem, 1rem + 2vw, 2rem)",
+        "note": "Fluid font-size with rem intercept (zoom-safe) + vw slope."
+      },
+      {
+        "item": "min(60ch, 100% - 2rem)",
+        "note": "Readable measure that never overflows. Ceiling half of clamp."
+      },
+      {
+        "item": "max(16px, 1em)",
+        "note": "Enforce an absolute minimum on a relative value. Floor half."
+      },
+      {
+        "item": "padding: clamp(1rem, 4vw, 2.5rem)",
+        "note": "Fluid gutters/gaps with no media query."
+      },
+      {
+        "item": "preferred = intercept(rem) + slope*100 (vw)",
+        "note": "slope=(max-min)/(maxVW-minVW); intercept=min-slope*minVW."
+      },
+      {
+        "item": "clamp(min(20rem,100%), 50vw, 40rem)",
+        "note": "Guard the floor so it can shrink on tiny screens (no overflow)."
+      },
+      {
+        "item": "clamp(1rem, 3cqi, 1.5rem)",
+        "note": "Use cqi instead of vw for component-relative fluidity."
+      },
+      {
+        "item": "calc(100dvh - clamp(3rem, 8vw, 6rem))",
+        "note": "Nest clamp in calc; use dvh for mobile toolbar safety."
+      },
+      {
+        "item": "No prefix, Baseline since 2020",
+        "note": "Static fallback line first only for pre-2020 browsers."
+      }
+    ],
+    "summary": "- `clamp(MIN, PREFERRED, MAX)` returns the preferred value clamped to `[MIN, MAX]` — identical to `max(MIN, min(PREFERRED, MAX))`.\n- It's the one-liner for **fluid typography and spacing**: continuous scaling with a guaranteed floor and ceiling, replacing media-query staircases for *values* (keep queries for *layout* changes).\n- Build the middle term with slope-intercept; **always anchor it with a `rem`/`em` term** plus a `vw`/`cqi` slope so it stays zoom-accessible (WCAG 1.4.4).\n- Mix units freely without `calc()`; nest inside `calc()`, `minmax()`, and grid tracks. Guard widths with `min(..., 100%)` to prevent overflow.\n- Baseline widely available (no prefix since 2020). Prefer `cqi` over `vw` for component-level fluidity and `dvh` for mobile heroes.\n- Order matters: `(MIN, PREFERRED, MAX)`; if `MIN > MAX` the floor wins silently."
+  },
+  "demos": [
+    "clamp-calc"
+  ]
+}

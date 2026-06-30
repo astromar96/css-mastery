@@ -1,0 +1,167 @@
+{
+  "id": "pe-placeholder",
+  "category": "pseudo",
+  "title": "::placeholder",
+  "icon": "💬",
+  "level": "beginner",
+  "summary": "Style the hint text inside empty inputs and textareas — a restricted pseudo-element, not the value.",
+  "tags": ["placeholder", "pseudo-element", "forms", "inputs", "accessibility", "text"],
+  "sections": {
+    "definition": "`::placeholder` is a CSS pseudo-element that targets the *placeholder text* of a form control — the faded hint shown inside an empty `<input>` or `<textarea>` via the `placeholder` HTML attribute (e.g. `placeholder=\"you@example.com\"`).\n\nIt lets you restyle that hint text — color, opacity, font, letter-spacing — without touching the value the user actually types. As soon as the field has a value, the placeholder (and its styling) disappears.\n\nDeeper: the placeholder is a generated, browser-created box inside the input's *anonymous shadow content*. You can't put real elements in it or select it with JavaScript as a normal node; `::placeholder` is the only sanctioned hook into it. Browsers also restrict *which* CSS properties actually apply to it (mostly text/inline properties) — more on that below.",
+    "whyItExists": "Before `::placeholder`, the placeholder hint was rendered by the browser with a hardcoded gray that you could not change with standard CSS. Designers who needed a different hint color had to fake the whole feature: a real label positioned over the input, a `<span>` toggled with JavaScript on `focus`/`blur`, or value-juggling hacks that broke autofill and accessibility.\n\nVendors first shipped non-standard hooks — `::-webkit-input-placeholder`, `:-moz-placeholder` (a pseudo-*class*), then `::-moz-placeholder`, and `:-ms-input-placeholder` — each with different syntax and quirks. The CSS Pseudo-Elements spec standardized all of this into a single `::placeholder` pseudo-element so one rule works everywhere, which is the only form you need in 2026.\n\nIt exists to give you typographic control over a hint while keeping the placeholder *semantically a hint*, not a label or a value — preserving the browser's built-in behavior (it vanishes on input, it's exposed correctly to assistive tech).",
+    "howItWorks": "Mechanically, the browser builds each text input from a user-agent shadow tree. Inside it lives an anonymous box that holds either the field's value text or — when the value is empty — the placeholder text. `::placeholder` is a pseudo-element selector that resolves to that placeholder box.\n\nKey mechanics to know:\n\n- **Restricted property set.** Per spec, only properties that apply to the `::first-line` pseudo-element are honored on `::placeholder`: `color`, `opacity`, font properties (`font`, `font-size`, `font-family`, `font-weight`, `font-style`), `background`, text decoration/transform/spacing (`letter-spacing`, `word-spacing`, `text-decoration`, `text-transform`), `line-height`, etc. Box-model and layout properties (`margin`, `padding`, `width`, `display`, `position`) are ignored — placeholder positioning is controlled by the input's own padding.\n- **Inheritance & cascade.** The placeholder box inherits from the input, but browsers apply a UA default `color` (and on some, a default `opacity`) to it. So even though the input has `color: black`, the placeholder shows gray because the UA stylesheet sets it. Your `::placeholder { color: ... }` overrides that.\n- **It's `:read-write` only in practice.** The placeholder only shows on editable, empty controls. It never co-exists with a value, so you can't see placeholder + value at once.\n- **Specificity.** A pseudo-element counts as one element (0,0,1). `input::placeholder` is (0,0,2): one element-type (`input`) + one pseudo-element.",
+    "syntax": [
+      {
+        "caption": "Standard, modern syntax — one rule for all browsers",
+        "lang": "css",
+        "code": "input::placeholder,\ntextarea::placeholder {\n  color: #8a8f98;\n  opacity: 1; /* override Firefox's default <1 opacity */\n}"
+      },
+      {
+        "caption": "The placeholder attribute that this targets (HTML)",
+        "lang": "html",
+        "code": "<input type=\"email\" placeholder=\"you@example.com\" aria-label=\"Email\">\n<textarea placeholder=\"Write a message…\"></textarea>"
+      },
+      {
+        "caption": "Legacy vendor prefixes (only for very old browser support; list each separately)",
+        "lang": "css",
+        "code": "/* Each selector must be in its OWN rule. One invalid\n   selector invalidates the whole comma list. */\ninput::-webkit-input-placeholder { color: #8a8f98; }\ninput::-moz-placeholder         { color: #8a8f98; opacity: 1; }\ninput:-ms-input-placeholder     { color: #8a8f98; }\ninput::placeholder              { color: #8a8f98; opacity: 1; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "color",
+        "values": "<color>",
+        "description": "The text color of the hint. The main thing you'll set. Must meet contrast guidance to stay legible."
+      },
+      {
+        "name": "opacity",
+        "values": "0–1",
+        "description": "Honored on `::placeholder`. Firefox historically applied a default opacity < 1, so set `opacity: 1` to make your color exact."
+      },
+      {
+        "name": "font / font-* / letter-spacing / line-height",
+        "values": "standard font & inline-text values",
+        "description": "Typography of the hint. Useful to distinguish hint from typed value (e.g. italic placeholder, normal value)."
+      },
+      {
+        "name": "text-transform / text-decoration / word-spacing",
+        "values": "standard text values",
+        "description": "Inline text styling that applies because `::placeholder` honors `::first-line`-level properties."
+      },
+      {
+        "name": "background / background-color",
+        "values": "<color> / <bg-image>",
+        "description": "Applies to the placeholder text box. Rarely useful; can produce a highlighter effect behind the hint."
+      },
+      {
+        "name": "margin / padding / width / display / position",
+        "values": "(ignored)",
+        "description": "NOT honored. Placeholder position is governed by the input's own padding, not box properties on the pseudo-element."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Where the placeholder box lives inside the input's UA shadow tree",
+        "ascii": "input (editable host)\n └─ #shadow-root (user-agent)\n     └─ editor container  ── input's padding positions this\n         ├─ value text box      (shown when value != \"\")\n         └─ placeholder box     (shown when value == \"\")  ← ::placeholder\n\n  ::placeholder styles ONLY the placeholder box, never the value."
+      },
+      {
+        "caption": "Placeholder vs typed value: same slot, mutually exclusive",
+        "ascii": "Empty input:                 After typing:\n┌──────────────────────────┐  ┌──────────────────────────┐\n│ you@example.com          │  │ omar@acme.io             │\n└──────────────────────────┘  └──────────────────────────┘\n  ^ gray hint (::placeholder)    ^ real value (input color)\n  disappears the moment a        placeholder is gone; its\n  character is entered           styles no longer apply"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `::placeholder` style, and what is it NOT a replacement for?",
+        "a": "It styles the **hint text** rendered inside an empty `<input>`/`<textarea>` from the `placeholder` attribute. It is **not** a label and **not** the value. A placeholder must never be the only label for a field: it disappears on input, often fails color-contrast requirements, and screen-reader support is inconsistent. Always pair an input with a real `<label>` (or `aria-label`/`aria-labelledby`) and use the placeholder only as a supplementary example/format hint.",
+        "level": "junior"
+      },
+      {
+        "q": "Why might `input::placeholder { color: red }` not produce the exact red you expect, and why must vendor-prefixed selectors be split into separate rules?",
+        "a": "Two gotchas. (1) **Default opacity:** Firefox's UA stylesheet historically gave the placeholder an `opacity` below 1, so your red renders washed out. Fix by adding `opacity: 1`. (2) **Invalid-selector invalidation:** if you write a comma-separated list mixing standard and prefixed selectors (`input::placeholder, input::-webkit-input-placeholder { … }`), a browser that doesn't recognize *one* selector in the list discards the **entire rule** (CSS selector-list error handling is all-or-nothing). So legacy prefixes must each live in their own standalone rule. In 2026 you generally only need the standard `::placeholder`.",
+        "level": "mid"
+      },
+      {
+        "q": "Which CSS properties actually apply to `::placeholder`, and why are `width`, `padding`, and `position` ignored? How would you control the placeholder's position?",
+        "a": "The spec limits `::placeholder` to the property set valid on `::first-line` — essentially color, opacity, background, and inline/text/font properties (`font-*`, `letter-spacing`, `word-spacing`, `line-height`, `text-transform`, `text-decoration`). Box-model and layout properties are **ignored** because the placeholder isn't an independently laid-out box you own; it's anonymous content inside the input's UA shadow tree whose flow position is determined by the **input's own padding and text alignment**. To move the placeholder, style the *input* (`padding`, `text-indent`, `text-align`), not the pseudo-element. This restriction also makes `::placeholder` cheap — it can't trigger arbitrary layout.",
+        "level": "senior"
+      },
+      {
+        "q": "Design an accessible, themeable placeholder strategy for a design system that supports dark mode, RTL, and high-contrast users.",
+        "a": "Key points a staff engineer would raise:\n\n- **Don't rely on placeholder as label.** Ship a visible `<label>`; the placeholder is an *example/format* hint only. This survives input, autofill, and AT.\n- **Contrast.** Placeholder text frequently fails WCAG 1.4.3 (4.5:1) because it's intentionally faint. Treat it as informational text and meet contrast, or accept it's decorative and ensure the real label carries the meaning. Use design tokens: `color: var(--field-placeholder)` mapped per theme.\n- **Dark mode.** Drive the token off `color-scheme`/`prefers-color-scheme` or a theme class; never hardcode `#999`.\n- **`opacity: 1`** so the token color is exact across engines.\n- **RTL:** placeholder alignment follows the input's `direction`/`text-align`; set those on the input, not the pseudo-element.\n- **High contrast / forced colors:** in `forced-colors: active`, the OS controls colors; don't fight it — let system colors apply (or use `forced-color-adjust` deliberately) and verify legibility.\n- **State styling:** consider `input:focus::placeholder { opacity: 0 }` to fade the hint on focus, but keep it subtle so it doesn't feel like a bug.\n\nThe through-line: placeholder is supplementary, theming flows through tokens, and accessibility is enforced by the real label plus contrast checks.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Themed placeholder with correct opacity and focus fade",
+        "html": "<form class=\"field\">\n  <label for=\"email\">Work email</label>\n  <input id=\"email\" type=\"email\"\n         placeholder=\"you@example.com\">\n</form>",
+        "css": ".field { font: 16px/1.4 system-ui, sans-serif; max-width: 320px; }\n.field label { display: block; margin-bottom: 6px; font-weight: 600; }\n.field input {\n  width: 100%;\n  padding: 10px 12px;\n  border: 1px solid #c4c9d2;\n  border-radius: 8px;\n  color: #11161d;\n}\n.field input::placeholder {\n  color: #8a8f98;\n  opacity: 1;            /* exact color in Firefox */\n  font-style: italic;    /* hint reads differently from value */\n}\n.field input:focus::placeholder {\n  color: #b5bac2;        /* fade the hint while typing */\n}",
+        "explanation": "Notice the visible `<label>` does the labeling; the placeholder is just a format example. `opacity: 1` guarantees the gray is exact. The `:focus::placeholder` rule chains a pseudo-class with the pseudo-element to soften the hint on focus."
+      },
+      {
+        "title": "Single rule covering input and textarea (no prefixes needed)",
+        "html": "<div class=\"stack\">\n  <input type=\"text\" placeholder=\"Search…\">\n  <textarea placeholder=\"Leave a note\"></textarea>\n</div>",
+        "css": ".stack { display: grid; gap: 12px; max-width: 360px;\n         font: 15px system-ui, sans-serif; }\n.stack input, .stack textarea {\n  padding: 9px 11px;\n  border: 1px solid #d0d4db;\n  border-radius: 6px;\n}\n.stack textarea { min-height: 80px; resize: vertical; }\n\n/* One modern rule styles both placeholders */\n.stack input::placeholder,\n.stack textarea::placeholder {\n  color: #97a; /* matches brand */\n  opacity: 1;\n  letter-spacing: 0.02em;\n}",
+        "explanation": "Both `<input>` and `<textarea>` expose `::placeholder` identically. A single comma-separated rule of *standard-only* selectors is safe (no prefixed selector to invalidate the list). `letter-spacing` works because it's an inline-text property."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using the placeholder as the field's only label (`placeholder=\"Email\"` with no `<label>`).",
+        "fix": "Always provide a real `<label for>` or `aria-label`. The placeholder vanishes on input and is unreliable for assistive tech; keep it as an example/format hint only."
+      },
+      {
+        "mistake": "Combining standard and vendor-prefixed selectors in one comma list, e.g. `input::placeholder, input::-webkit-input-placeholder { color: #999 }`.",
+        "fix": "Put each prefixed selector in its own rule. An unrecognized selector in a list invalidates the whole rule. In 2026 you usually just need the single standard `::placeholder`."
+      },
+      {
+        "mistake": "Setting `color` but forgetting Firefox's default opacity, so the hint looks faded/wrong.",
+        "fix": "Add `opacity: 1` alongside `color` in your `::placeholder` rule."
+      },
+      {
+        "mistake": "Trying to position/size the hint with `padding`, `margin`, `width`, or `display` on `::placeholder`.",
+        "fix": "Those properties are ignored. Control placement via the input's own `padding`, `text-indent`, and `text-align`."
+      }
+    ],
+    "performance": "`::placeholder` is essentially free. It only styles inline/text properties of an anonymous box the browser already creates, so there is no extra DOM and no new layout container. Changing `color`/`opacity` on it is a **repaint** at most — no reflow. Toggling visibility with `:focus::placeholder { opacity: 0 }` animates the compositor-friendly `opacity` property and is cheap; avoid animating properties that would force layout (none of the layout properties apply here anyway, which is convenient). There's nothing to measure or optimize in practice — if a form feels slow it's almost never the placeholder. The only real-world cost is *authoring* cost from legacy vendor prefixes, which you can drop in modern codebases.",
+    "browserCompat": "`::placeholder` is **Baseline / Widely available** — supported in all current Chrome, Edge, Firefox, and Safari, and on mobile Safari and Chrome for Android. You do not need vendor prefixes in 2026; `::-webkit-input-placeholder`, `::-moz-placeholder`, and `:-ms-input-placeholder` are only relevant for very old (pre-2017) browsers. Notable historical quirks: Firefox applies a default `opacity` < 1 (set `opacity: 1`); old Edge/IE used the `:-ms-input-placeholder` *pseudo-class*, not a pseudo-element, and had a narrower property set. Mobile Safari respects `::placeholder` normally; just remember placeholder color can interact with `color-scheme`/autofill styling. When in doubt, check caniuse — but for new work, write only the standard selector.",
+    "bestPractices": [
+      "Always pair inputs with a real `<label>` (or `aria-label`); treat the placeholder as an example/format hint, not a label.",
+      "Write only the standard `::placeholder` selector for new code; reserve vendor prefixes for explicit legacy targets and keep each in its own rule.",
+      "Always set `opacity: 1` next to `color` so your hint color is exact across engines.",
+      "Drive placeholder color from a design token that adapts to light/dark/high-contrast themes; never hardcode a one-off gray.",
+      "Aim for adequate contrast on the hint, or ensure the real label carries all required meaning if you keep the placeholder faint.",
+      "Control placeholder position with the input's `padding`/`text-indent`/`text-align`, not box properties on the pseudo-element.",
+      "Keep `:focus::placeholder` fades subtle; an abrupt disappearance can read as a bug.",
+      "Don't store data in the placeholder or use it for required-format validation — use the value, `pattern`, and helper text instead."
+    ],
+    "relatedConcepts": ["pe-first-line", "pe-before-after", "pc-focus", "specificity", "pc-required-optional"],
+    "exercises": [
+      "Style an email input's placeholder to a custom brand gray with `opacity: 1`, and confirm it renders identically in Chrome and Firefox.",
+      "Add a visible `<label>` to that field and verify the placeholder is now purely a format example (it disappears as you type).",
+      "Make the placeholder italic while the typed value stays upright, using only `::placeholder`.",
+      "Write a single CSS rule that styles the placeholder of both an `<input>` and a `<textarea>` with `letter-spacing`.",
+      "Add `input:focus::placeholder { opacity: 0.4 }` and observe the hint fade on focus without affecting the value.",
+      "Convert a legacy stylesheet with four vendor-prefixed placeholder rules into the single modern standard rule, and explain what you removed."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a search box whose placeholder is a muted brand color with an exact (non-washed-out) shade, uses slight letter-spacing, and fades to lower opacity while the input is focused. The typed value must remain full-strength dark text. Include a proper accessible label even if visually hidden.",
+      "starterHtml": "<form class=\"search\">\n  <label for=\"q\" class=\"sr-only\">Search products</label>\n  <input id=\"q\" type=\"search\" placeholder=\"Search products…\">\n</form>",
+      "starterCss": ".search input {\n  padding: 10px 14px;\n  border: 1px solid #ccc;\n  border-radius: 999px;\n  font: 16px system-ui, sans-serif;\n}\n.sr-only { /* visually-hidden helper — fill in */ }\n/* TODO: style ::placeholder color, opacity, letter-spacing, focus fade */",
+      "solution": ".search input {\n  padding: 10px 14px;\n  border: 1px solid #ccc;\n  border-radius: 999px;\n  font: 16px system-ui, sans-serif;\n  color: #14181f;            /* value stays full-strength */\n}\n.sr-only {\n  position: absolute;\n  width: 1px; height: 1px;\n  padding: 0; margin: -1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n.search input::placeholder {\n  color: #7a5cff;            /* muted brand */\n  opacity: 1;                /* exact shade in Firefox */\n  letter-spacing: 0.03em;\n}\n.search input:focus::placeholder {\n  opacity: 0.45;             /* fade while typing */\n}",
+      "hint": "Set the value color on the input itself and the hint color on `::placeholder`; add `opacity: 1` so the brand color isn't faded, then a separate `:focus::placeholder` rule to fade it."
+    },
+    "cheatSheet": [
+      { "item": "input::placeholder { color: #888; opacity: 1; }", "note": "The one rule you actually need in 2026." },
+      { "item": "opacity: 1;", "note": "Counteracts Firefox's default <1 placeholder opacity." },
+      { "item": "input::placeholder, textarea::placeholder { … }", "note": "Standard-only lists are safe to combine; both controls expose it." },
+      { "item": "input:focus::placeholder { opacity: 0; }", "note": "Hide/fade the hint on focus (cheap, compositor-friendly)." },
+      { "item": "Allowed props: color, opacity, background, font-*, letter/word-spacing, line-height, text-*", "note": "::first-line-level properties only." },
+      { "item": "Ignored: margin, padding, width, display, position", "note": "Position via the input's padding/text-indent/text-align." },
+      { "item": "::-webkit-input-placeholder / ::-moz-placeholder / :-ms-input-placeholder", "note": "Legacy only; each in its own rule; rarely needed now." },
+      { "item": "Specificity of input::placeholder = (0,0,2)", "note": "One type selector + one pseudo-element." }
+    ],
+    "summary": "- `::placeholder` styles the **hint text** in an empty input/textarea — not the label, not the value.\n- Only `::first-line`-level properties apply (color, opacity, font/text); box-model and layout properties are ignored.\n- Always add `opacity: 1` with `color` so the shade is exact (Firefox default opacity is <1).\n- In 2026 just write the standard selector; keep any legacy vendor prefixes in separate rules to avoid invalidating the list.\n- Never use the placeholder as the only label — pair every field with a real `<label>`/`aria-label` and mind contrast."
+  },
+  "demos": ["live-editor"]
+}

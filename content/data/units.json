@@ -1,0 +1,163 @@
+{
+  "id": "units",
+  "category": "core",
+  "title": "CSS Units",
+  "icon": "📏",
+  "level": "beginner",
+  "summary": "How CSS measures length: absolute vs relative units, when to reach for rem, em, %, vw/vh, ch, and friends.",
+  "tags": ["units", "rem", "em", "viewport", "relative", "absolute", "px"],
+  "sections": {
+    "definition": "A CSS unit is the suffix you attach to a number to tell the browser *what kind of length* you mean. `16px`, `1.5rem`, `50%`, and `100vh` are all lengths, but each is measured against a different reference. The unit answers the question: \"a length relative to *what*?\"\n\nUnits split into two families. **Absolute units** (`px`, `cm`, `in`, `pt`) map to a fixed physical or device size and never change based on context. **Relative units** (`em`, `rem`, `%`, `ch`, `ex`, `vw`, `vh`, and newer ones like `cqw` and `lh`) compute their value from something else — a font size, a parent box, the viewport, or a query container. Relative units are what make a layout *respond* to user settings and screen size instead of being frozen at one scale.\n\nThe deeper mental model: a length in CSS is almost never the final pixel value. It is a *recipe* that the layout engine resolves at computed-value time (or sometimes used-value time) against a concrete reference. Mastering units is really about knowing **which reference each unit resolves against, and at which point in the styling pipeline.**"
+  ,
+    "whyItExists": "Early web design leaned almost entirely on `px` because monitors had predictable, fixed pixel grids and pages were one fixed width. That model broke down the moment devices diversified: phones, retina displays, 4K monitors, browser zoom, and users who bump up their default font size for accessibility. A layout hard-coded in pixels ignores all of that.\n\nRelative units exist to encode *intent* instead of a fixed number. Saying `padding: 1em` means \"pad proportional to the text here,\" and `width: 50%` means \"half of whatever the parent is.\" That intent survives zoom, font-size changes, and reflow. Before relative units were well-supported, people shipped multiple fixed-width stylesheets or used table layouts and spacer GIFs to fake proportionality.\n\nViewport units (`vw`/`vh`, 2012-era) and later container units (`cqw`/`cqi`, 2023) closed the remaining gaps: sizing relative to the screen and, finally, relative to an arbitrary ancestor's size rather than only the viewport or the immediate parent's width."
+  ,
+    "howItWorks": "Browsers resolve a length in stages, and units differ in *when* and *against what* they resolve:\n\n- **Specified value**: what you wrote, e.g. `2em`.\n- **Computed value**: the engine resolves font-relative units here. `em`/`rem`/`ch`/`ex` become absolute pixel lengths using the relevant font metrics; percentages on font-size and line-height also resolve. This is what `getComputedStyle()` usually reports for font-relative lengths.\n- **Used value**: percentages that depend on layout (like `width: 50%`) resolve here, once the containing block's size is known during the layout pass. Viewport units resolve against the viewport rectangle.\n\nKey reference rules to memorize:\n- `em` resolves against the **current element's `font-size`** — except *on* the `font-size` property itself, where it resolves against the **parent's** `font-size`. This is why nested `em` font sizes compound.\n- `rem` resolves against the **root** (`<html>`) `font-size`. It does not compound.\n- `%` resolves against a *property-specific* base: `width`/`left`/`margin`/`padding` use the **containing block's inline (width) size** (yes, even vertical padding/margin use width); `height`/`top` use the containing block's height; `font-size` percentages use the parent font-size; `line-height` percentages use the element's own font-size.\n- `vw`/`vh`/`vmin`/`vmax` resolve against the **viewport** (the *large* viewport by default historically; the newer `svw/lvw/dvw` family lets you pick small/large/dynamic on mobile).\n- `ch` ≈ advance width of the `0` glyph; `ex` ≈ x-height; `lh`/`rlh` ≈ the element's / root's computed `line-height`.\n- Container units (`cqw`, `cqh`, `cqi`, `cqb`, `cqmin`, `cqmax`) resolve against the nearest ancestor that established a **query container** via `container-type`."
+  ,
+    "syntax": [
+      {
+        "caption": "The general shape: <number><unit>, plus the zero special case",
+        "lang": "css",
+        "code": ".box {\n  /* <number> immediately followed by a unit, no space */\n  width: 320px;\n  margin: 1.5rem;\n  padding: 0.5em 2ch;\n  inline-size: 50%;\n  block-size: 100vh;\n\n  /* 0 is the ONLY value that may omit a unit for <length> */\n  border: 0;        /* fine */\n  /* border: 5;     INVALID — non-zero length needs a unit */\n\n  /* angles, time, resolution are NOT lengths but use the same shape */\n  transition-duration: 200ms;\n  rotate: 45deg;\n}"
+      },
+      {
+        "caption": "Mixing units inside calc() and combining with custom properties",
+        "lang": "css",
+        "code": ":root {\n  --gap: 1rem;\n}\n\n.card {\n  /* calc() is the only place you can do arithmetic across unit types */\n  width: calc(100% - 2 * var(--gap));\n  padding: calc(0.5rem + 1vw);\n\n  /* clamp(MIN, PREFERRED, MAX) — fluid but bounded */\n  font-size: clamp(1rem, 0.5rem + 2vw, 2rem);\n}"
+      },
+      {
+        "caption": "Setting the rem base so 1rem is easy to reason about",
+        "lang": "css",
+        "code": "/* Do NOT do `html { font-size: 62.5% }` blindly — it shrinks the\n   user's chosen base. Prefer leaving the default (usually 16px) so\n   1rem = 16px and the user's accessibility setting is respected. */\nhtml {\n  font-size: 100%; /* = the user's preferred default */\n}\n\n:root {\n  --space-1: 0.25rem;  /* 4px  */\n  --space-2: 0.5rem;   /* 8px  */\n  --space-4: 1rem;     /* 16px */\n}"
+      }
+    ],
+    "properties": [
+      { "name": "px", "values": "<number>px", "description": "Absolute CSS pixel. Not a hardware pixel — it's a reference pixel scaled by devicePixelRatio and zoom. Best for borders, hairlines, and things that must not scale with text." },
+      { "name": "rem", "values": "<number>rem", "description": "Relative to the root (<html>) font-size. Predictable and non-compounding. The default choice for spacing, font sizes, and most layout lengths." },
+      { "name": "em", "values": "<number>em", "description": "Relative to the element's own font-size (parent's font-size when used ON font-size). Great for component-local spacing that should scale with the text; compounds when nested." },
+      { "name": "%", "values": "<number>%", "description": "Relative to a property-specific base of the containing block. width/padding/margin use the inline (width) dimension; height uses height; resolved at used-value (layout) time." },
+      { "name": "vw / vh", "values": "<number>vw | <number>vh", "description": "1% of the viewport's width / height. Resolves against the viewport, ignoring scrollbars on some browsers. vmin/vmax pick the smaller/larger axis." },
+      { "name": "svh / lvh / dvh", "values": "<number>svh | lvh | dvh", "description": "Small / Large / Dynamic viewport height — added to handle mobile URL bars. dvh updates as the bar shows/hides; svh assumes the bar is shown; lvh assumes it's hidden." },
+      { "name": "ch / ex", "values": "<number>ch | <number>ex", "description": "ch ≈ width of the '0' glyph (handy for max line length); ex ≈ x-height of the current font. Both depend on the resolved font." },
+      { "name": "lh / rlh", "values": "<number>lh | <number>rlh", "description": "Equal to the element's (lh) or root's (rlh) computed line-height. Useful for vertical rhythm aligned to text leading." },
+      { "name": "cqw / cqi / cqb / cqmin", "values": "<number>cqw | cqi | cqb | cqmin | cqmax", "description": "Container query units: 1% of the query container's width/inline/block size. Requires an ancestor with container-type set. Enables truly component-relative sizing." },
+      { "name": "fr", "values": "<number>fr", "description": "Fractional unit, valid ONLY inside CSS Grid track sizing (grid-template-*). Represents a share of the leftover free space, not a length usable elsewhere." }
+    ],
+    "visual": [
+      {
+        "caption": "What each common unit resolves against (its reference)",
+        "ascii": "UNIT      RESOLVES AGAINST              CHANGES WHEN...\n--------  ---------------------------  ----------------------\npx        fixed CSS pixel              zoom / DPR only\nrem       <html> font-size            you change root size\nem        element font-size            local font-size\n%         containing block dimension  parent box resizes\nvw / vh   viewport width / height      window resizes\ndvh       *dynamic* viewport height    mobile bar shows/hides\nch        width of '0' glyph           font changes\ncqi       container inline-size        container resizes"
+      },
+      {
+        "caption": "Why nested em compounds but rem does not (root = 16px)",
+        "ascii": "html { font-size: 16px }   <- root, 1rem = 16px everywhere\n |\n .a { font-size: 1.5em }   -> 16 * 1.5 = 24px\n  |\n  .b { font-size: 1.5em }  -> 24 * 1.5 = 36px   (compounds!)\n   |\n   .c { font-size: 1.5rem } -> 16 * 1.5 = 24px  (root, stable)\n\nem walks UP the tree; rem jumps straight to the root."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between px, em, and rem?",
+        "a": "**px** is an absolute CSS pixel — a fixed reference length that only changes with browser zoom or device pixel ratio. **em** is relative to the *current element's* `font-size` (or the parent's when applied to `font-size` itself), so nested `em` values compound. **rem** is relative to the *root* (`<html>`) `font-size`, so it's predictable and never compounds.\n\nIn practice: use `rem` for most sizing so everything scales consistently with the root and respects the user's preferred font size; use `em` when you specifically want a value to track the local text (e.g. button padding that grows with the button's font); use `px` for things that should *not* scale with text, like 1px hairline borders.",
+        "level": "junior"
+      },
+      {
+        "q": "A user sets their browser's default font size to 20px. Which of your units respect that, and which don't?",
+        "a": "Units that derive from font size respect it: **rem** (root font-size becomes 20px instead of 16px), **em** (derives from font-size), and **%** *on font-size*. So a layout built in `rem`/`em` scales up automatically — that's the accessibility win.\n\n**px** ignores the user's font preference entirely; a `font-size: 16px` heading stays 16px. Note browser *zoom* still scales px, but the *default-font-size* accessibility setting does not. This is the core reason to size text and ideally spacing in `rem` rather than `px`. A classic trap is `html { font-size: 62.5% }` to make `1rem = 10px` — it technically still scales, but it silently shrinks the user's chosen base, so prefer leaving the root at the default.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain exactly what `padding: 10%` resolves to, and why vertical padding surprises people.",
+        "a": "Percentage padding (and margin) resolves against the **inline-size (width) of the containing block** — for *all four sides*. So `padding-top: 10%` and `padding-left: 10%` are both 10% of the container's *width*, not its height. This is intentional and is the basis of the old aspect-ratio hack (`padding-top: 56.25%` for 16:9 before the `aspect-ratio` property existed).\n\nThe surprise is that vertical padding tracks horizontal size. If you wanted true height-relative spacing you'd need a different approach — `%` on height, viewport units, or the modern `aspect-ratio` property. Also worth noting: `%` is resolved at *used-value* (layout) time because it needs the containing block's resolved size, unlike `em`/`rem` which resolve at computed-value time.",
+        "level": "mid"
+      },
+      {
+        "q": "Why was the svh/lvh/dvh family added, and how do container query units differ from viewport units?",
+        "a": "On mobile, the URL/toolbar shows and hides as you scroll, which changes the visible viewport height. `vh` was historically pinned to the *large* viewport (toolbar hidden), so `height: 100vh` overflowed under the toolbar on first paint, causing the infamous 'content cut off / scrollbar' bugs. The CSS Values 4 spec added **svh** (small viewport, toolbar shown — the smallest the viewport gets), **lvh** (large, toolbar hidden), and **dvh** (dynamic, updates live as the bar moves). Use `dvh` for fill-the-screen UIs, but beware `dvh` triggers relayout as the bar animates, so for stable full-bleed sections `svh` is often safer.\n\n**Container query units** (`cqw`, `cqi`, `cqb`, `cqmin`, `cqmax`) resolve against the size of the nearest ancestor that declared `container-type`, *not* the viewport. That's the key difference: viewport units make a component size to the *screen*, container units make it size to *whatever box it's placed in*. This is what finally enables truly reusable, context-aware components — a card that scales its own type based on the column it lands in, regardless of screen size. It pairs with `@container` queries.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you deliberately choose em over rem in a production design system, and what's the failure mode?",
+        "a": "Choose **em** when a value should scale *with the component's own text*, making the component self-similar at any size. Classic cases: button or badge `padding` and `border-radius` in `em` so a `font-size: 0.8rem` small button and a `1.2rem` large button keep the same visual proportions from a single rule; icon sizing via `width: 1em` so an inline icon matches the text it sits next to; or `line-height` left unitless (a special relative case) so it inherits as a multiplier.\n\nThe failure mode is **unintended compounding**: if you set `font-size` in `em` on nested elements, each level multiplies the last, and lists-within-lists or deeply nested components shrink or grow unpredictably. The senior-level rule of thumb: size **type and global spacing in `rem`** for stability, but use **`em` for intra-component proportional details** — and never set `font-size` in `em` on something that nests within itself. Many teams expose spacing as `rem` design tokens and reserve `em` for component-internal padding.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "em compounds, rem stays put",
+        "html": "<div class=\"root\">\n  root 1rem\n  <div class=\"em\">em level 1\n    <div class=\"em\">em level 2\n      <div class=\"em\">em level 3</div>\n    </div>\n  </div>\n  <div class=\"rem\">rem level 1\n    <div class=\"rem\">rem level 2\n      <div class=\"rem\">rem level 3</div>\n    </div>\n  </div>\n</div>",
+        "css": ".root { font-size: 16px; font-family: system-ui, sans-serif; }\n.em  { font-size: 1.3em;  padding-left: 1rem; color: #b23; }\n.rem { font-size: 1.3rem; padding-left: 1rem; color: #2a6; }",
+        "explanation": "Watch the red `.em` chain grow on every nesting level (16 → 20.8 → 27 → 35px) because each `em` multiplies its parent's font-size. The green `.rem` chain stays flat at 1.3 × 16 = 20.8px at *every* level because `rem` always resolves against the root. This is the single most important behavioral difference to internalize."
+      },
+      {
+        "title": "Fluid type with clamp() — no media queries",
+        "html": "<h1 class=\"fluid\">Resize the panel and watch me scale</h1>\n<p class=\"hint\">Drag the preview width — the heading grows between bounds.</p>",
+        "css": ".fluid {\n  /* min 1.5rem, scales with viewport, capped at 4rem */\n  font-size: clamp(1.5rem, 1rem + 4vw, 4rem);\n  line-height: 1.1;\n  font-family: system-ui, sans-serif;\n  margin: 0 0 0.5rem;\n}\n.hint { color: #666; font-size: 0.875rem; font-family: system-ui, sans-serif; }",
+        "explanation": "`clamp(MIN, PREFERRED, MAX)` combines units: the `vw` term makes it fluid, while the `rem` floor/ceiling keep it readable on tiny and huge screens. Note the preferred value is `1rem + 4vw`, not bare `4vw` — adding a `rem` base flattens the slope so text never scales *too* aggressively and stays accessible to zoom. This replaces a stack of font-size media queries with one line."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `height: 100vh` for a full-screen section and getting cut-off content or a hidden bottom bar on mobile.",
+        "fix": "Use `min-height: 100svh` (or `100dvh` if you want it to track the toolbar live). `100vh` historically equals the *large* viewport, so it overflows beneath the mobile URL bar on first paint."
+      },
+      {
+        "mistake": "Setting `font-size` in `em` on nested elements (e.g. nested `<li>`) and watching text shrink or grow uncontrollably.",
+        "fix": "Use `rem` for font-size to avoid compounding, or if you need `em`, only apply it where elements don't nest within themselves. Reserve `em` for padding/margins that should track the local text."
+      },
+      {
+        "mistake": "Writing `width: 5;` or `margin: 0px` everywhere — forgetting units or over-typing them.",
+        "fix": "Every non-zero length needs a unit (`width: 5px`). `0` is the only value that may omit it, so prefer plain `0` over `0px` for brevity. Unitless numbers are valid only for specific properties like `line-height`, `z-index`, `flex-grow`, and `opacity`."
+      },
+      {
+        "mistake": "Assuming `padding-top: 10%` is relative to the element's height.",
+        "fix": "Percentage padding/margin (all sides) resolves against the containing block's *width*. If you need height-relative spacing use viewport units, a `%` of height, or the `aspect-ratio` property for the old padding hack's job."
+      },
+      {
+        "mistake": "Doing `html { font-size: 62.5% }` so `1rem = 10px`, then wondering why some users complain text is too small.",
+        "fix": "That trick scales down the user's chosen default font size by 37.5%. Keep the root at the default (`100%`/16px), and if you want 10px-style math, compute it in your tokens (`--space-1: 0.625rem`) instead of shrinking the base."
+      }
+    ],
+    "performance": "Units themselves are cheap; the cost comes from *when* and *how often* the browser must re-resolve them. Font-relative units (`em`, `rem`, `ch`) resolve at computed-value time and are essentially free during normal styling. The values that cost more are the ones tied to **layout**: percentages (`%`) and viewport/container units resolve at used-value time and must be recomputed whenever the relevant reference changes.\n\nThe one to watch is **`dvh`**: because it tracks the dynamically changing mobile viewport (toolbar showing/hiding), it can trigger a relayout on every animation frame of that transition, which is noticeable on low-end devices. Prefer `svh`/`lvh` for stable layouts and reserve `dvh` for cases where live tracking is the point. **Container query units** also cost layout work: the container must be sized before its descendants using `cqi`/`cqw` can resolve, and resizing a container reflows everything sized against it — keep `container-type: inline-size` rather than `size` when you can, so only one axis participates.\n\nHow to measure: open DevTools Performance, record a resize or scroll, and look for long *Layout* (purple) bars. The Rendering panel's 'Layout Shift Regions' and 'Paint flashing' help you catch units that cause reflow churn. As a rule, changing a property animated with units that hit layout (width in `%`, height in `vh`) is a reflow per frame; prefer animating `transform` instead, which is unit-driven but composited."
+  ,
+    "browserCompat": "The core units — `px`, `%`, `em`, `rem`, `vw`, `vh`, `vmin`, `vmax`, `ch`, `ex`, `pt`, `cm`, `in` — are universally supported and have been for many years (Baseline: widely available). You can use them with zero fallbacks.\n\nThe newer length units are well past the bleeding edge as of 2026 but worth knowing the timeline: the dynamic/small/large viewport family (`svh`/`lvh`/`dvh`, `svw`/`lvw`/`dvw`, plus `svi`/`svb` etc.) reached Baseline (all major engines: Chrome/Edge, Firefox, Safari) and is safe in modern apps — provide a `vh` fallback line first only if you must support very old browsers. **Container query units** (`cqw`, `cqh`, `cqi`, `cqb`, `cqmin`, `cqmax`) shipped alongside `@container` and are now Baseline-supported across the three engines; they only work where a `container-type` ancestor exists. `lh`/`rlh` landed later — supported in current Chrome, Safari, and Firefox; double-check coverage on your minimum-supported version. Logical viewport units (`vi`/`vb`) are also broadly supported.\n\nMobile Safari quirks: historically `100vh` on iOS Safari measured the *large* viewport and clipped under the toolbar — the whole reason `svh`/`dvh` exist; use them. Always verify exact version coverage for the newest units on caniuse / the Baseline widget rather than assuming."
+  ,
+    "bestPractices": [
+      "Default to `rem` for font-size and global spacing so everything scales with the root and respects user/zoom settings.",
+      "Use `em` only for component-internal details (padding, border-radius, icon size via `width: 1em`) that should track the local text; avoid `em` on `font-size` of self-nesting elements.",
+      "Keep the root font-size at the browser default (don't ship `html { font-size: 62.5% }`); express '10px' math in your design tokens instead.",
+      "Reach for `clamp()` to make type and spacing fluid with a sensible floor and ceiling instead of stacking font-size media queries.",
+      "Prefer `min-height: 100svh`/`100dvh` over `100vh` for full-screen sections to dodge the mobile toolbar bug.",
+      "Use `px` deliberately for things that must NOT scale with text: 1px borders, hairlines, and crisp box-shadows.",
+      "Cap line length with `ch` (e.g. `max-width: 65ch`) for readable measure instead of guessing a pixel width.",
+      "Centralize lengths as CSS custom properties (spacing scale, type scale) so you change the unit strategy in one place."
+    ],
+    "relatedConcepts": ["viewport-units", "box-model", "typography", "clamp", "calc", "css-variables", "fluid-layouts", "aspect-ratio", "container-queries", "logical-properties"],
+    "exercises": [
+      "Build a 3-level nested list and set `font-size` first with `em`, then with `rem`. Inspect each level in DevTools' Computed panel and write down the resolved px values to see compounding in action.",
+      "Recreate a 16:9 responsive video box twice: once with the old `padding-top: 56.25%` hack, once with `aspect-ratio: 16 / 9`. Confirm both behave identically as the container resizes.",
+      "Convert a heading sized with three font-size media queries into a single `clamp()` expression that matches the breakpoints at the min and max widths.",
+      "Make a card whose `padding`, `border-radius`, and inline icon all use `em`, then change only the card's `font-size` between `0.8rem` and `1.4rem` and verify the whole card scales proportionally from one declaration.",
+      "Set a paragraph's `max-width: 60ch`, then swap the font-family between a monospace and a wide serif and observe how the pixel width changes while the character count stays ~60.",
+      "Create a full-height hero with `min-height: 100svh` and a sibling with `100vh`; open it on a phone (or device emulation with the toolbar) and document the difference at first paint."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'fluid card' whose internal spacing and type scale with the card's OWN width (not the viewport, not the root) using container query units, with a clamped title that never gets smaller than 1rem or larger than 2rem.",
+      "starterHtml": "<div class=\"wrap\">\n  <article class=\"card\">\n    <h2 class=\"card__title\">Container-relative card</h2>\n    <p class=\"card__body\">My padding and title size track the card width. Resize .wrap to test.</p>\n  </article>\n</div>",
+      "starterCss": ".wrap {\n  /* resize me to test */\n  width: 320px;\n  resize: horizontal;\n  overflow: auto;\n  border: 1px dashed #999;\n}\n.card {\n  /* TODO: make this a query container */\n  background: #f4f6fb;\n  border-radius: 12px;\n  font-family: system-ui, sans-serif;\n}\n.card__title {\n  /* TODO: clamp between 1rem and 2rem, fluid in between */\n  margin: 0 0 0.5em;\n}\n.card__body { margin: 0; color: #444; }",
+      "solution": ".wrap {\n  width: 320px;\n  resize: horizontal;\n  overflow: auto;\n  border: 1px dashed #999;\n}\n.card {\n  container-type: inline-size;\n  padding: 5cqi;                 /* spacing tracks the card's own width */\n  background: #f4f6fb;\n  border-radius: 12px;\n  font-family: system-ui, sans-serif;\n}\n.card__title {\n  /* fluid against the container, but bounded by rem */\n  font-size: clamp(1rem, 6cqi, 2rem);\n  margin: 0 0 0.5em;\n}\n.card__body { margin: 0; color: #444; }",
+      "hint": "Container units (`cqi`) only work once an ancestor declares `container-type`. Put `container-type: inline-size` on `.card`, then size children with `cqi`. Wrap the fluid `cqi` title in `clamp()` to bound it."
+    },
+    "cheatSheet": [
+      { "item": "1rem = root font-size (usually 16px)", "note": "Default unit for type + spacing; non-compounding." },
+      { "item": "1em = this element's font-size", "note": "Component-local scaling; compounds when nested." },
+      { "item": "% padding/margin → container WIDTH", "note": "All four sides use width, even top/bottom." },
+      { "item": "100vw / 100vh = full viewport", "note": "vmin/vmax = smaller/larger axis." },
+      { "item": "100svh / 100lvh / 100dvh", "note": "small / large / dynamic viewport height (mobile bars)." },
+      { "item": "1cqi = 1% of container inline-size", "note": "Needs `container-type` on an ancestor." },
+      { "item": "max-width: 65ch", "note": "Readable line length without guessing pixels." },
+      { "item": "clamp(min, preferred, max)", "note": "Fluid but bounded; mix vw/cqi with a rem floor." },
+      { "item": "0 needs no unit; 5 always does", "note": "Only zero may omit the unit for a length." },
+      { "item": "fr is Grid-only", "note": "Share of free space in grid-template-*, not a length." }
+    ],
+    "summary": "- A unit answers 'relative to *what*?' — master each unit by knowing its reference and when it resolves (computed vs used value).\n- Default to **rem** for type and spacing (scales with root, no compounding); use **em** for component-internal proportions; use **px** for things that must not scale (hairlines, 1px borders).\n- **%** padding/margin always resolve against the containing block's *width* — even vertical sides.\n- Prefer **svh/dvh** over **vh** for full-screen mobile UIs; reach for **clamp()** to replace font-size media queries.\n- **Container units (cqi/cqw)** size components to their box, not the screen — the modern answer to truly reusable, context-aware components."
+  },
+  "demos": ["units-visualizer"]
+}

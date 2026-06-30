@@ -1,0 +1,179 @@
+{
+  "id": "responsive-images",
+  "category": "responsive",
+  "title": "Responsive Images",
+  "icon": "🖼️",
+  "level": "intermediate",
+  "summary": "Serve the right image bytes for every screen, density, and layout using srcset, sizes, <picture>, and modern CSS.",
+  "tags": ["responsive-images", "srcset", "sizes", "picture", "aspect-ratio", "lazy-loading", "art-direction"],
+  "sections": {
+    "definition": "**Responsive images** are images that adapt the actual *bytes a browser downloads* — and sometimes the *crop or format* — to the device showing them. A phone on a slow connection should not download a 2000px hero meant for a 4K monitor, and a Retina laptop should get a sharper file than a low-density one.\n\nThe browser-native toolkit has three pieces working together: the `srcset` and `sizes` attributes on `<img>` (the browser picks the best candidate), the `<picture>` element with `<source>` (you set explicit rules for *art direction* and *format switching*), and CSS sizing properties (`max-width`, `object-fit`, `aspect-ratio`) that control how the chosen image is laid out.\n\nThe subtle part most people miss: `srcset` + `sizes` is a *resolution-switching* mechanism — same image, different pixel dimensions, browser decides. `<picture>` with `media` is an *art-direction / format* mechanism — you decide which file wins for which condition. They solve different problems and are often combined.\n\nResponsive images are equal parts performance and layout. Picking the smallest sufficient file saves bandwidth and improves Largest Contentful Paint (LCP); reserving the right box with `aspect-ratio` or width/height attributes prevents layout shift (CLS)."
+,
+    "whyItExists": "For two decades the web had exactly one tool: `<img src>`. One file, served to everyone. That forced an impossible compromise — ship a big image and waste megabytes on phones, or ship a small one and look blurry on high-DPR and large screens. People hacked around it with JavaScript that swapped `src` after load (causing double downloads and layout jumps) or with server-side `User-Agent` sniffing (fragile, cache-hostile, and always one device behind).\n\nTwo distinct problems needed solving. **Resolution switching:** the same picture at different sizes/densities, where any version is acceptable and the *browser* is best placed to choose based on viewport, DPR, and (historically) network. **Art direction:** at small sizes you may want a *different crop* — a tight portrait instead of a wide landscape — which is an editorial decision only the *author* can make.\n\nThe Responsive Images Community Group standardized both: `srcset`/`sizes` for resolution switching (so the browser chooses) and `<picture>`/`<source media>` for art direction and format negotiation (so the author chooses). Layered on top, native lazy loading (`loading=\"lazy\"`), priority hints (`fetchpriority`), and CSS `aspect-ratio` removed the last JavaScript hacks for deferring offscreen images and avoiding layout shift."
+,
+    "howItWorks": "The heart of resolution switching is the browser's **candidate selection algorithm** for `srcset` + `sizes`:\n\n1. **Parse `srcset`** into candidates, each with a descriptor — width (`480w`) or density (`2x`). You cannot mix `w` and `x` in one `srcset`.\n2. **Resolve `sizes`** (only used with `w` descriptors). `sizes` is a list of `media-condition length` pairs; the browser picks the *first matching* one to learn the image's **rendered CSS width** (its layout width), e.g. `(min-width:800px) 50vw, 100vw`. With `x` descriptors there is no `sizes`; density is compared directly.\n3. **Compute effective pixel need.** The browser multiplies the rendered width by the device pixel ratio (DPR). On a 2x screen with a 400px slot it needs ~800 device pixels.\n4. **Choose a candidate.** It selects the smallest candidate whose width is >= the need (implementations vary and may factor in caching). The choice is made *before layout completes* using `sizes`, which is exactly why `sizes` must describe the eventual layout width — the browser cannot wait to measure the real box.\n5. **Once chosen, that's it for `<img>`.** Resizing the window does not re-download a smaller file (it may upgrade on some browsers, but never downgrade).\n\n`<picture>` works differently and runs *first*. The browser walks each `<source>` top to bottom and uses the **first** whose `media` and `type` both match (type is a content-type probe: `image/avif`, `image/webp`). That source's own `srcset`/`sizes` then feed the algorithm above. If no `<source>` matches, it falls back to the `<img>` inside (which is mandatory and also supplies `alt`, width/height, and loading attributes).\n\nLayout-wise, the `width`/`height` HTML attributes give the browser an **intrinsic aspect ratio** before bytes arrive, so it reserves the correct box and avoids CLS. In CSS, `object-fit` + `object-position` control how the decoded pixels fill that box, and `aspect-ratio` can establish the ratio independently of attributes."
+,
+    "syntax": [
+      {
+        "caption": "Resolution switching: srcset (width descriptors) + sizes",
+        "lang": "html",
+        "code": "<!-- The browser chooses ONE file using sizes + DPR.\n     src = fallback for ancient browsers; width/height set the\n     aspect ratio to prevent layout shift. -->\n<img\n  src=\"photo-800.jpg\"\n  srcset=\"\n    photo-400.jpg   400w,\n    photo-800.jpg   800w,\n    photo-1200.jpg 1200w,\n    photo-1600.jpg 1600w\"\n  sizes=\"(min-width: 1000px) 50vw,\n         (min-width: 600px)  80vw,\n         100vw\"\n  width=\"1600\" height=\"900\"\n  alt=\"A red canyon at sunset\"\n  loading=\"lazy\"\n  decoding=\"async\">"
+      },
+      {
+        "caption": "Density descriptors: simplest case for a fixed-size image",
+        "lang": "html",
+        "code": "<!-- Use x descriptors when the rendered size is FIXED (e.g. an avatar).\n     No sizes attribute needed; browser compares against DPR. -->\n<img\n  src=\"avatar.png\"\n  srcset=\"avatar.png 1x, avatar@2x.png 2x, avatar@3x.png 3x\"\n  width=\"64\" height=\"64\"\n  alt=\"Jane Doe\">"
+      },
+      {
+        "caption": "Art direction + modern formats with <picture>",
+        "lang": "html",
+        "code": "<picture>\n  <!-- Different CROP on small screens (art direction).\n       Prefer AVIF, then WebP, then JPEG within each breakpoint. -->\n  <source\n    media=\"(max-width: 600px)\"\n    type=\"image/avif\"\n    srcset=\"hero-portrait-600.avif 600w, hero-portrait-900.avif 900w\"\n    sizes=\"100vw\">\n  <source\n    media=\"(max-width: 600px)\"\n    srcset=\"hero-portrait-600.jpg 600w, hero-portrait-900.jpg 900w\"\n    sizes=\"100vw\">\n\n  <source\n    type=\"image/avif\"\n    srcset=\"hero-wide-1200.avif 1200w, hero-wide-2000.avif 2000w\"\n    sizes=\"100vw\">\n  <source\n    type=\"image/webp\"\n    srcset=\"hero-wide-1200.webp 1200w, hero-wide-2000.webp 2000w\"\n    sizes=\"100vw\">\n\n  <!-- Mandatory fallback: supplies src, alt, dimensions, loading -->\n  <img\n    src=\"hero-wide-1200.jpg\"\n    srcset=\"hero-wide-1200.jpg 1200w, hero-wide-2000.jpg 2000w\"\n    sizes=\"100vw\"\n    width=\"2000\" height=\"1000\"\n    alt=\"City skyline at dusk\"\n    fetchpriority=\"high\">\n</picture>"
+      },
+      {
+        "caption": "CSS that makes any image behave responsively",
+        "lang": "css",
+        "code": "/* The classic fluid-image baseline */\nimg {\n  max-width: 100%;   /* never overflow the container */\n  height: auto;      /* preserve aspect ratio when scaled */\n  display: block;    /* kills the inline-baseline gap below images */\n}\n\n/* Fill a fixed box without distortion (cards, avatars, thumbnails) */\n.card__media {\n  width: 100%;\n  aspect-ratio: 16 / 9;   /* reserves the box -> no layout shift */\n  object-fit: cover;      /* crop to fill, keep aspect ratio */\n  object-position: center;/* control which part is kept */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "srcset",
+        "values": "url descriptor, ... (descriptor = <n>w or <n>x)",
+        "description": "Candidate list the browser chooses from. Use w (width) descriptors for fluid images (needs sizes); use x (density) for fixed-size images. Never mix w and x."
+      },
+      {
+        "name": "sizes",
+        "values": "[<media-condition> <length>,]* <length>",
+        "description": "Tells the browser the image's rendered CSS width per condition, BEFORE layout. First match wins. Required to make w descriptors meaningful; lengths can use vw, px, rem, calc()."
+      },
+      {
+        "name": "<picture> / <source>",
+        "values": "media, type, srcset, sizes attributes; first match wins",
+        "description": "Author-controlled selection for art direction (media) and format negotiation (type, e.g. image/avif). Must contain an <img> as fallback and accessibility/dimension carrier."
+      },
+      {
+        "name": "object-fit",
+        "values": "fill | contain | cover | none | scale-down",
+        "description": "How the image's content fills its given box. cover crops to fill; contain letterboxes to fit. Pairs with object-position to control the focal point."
+      },
+      {
+        "name": "aspect-ratio",
+        "values": "<ratio> e.g. 16 / 9 | auto | auto <ratio>",
+        "description": "Establishes a box ratio in CSS so space is reserved before the image loads, preventing CLS even without HTML width/height attributes."
+      },
+      {
+        "name": "loading / decoding / fetchpriority",
+        "values": "lazy|eager / async|sync|auto / high|low|auto",
+        "description": "loading=lazy defers offscreen images; decoding=async avoids blocking; fetchpriority=high promotes the LCP image (and lazy must NOT be used on it)."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How srcset + sizes pick a candidate on a 2x phone",
+        "ascii": "Markup: srcset 400w/800w/1200w/1600w  sizes 100vw\n\nStep 1  sizes -> rendered width = 100vw = 360 CSS px\nStep 2  DPR = 2x          need = 360 * 2 = 720 device px\nStep 3  smallest candidate >= 720w ...\n\n   400w   800w   1200w   1600w\n   [ x ]  [ V ]  [   ]   [   ]\n     ^      ^\n   too      first that covers 720 -> CHOSEN (800w)\n   small\n\nResult: downloads photo-800.jpg, not the 1600px file."
+      },
+      {
+        "caption": "<picture> resolution order vs <img> srcset",
+        "ascii": "<picture>            author decides (top-to-bottom, FIRST match)\n  +--------------------------------------------------+\n  | <source media=max-600 type=avif>  match? --> use |\n  | <source media=max-600 (jpg)>      |             |\n  | <source type=avif (wide)>         | else next   |\n  | <source type=webp (wide)>         v             |\n  | <img ...> ----- fallback if nothing matched ----|\n  +--------------------------------------------------+\n                        |\n                        v   the winning source's srcset/sizes\n            +-------------------------------+\n            | browser decides (DPR + sizes) |  <- <img> logic\n            +-------------------------------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between the srcset/sizes attributes and the <picture> element? When would you reach for each?",
+        "a": "They solve two different problems.\n\n**`srcset` + `sizes` on `<img>` = resolution switching.** You provide the *same image* at multiple pixel sizes and let the **browser** choose based on viewport, the rendered width you declare in `sizes`, and device pixel ratio. Any candidate is visually acceptable — you're just optimizing bytes. This is the right tool ~80% of the time and should be your default.\n\n**`<picture>` + `<source>` = author-controlled selection** for two cases: (1) **art direction** — a *different crop or composition* at different breakpoints via `media` (e.g. a tight portrait on mobile, a wide landscape on desktop); and (2) **format negotiation** via `type` — offer AVIF, fall back to WebP, fall back to JPEG, with the browser using the first format it supports.\n\nKey distinction: with `srcset` the browser optimizes; with `<picture> media` the author dictates. They compose — each `<source>` can carry its own `srcset`/`sizes`. Reach for `<picture>` only when you genuinely need a different file (crop/format), otherwise plain `srcset`/`sizes` is simpler and lets the browser do its job.",
+        "level": "mid"
+      },
+      {
+        "q": "Why does the browser need the `sizes` attribute, and what happens if you get it wrong?",
+        "a": "With `w` descriptors, the browser knows each candidate's *intrinsic* pixel width but not how *wide the image will be rendered on the page* — and it must choose a file **before layout completes** (preload scanner kicks in during HTML parsing, well before CSS is fully applied). `sizes` is your promise of the eventual CSS width per condition, e.g. `(min-width:800px) 50vw, 100vw`. The browser takes that width, multiplies by DPR, and picks the smallest candidate that covers it.\n\nIf you get `sizes` **too large**, the browser over-fetches a needlessly big file — wasted bytes and slower LCP. If **too small**, it fetches a file that gets upscaled and looks blurry. A common bug is leaving `sizes` at the default `100vw` while the image actually renders in a 400px column on desktop — the browser downloads a full-viewport-width file for a quarter-width slot.\n\nStaff-level nuance: `sizes` is decoupled from your actual CSS, so it silently rots when layouts change. Mitigations: keep `sizes` values aligned with real breakpoints, prefer build tools that generate them, and on modern browsers use `sizes=\"auto\"` together with `loading=\"lazy\"` so the browser uses the *real* laid-out width (it can do this for lazy images because they load after layout).",
+        "level": "senior"
+      },
+      {
+        "q": "How do responsive images affect Core Web Vitals, and how would you optimize the LCP image specifically?",
+        "a": "Two vitals are directly in play:\n\n**CLS (Cumulative Layout Shift):** an image with no reserved space pushes content down when it loads. Always provide `width` and `height` attributes (browsers derive an aspect ratio from them even when CSS sets `width:100%; height:auto`) or set `aspect-ratio` in CSS. This is the single biggest image-related CLS fix.\n\n**LCP (Largest Contentful Paint):** the hero is usually the LCP element, so you want its bytes to arrive ASAP. Concretely: (1) do **NOT** put `loading=\"lazy\"` on it — that delays the request until the lazy-load heuristic fires. (2) Add `fetchpriority=\"high\"` to jump the queue. (3) Make it discoverable by the **preload scanner** — keep it as real HTML `<img>`/`<picture>` (not a CSS background or JS-injected node), or add `<link rel=\"preload\" as=\"image\" imagesrcset=... imagesizes=...>`. (4) Ship a modern format (AVIF/WebP) and an accurate `sizes` so you're not downloading more than the slot needs. (5) Serve from a CDN with proper caching.\n\nMeasure with Lighthouse / PageSpeed Insights, the Chrome DevTools Performance panel (look at the LCP marker and the image request timing), and field data via the `web-vitals` library or CrUX. A frequent senior catch: a CSS `background-image` hero can't be preload-scanned and is invisible to LCP optimization tooling — convert it to a real `<img>`.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you use density (x) descriptors versus width (w) descriptors?",
+        "a": "Use **`x` (density) descriptors** when the image renders at a **fixed CSS size** regardless of viewport — avatars, icons, logos, a 300px sidebar thumbnail. You just provide `1x`, `2x`, `3x` variants and the browser matches against DPR. No `sizes` needed because the layout width never changes.\n\nUse **`w` (width) descriptors** when the image is **fluid** — its rendered width depends on the viewport (full-bleed hero, fluid grid card, `50vw` figure). Here you must pair with `sizes` so the browser knows the rendered width per breakpoint, then it factors in DPR itself. `w` is strictly more powerful — it covers both viewport size *and* density in one mechanism — which is why it's the general-purpose choice.\n\nRule of thumb: if you'd write a media query that changes the image's width, you need `w` + `sizes`. If the image is always the same number of CSS pixels, `x` is simpler. Never mix `w` and `x` in one `srcset` — it's invalid and the browser ignores the whole list.",
+        "level": "junior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Responsive card grid with object-fit and reserved aspect ratio",
+        "html": "<ul class=\"cards\">\n  <li class=\"card\">\n    <img class=\"card__img\"\n         src=\"https://picsum.photos/id/1015/800/450\"\n         srcset=\"https://picsum.photos/id/1015/400/225 400w,\n                 https://picsum.photos/id/1015/800/450 800w\"\n         sizes=\"(min-width: 700px) 33vw, 100vw\"\n         width=\"800\" height=\"450\" alt=\"River bend\">\n    <p class=\"card__title\">River bend</p>\n  </li>\n  <li class=\"card\">\n    <img class=\"card__img\"\n         src=\"https://picsum.photos/id/1025/800/450\"\n         srcset=\"https://picsum.photos/id/1025/400/225 400w,\n                 https://picsum.photos/id/1025/800/450 800w\"\n         sizes=\"(min-width: 700px) 33vw, 100vw\"\n         width=\"800\" height=\"450\" alt=\"A pug in a blanket\">\n    <p class=\"card__title\">Cozy pug</p>\n  </li>\n  <li class=\"card\">\n    <img class=\"card__img\"\n         src=\"https://picsum.photos/id/1003/800/450\"\n         srcset=\"https://picsum.photos/id/1003/400/225 400w,\n                 https://picsum.photos/id/1003/800/450 800w\"\n         sizes=\"(min-width: 700px) 33vw, 100vw\"\n         width=\"800\" height=\"450\" alt=\"Deer in a forest\">\n    <p class=\"card__title\">Forest deer</p>\n  </li>\n</ul>",
+        "css": ".cards {\n  list-style: none;\n  margin: 0;\n  padding: 1rem;\n  display: grid;\n  gap: 1rem;\n  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));\n}\n.card {\n  border: 1px solid #ddd;\n  border-radius: 12px;\n  overflow: hidden;\n  background: #fff;\n}\n.card__img {\n  width: 100%;\n  aspect-ratio: 16 / 9;  /* box reserved before load -> no CLS */\n  object-fit: cover;     /* crop to fill, no distortion */\n  display: block;\n}\n.card__title {\n  margin: 0;\n  padding: 0.6rem 0.8rem;\n  font: 600 0.95rem system-ui, sans-serif;\n}",
+        "explanation": "Notice the three layers cooperating. **HTML `srcset`/`sizes`** picks the right *bytes* — the `sizes` value (`33vw` on wide screens, `100vw` on mobile) matches the `auto-fill` grid so the browser fetches a small file per card. **CSS `aspect-ratio: 16/9`** reserves the box so there is zero layout shift while images stream in. **`object-fit: cover`** lets each photo fill its card without stretching, cropping the overflow. Resize the preview: the grid reflows and the declared `sizes` keeps the byte choice honest."
+      },
+      {
+        "title": "Art direction with <picture> (different crop on narrow screens)",
+        "html": "<figure class=\"hero\">\n  <picture>\n    <!-- Narrow viewport: tall, tightly-cropped square -->\n    <source media=\"(max-width: 600px)\"\n            srcset=\"https://picsum.photos/id/1018/600/600\">\n    <!-- Wide viewport: cinematic landscape -->\n    <img src=\"https://picsum.photos/id/1018/1200/500\"\n         width=\"1200\" height=\"500\"\n         alt=\"Mountain lake landscape\">\n  </picture>\n  <figcaption>Resize narrower than 600px to see the crop change.</figcaption>\n</figure>",
+        "css": ".hero {\n  margin: 0;\n  max-width: 1000px;\n}\n.hero img {\n  width: 100%;\n  height: auto;        /* keep whichever ratio the chosen file has */\n  display: block;\n  border-radius: 12px;\n}\n.hero figcaption {\n  margin-top: 0.5rem;\n  font: 0.85rem system-ui, sans-serif;\n  color: #666;\n}",
+        "explanation": "This is **art direction**, not resolution switching — the two files have *different aspect ratios and crops*, an editorial choice `srcset` alone cannot express. The `<source media=\"(max-width:600px)\">` wins on phones and serves the 1:1 crop; otherwise the `<img>` fallback (a 12:5 landscape) is used. Because the chosen files differ in shape, we let `height:auto` follow each file's own ratio rather than locking one `aspect-ratio`. The inner `<img>` is mandatory and carries `alt` plus `width`/`height` for the default case."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Adding loading=\"lazy\" to the hero / LCP image because 'lazy is always good'.",
+        "fix": "Lazy-load only OFFSCREEN images. The above-the-fold hero must load eagerly — use the default (or loading=\"eager\") plus fetchpriority=\"high\". Lazy on the LCP element delays the request and tanks your LCP score."
+      },
+      {
+        "mistake": "Using srcset with w descriptors but omitting sizes (or leaving it at the default 100vw when the image is much narrower).",
+        "fix": "Always supply an accurate sizes that reflects the image's real rendered width per breakpoint. Without it the browser assumes 100vw and over-downloads. Keep sizes in sync with your CSS, or use sizes=\"auto\" with loading=\"lazy\" so the browser measures the real width."
+      },
+      {
+        "mistake": "Omitting width/height attributes (or aspect-ratio) so the page jumps as images load — a CLS hit.",
+        "fix": "Always set the intrinsic width and height attributes (or aspect-ratio in CSS). With width:100%; height:auto in CSS, modern browsers still use the attributes to reserve the correct box and derive the ratio before bytes arrive."
+      },
+      {
+        "mistake": "Reaching for <picture> + media for simple resolution switching, creating verbose, brittle breakpoint markup.",
+        "fix": "Use <picture> only for art direction (different crop) or format switching (type). For 'same image, different size', plain srcset + sizes is shorter and lets the browser pick optimally."
+      }
+    ],
+    "performance": "Responsive images are primarily a *performance* feature, so the cost model is mostly about **bytes and timing**, not paint cost.\n\n**Byte selection.** The whole point is downloading the smallest sufficient file. An accurate `sizes` and a modern format (AVIF is typically ~50% smaller than JPEG at equal quality; WebP ~25-35%) directly shrink transfer size and speed up LCP. Over-declaring `sizes` is the most common silent regression.\n\n**Discovery timing.** The browser's **preload scanner** finds `<img srcset>` and `<picture>` during HTML parsing and starts fetching before CSS/JS run. CSS `background-image` and JS-injected images are *invisible* to it and load late — bad for any above-the-fold image. Keep critical images as real HTML.\n\n**Lazy loading.** `loading=\"lazy\"` defers offscreen image requests until the user nears them, saving bandwidth on long pages — but never on the LCP image. `decoding=\"async\"` lets the main thread keep working while the image decodes (decoding large images is non-trivial CPU/memory work).\n\n**Layout cost.** Reserving space via width/height or `aspect-ratio` avoids reflow when the image arrives. `object-fit` cropping is GPU-cheap. Very large source images cost memory to decode even when displayed small, so don't ship a 4000px file into a 400px slot.\n\n**How to measure.** Lighthouse flags 'properly size images', 'next-gen formats', and 'efficiently encode'. The DevTools Network panel shows which candidate was actually fetched (and its size). The Performance panel marks the LCP element and its load timing. For field data, track LCP/CLS with the `web-vitals` library or CrUX."
+,
+    "browserCompat": "All the core pieces are **Baseline / widely supported** and safe to use without polyfills as of 2026.\n\n- **`srcset` + `sizes` and `<picture>`** — supported in every modern browser for years (since ~2015-2016). Old IE ignores `srcset`/`<source>` and falls back to the `<img src>`, which is the designed graceful degradation.\n- **`object-fit` / `object-position`** — widely supported. Legacy Edge/IE never supported `object-fit` (a non-issue today).\n- **`aspect-ratio`** — Baseline since 2021; supported across all current browsers.\n- **`loading=\"lazy\"`** — supported everywhere current; harmless attribute that's simply ignored where unknown.\n- **`fetchpriority`** — broadly supported in Chromium and Safari and Firefox in recent versions; degrades gracefully (just a hint).\n- **`sizes=\"auto\"`** — newer (rolled out in Chromium ~2023-2024 and Safari/Firefox following); treat it as a progressive enhancement and still provide a sane explicit `sizes` fallback for older engines.\n- **Image formats:** **WebP** is universally supported; **AVIF** is supported in current Chrome, Firefox, and Safari, but `<picture> type=\"image/avif\"` with a WebP/JPEG fallback covers any gaps automatically.\n\nMobile Safari quirks: ensure `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">` is present or `sizes` math will be off; very old iOS versions had `object-fit` and AVIF gaps, handled by the `<picture>` fallback chain. When unsure about a specific feature, check caniuse / the Baseline status."
+,
+    "bestPractices": [
+      "Default to srcset + sizes for resolution switching; reserve <picture> for art direction (media) or format negotiation (type).",
+      "Always set width and height attributes (or aspect-ratio in CSS) to reserve the box and prevent CLS.",
+      "Keep sizes honest: it must reflect the image's real rendered width per breakpoint, or use sizes=\"auto\" with lazy loading.",
+      "Never lazy-load the LCP/hero image; give it loading=\"eager\" + fetchpriority=\"high\" and keep it preload-scannable.",
+      "Lazy-load below-the-fold images with loading=\"lazy\" and add decoding=\"async\".",
+      "Ship modern formats (AVIF then WebP) with a JPEG/PNG fallback via <picture> type, and serve from a CDN.",
+      "Use the CSS baseline img { max-width: 100%; height: auto; display: block; } so images never overflow and the inline gap disappears.",
+      "Write meaningful alt text (empty alt=\"\" only for purely decorative images) — responsive does not mean inaccessible."
+    ],
+    "relatedConcepts": ["media-queries", "fluid-layouts", "mobile-first", "grid-responsive", "units", "box-model"],
+    "exercises": [
+      "Take a single full-bleed hero <img> and convert it to srcset with 400/800/1200/1600 width candidates and a sizes of 100vw. Open DevTools Network and confirm which file the browser fetches at three viewport widths.",
+      "Build a 3-column responsive card grid (auto-fill, minmax) where each card image uses object-fit: cover and aspect-ratio: 4/3, and write a sizes value that matches the column width at your breakpoints.",
+      "Add art direction: using <picture>, serve a square 1:1 crop below 600px and a 16:9 landscape above it for the same subject. Verify the crop switches as you resize.",
+      "Add AVIF and WebP <source type> entries to an existing JPEG hero so modern browsers get the smaller format while older ones fall back to JPEG. Compare transferred bytes in the Network panel.",
+      "Audit a page in Lighthouse, fix the 'properly size images' and 'image elements do not have explicit width and height' warnings, and re-measure LCP and CLS before/after.",
+      "Convert a CSS background-image hero into a real <img>/<picture> with fetchpriority=\"high\" and a preload link, and observe the LCP improvement in the Performance panel."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive 'profile header': a fluid banner image that fills the width at a fixed 3:1 aspect ratio with no layout shift, plus a circular 96px avatar that stays crisp on Retina screens. The banner should use width descriptors; the avatar should use density descriptors.",
+      "starterHtml": "<header class=\"profile\">\n  <img class=\"profile__banner\"\n       src=\"https://picsum.photos/id/1043/1200/400\"\n       alt=\"Abstract banner\">\n  <img class=\"profile__avatar\"\n       src=\"https://picsum.photos/id/64/96/96\"\n       alt=\"User avatar\">\n  <h1 class=\"profile__name\">Ada Lovelace</h1>\n</header>",
+      "starterCss": ".profile { max-width: 900px; margin: 0 auto; position: relative; }\n.profile__banner { width: 100%; }\n.profile__avatar { width: 96px; }\n.profile__name { margin: 0.5rem 1rem; font: 700 1.4rem system-ui, sans-serif; }",
+      "solution": ".profile { max-width: 900px; margin: 0 auto; position: relative; }\n\n.profile__banner {\n  width: 100%;\n  aspect-ratio: 3 / 1;     /* reserves the box -> zero CLS */\n  object-fit: cover;\n  display: block;\n  border-radius: 12px;\n}\n\n.profile__avatar {\n  width: 96px;\n  height: 96px;\n  aspect-ratio: 1 / 1;\n  object-fit: cover;\n  border-radius: 50%;\n  border: 4px solid #fff;\n  position: absolute;\n  top: calc(100% / 3 - 48px); /* overlap the banner's bottom edge */\n  left: 1rem;\n  display: block;\n}\n\n.profile__name { margin: 3rem 1rem 0.5rem; font: 700 1.4rem system-ui, sans-serif; }\n\n/* HTML you should also add:\n   banner -> srcset=\"...600/200 600w, ...1200/400 1200w\" sizes=\"(min-width:900px) 900px, 100vw\" width=1200 height=400\n   avatar -> srcset=\"...96/96 1x, ...192/192 2x\" width=96 height=96 */",
+      "hint": "The banner is fluid (its width changes with the viewport) so it needs w descriptors + a sizes that caps at 900px; the avatar is a fixed 96px box so it only varies by DPR — that's exactly what x descriptors are for. Lock both boxes with aspect-ratio + object-fit so nothing shifts as they load."
+    },
+    "cheatSheet": [
+      {"item": "img { max-width: 100%; height: auto; display: block; }", "note": "The fluid-image baseline: never overflow, keep ratio, kill inline gap."},
+      {"item": "srcset=\"a.jpg 400w, b.jpg 800w\" sizes=\"(min-width:700px) 50vw, 100vw\"", "note": "Resolution switching for FLUID images; browser picks the file."},
+      {"item": "srcset=\"a.png 1x, a@2x.png 2x\"", "note": "Density switching for FIXED-size images (avatars, icons). No sizes needed."},
+      {"item": "<picture><source media=...><source type=image/avif><img></picture>", "note": "Art direction (media) and format negotiation (type). First match wins."},
+      {"item": "width=\"1600\" height=\"900\"", "note": "Always set both -> browser reserves the box, prevents CLS."},
+      {"item": "aspect-ratio: 16/9; object-fit: cover;", "note": "Fill a box with no distortion; crop overflow; reserves space."},
+      {"item": "loading=\"lazy\" decoding=\"async\"", "note": "Defer + non-blocking decode for OFFSCREEN images only."},
+      {"item": "fetchpriority=\"high\" (NO lazy)", "note": "On the LCP/hero image to load it ASAP."},
+      {"item": "sizes=\"auto\" + loading=\"lazy\"", "note": "Let the browser use the real laid-out width (modern browsers)."},
+      {"item": "<source type=\"image/avif\"> then <source type=\"image/webp\">", "note": "Smaller bytes for capable browsers, JPEG fallback via <img>."}
+    ],
+    "summary": "- Two mechanisms: **`srcset`/`sizes`** = browser-chosen *resolution switching* (your default); **`<picture>`** = author-chosen *art direction* (`media`) and *format negotiation* (`type`).\n- Use **`w` descriptors + `sizes`** for fluid images, **`x` descriptors** for fixed-size images; never mix them.\n- `sizes` must match the image's real rendered width or the browser over/under-fetches; consider `sizes=\"auto\"` with lazy loading.\n- Prevent CLS with **width/height attributes** or **`aspect-ratio`**; shape the fill with **`object-fit`/`object-position`**.\n- Performance: ship **AVIF/WebP**, lazy-load offscreen images, but give the **LCP image `fetchpriority=\"high\"` and never `lazy`**, and keep it preload-scannable (real HTML, not a CSS background)."
+  },
+  "demos": ["live-editor"]
+}

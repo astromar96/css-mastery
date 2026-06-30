@@ -1,0 +1,187 @@
+{
+  "id": "fluid-layouts",
+  "category": "responsive",
+  "title": "Fluid Layouts",
+  "icon": "💧",
+  "level": "advanced",
+  "summary": "Layouts that scale smoothly with the viewport using relative units, clamp(), and intrinsic sizing instead of fixed pixels and breakpoints.",
+  "tags": ["fluid", "responsive", "clamp", "intrinsic-sizing", "viewport-units", "container-queries"],
+  "sections": {
+    "definition": "A **fluid layout** is one whose dimensions, spacing, and typography are expressed as proportions of available space rather than fixed pixel values, so the design flexes continuously as the viewport (or container) changes size — with *no* hard jumps.\n\nContrast it with a *fixed* layout (everything in `px`, broken into discrete sizes by media-query breakpoints). A fixed layout looks correct at the exact widths you tested and awkward everywhere in between. A fluid layout aims to look right at *every* width because the math interpolates between your endpoints.\n\nThe modern mental model: combine **relative units** (`%`, `fr`, `vw`, `vh`, `vi`, `ch`, `rem`, `cqi`) with **intrinsic sizing keywords** (`min-content`, `max-content`, `fit-content`) and the **`clamp()`** function to express \"grow with the space, but stay within these bounds.\" Breakpoints become a tool for *layout changes* (1 column → 2 columns), not for resizing every element by hand.\n\nFluid layout is the spatial half of *responsive design*; **fluid typography** is the same idea applied to `font-size`. Together they let one codebase serve a 320px phone and a 4K monitor gracefully."
+,
+    "whyItExists": "Before fluid techniques, responsive design meant a *staircase*: pick 3-4 breakpoints, hand-tune pixel values inside each, and accept that the layout was only ever \"designed\" at those exact widths. Between breakpoints, line lengths ballooned, gutters drifted, and headings were either too big on phones or too small on desktops. You also paid a maintenance tax — every spacing token had to be redefined inside every media query.\n\nThe deeper problem is that screens form a *continuum*, not a set of devices. Designing for `375px`, `768px`, and `1440px` leaves the other ~1000 widths to chance. Fluid layouts solve this by letting the browser interpolate: you declare the behavior (proportions and limits) once and the rendering engine computes the right value at any width.\n\nThe enabling primitives arrived in stages: percentages and `%`-based grids (early 2010s, e.g. fluid 960 grids), then `vw`/`vh` viewport units, then `calc()`, then `min()`/`max()`/`clamp()` (CSS Math Functions, broadly usable since ~2020), then CSS Grid `fr`/`minmax()`/`auto-fit`, and most recently **container queries** and **container query units** (`cqi`, `cqw`) which make components fluid relative to their *own* container instead of the global viewport. `clamp()` + container units is the 2026 baseline for serious fluid work."
+,
+    "howItWorks": "Fluid sizing is resolved during the browser's **layout (reflow)** pass, where each box's used size is computed from its specified size and its containing block. The key is *what each unit resolves against*:\n\n- **Percentages** resolve against a dimension of the containing block. Crucially, `width: %` resolves against the container's *inline* size, but `padding`/`margin` percentages (even vertical ones) resolve against the *inline* size too — a classic gotcha used for aspect-ratio hacks.\n- **Viewport units** (`vw`, `vh`, `vi`, `vb`, `vmin`, `vmax`, and the dynamic `dvh`/`svh`/`lvh`) resolve against the viewport (initial containing block), independent of ancestors. `1vw` = 1% of viewport width.\n- **Container query units** (`cqi`, `cqb`, `cqw`, `cqh`, `cqmin`, `cqmax`) resolve against the nearest ancestor that declares `container-type: inline-size` (or `size`). They require a containment context to exist.\n- **`fr`** is a Grid-only flex factor: leftover space (after fixed and content-based tracks) is divided among `fr` tracks in proportion.\n\n`clamp(MIN, PREFERRED, MAX)` is evaluated as `max(MIN, min(PREFERRED, MAX))`. The `PREFERRED` term usually mixes a relative unit with a `rem`/`px` offset (e.g. `clamp(1rem, 0.5rem + 2vw, 2rem)`) so the slope and intercept are tuned independently. The clamp result is recomputed whenever its inputs change (resize, zoom, container resize).\n\nResolution order matters: math functions resolve to a length first, then min/max sizing constraints (`min-width`, `max-width`, intrinsic minimums) clamp the result, then Flex/Grid distribution applies. Intrinsic keywords (`min-content`, `max-content`, `fit-content(x)`) are computed from content during the same pass — `min-content` is the largest unbreakable chunk (longest word), `max-content` is the content laid out with no wrapping."
+,
+    "syntax": [
+      {
+        "caption": "Fluid type and spacing with clamp() — min, fluid-preferred, max",
+        "lang": "css",
+        "code": ":root {\n  /* clamp(MIN, PREFERRED, MAX) === max(MIN, min(PREFERRED, MAX)) */\n  --step-0: clamp(1rem, 0.875rem + 0.625vw, 1.25rem);   /* body */\n  --step-3: clamp(1.75rem, 1.2rem + 2.75vw, 3.5rem);     /* h1   */\n\n  /* fluid space token: 16px -> 48px between 360px and 1280px */\n  --space-l: clamp(1rem, 0.391rem + 2.708vw, 3rem);\n}\n\nbody { font-size: var(--step-0); }\nh1   { font-size: var(--step-3); line-height: 1.1; }\nsection { padding-block: var(--space-l); }"
+      },
+      {
+        "caption": "Fluid grid with no media queries — auto-fit + minmax + min()",
+        "lang": "css",
+        "code": ".cards {\n  display: grid;\n  /* min() stops the track from overflowing on tiny screens */\n  grid-template-columns:\n    repeat(auto-fit, minmax(min(16rem, 100%), 1fr));\n  gap: clamp(1rem, 2vw, 2rem);\n}"
+      },
+      {
+        "caption": "Component-level fluidity with container query units (cqi)",
+        "lang": "css",
+        "code": ".card-wrap { container-type: inline-size; }\n\n.card {\n  /* sizes relative to the CARD's width, not the viewport */\n  padding: clamp(0.75rem, 3cqi, 1.5rem);\n  font-size: clamp(1rem, 4cqi, 1.5rem);\n}"
+      },
+      {
+        "caption": "Fluid measure (readable line length) with ch + fluid centering",
+        "lang": "css",
+        "code": ".prose {\n  inline-size: min(65ch, 100% - 2rem); /* never wider than ~65 chars */\n  margin-inline: auto;                  /* centers the fluid column   */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "clamp(min, val, max)",
+        "values": "clamp(<length>, <length|%|expr>, <length>)",
+        "description": "Returns val constrained to [min, max]. The single most useful fluid primitive; equivalent to max(min, min(val, max))."
+      },
+      {
+        "name": "min() / max()",
+        "values": "min(a, b, ...) / max(a, b, ...)",
+        "description": "Pick smallest/largest of comma-separated values across mixed units. min(16rem, 100%) is the canonical 'don't overflow' guard."
+      },
+      {
+        "name": "vw / vh / vi / vb",
+        "values": "<number>vw|vh|vi|vb",
+        "description": "1% of viewport width / height / inline-size / block-size. vi/vb are writing-mode aware; prefer them over vw/vh for i18n."
+      },
+      {
+        "name": "dvh / svh / lvh",
+        "values": "<number>dvh|svh|lvh",
+        "description": "Dynamic / small / large viewport height. Account for mobile browser UI that shows/hides. Use dvh for full-height heroes on phones."
+      },
+      {
+        "name": "cqi / cqb / cqw / cqh",
+        "values": "<number>cqi|cqb|cqw|cqh",
+        "description": "1% of a query container's inline/block/width/height size. Requires an ancestor with container-type set."
+      },
+      {
+        "name": "fr",
+        "values": "<number>fr (Grid tracks only)",
+        "description": "Flexible track that takes a share of leftover space. 1fr 2fr splits remaining space 1:2 after content/fixed tracks."
+      },
+      {
+        "name": "minmax(min, max)",
+        "values": "minmax(<min>, <max>) (Grid)",
+        "description": "Defines a track that grows between bounds. minmax(0, 1fr) is the classic fix for fr tracks overflowing their content."
+      },
+      {
+        "name": "min-content / max-content / fit-content()",
+        "values": "keyword / fit-content(<length>)",
+        "description": "Intrinsic sizes from content. fit-content(20rem) shrink-wraps content but caps the width — fluid without media queries."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How clamp() interpolates between a MIN floor and a MAX ceiling as viewport grows",
+        "ascii": "value\n  ^\nMAX|...................______________________\n   |                  /\n   |                 /  <- PREFERRED (slope = vw term)\n   |                /\nMIN|_______________/\n   |  (floor)\n   +----------------------------------------> viewport width\n      small        mid                  large\n\n  clamp(MIN, 0.5rem + 2vw, MAX)\n  below mid: MIN wins | middle: fluid | above: MAX wins"
+      },
+      {
+        "caption": "auto-fit vs auto-fill: how many columns get created as width grows",
+        "ascii": "minmax(10rem, 1fr), container = 34rem (room for 3 cols)\n\nauto-fill  (keeps empty phantom tracks):\n+--------+--------+--------+   . . . . . .\n| card 1 | card 2 | card 3 |  (no 4th item)\n+--------+--------+--------+\n   ^ items DO NOT stretch to fill leftover\n\nauto-fit   (collapses empty tracks):\n+-----------+-----------+-----------+\n|  card 1   |  card 2   |  card 3   |\n+-----------+-----------+-----------+\n   ^ items STRETCH to absorb leftover space"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between a fluid layout and a responsive (breakpoint-based) layout?",
+        "a": "A **responsive/adaptive** layout switches between a small number of fixed designs at breakpoints — it's a staircase. A **fluid** layout interpolates *continuously*: dimensions are proportions of available space (`%`, `fr`, `vw`, `cqi`) so there are no jumps between widths.\n\nIn practice they're complementary, not opposites. Modern best practice is *fluid by default* (use `clamp()`, intrinsic sizing, and `fr` so most widths just work) and reserve breakpoints (`@media`, `@container`) for genuine *layout reflows* — switching column count, hiding a sidebar, changing nav from horizontal to a drawer. So you might have only one or two breakpoints instead of five, because fluidity covers the gaps.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain clamp(MIN, PREFERRED, MAX). Why mix a rem and a vw in the preferred term, and what makes it accessible?",
+        "a": "`clamp(MIN, PREFERRED, MAX)` resolves to `max(MIN, min(PREFERRED, MAX))` — PREFERRED is used when it's within the bounds; otherwise it's clamped.\n\nThe PREFERRED term is usually `Crem + Nvw`. Geometrically that's a line: the `rem` part is the **intercept** (a fixed base that scales with the user's root font size) and the `vw` part is the **slope** (how fast it grows with the viewport). Tuning them separately lets you hit two design endpoints exactly (compute slope = `(maxPx − minPx) / (maxVwPx − minVwPx) × 100` for the vw, then back-solve the rem intercept).\n\nThe **accessibility** subtlety: a *pure* `vw` font size (`font-size: 5vw`) ignores browser zoom/user font-size for the fluid portion and can fail WCAG 1.4.4 (text must scale to 200%). Including a `rem` in the preferred term means user zoom still moves the value, and the MIN/MAX (in `rem`) give it room to grow. Always keep a `rem` component and rem-based bounds.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk through `repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`. Why each piece, including the inner min() and 1fr?",
+        "a": "This is the 'RAM' (Repeat, Auto, Minmax) pattern — a fully fluid grid with zero media queries.\n\n- `repeat(auto-fit, …)` tells Grid to create as many columns as fit, then **collapse** the empty tracks (vs `auto-fill`, which keeps phantom empty tracks). With `auto-fit`, items stretch to fill the row.\n- `minmax(BASE, 1fr)`: each column is at least `BASE` and grows to share leftover space equally (`1fr`). The `1fr` max is what makes them expand instead of leaving a ragged right edge.\n- `min(16rem, 100%)` as the BASE is the critical guard. If you wrote `minmax(16rem, 1fr)` on a 320px-wide phone, a single 16rem (256px) track plus gap could exceed the container and cause **horizontal overflow**. `min(16rem, 100%)` means 'aim for 16rem, but never wider than the container,' so on narrow screens the track shrinks to 100% and you get a clean single column.\n\nA senior follow-up: replace `1fr` with `minmax(0, 1fr)` if children have wide unbreakable content (long URLs, `<pre>`, images without `max-width`), because `1fr` has an implicit `min-width: auto` (=min-content) that can blow out the track.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you reach for container query units (cqi) over viewport units (vw), and what are the gotchas?",
+        "a": "Use **`cqi`/`cqb`** when an element should size relative to *its own container*, not the global viewport — i.e. for **reusable components** that appear in different-width slots (a card in a 300px sidebar vs the same card spanning a 900px main column). With `vw`, the card scales with the window even when its slot didn't change; with `cqi` it scales with the slot, which is what you actually want for component-driven design systems.\n\nGotchas:\n- Container units require an ancestor with `container-type: inline-size` (or `size`). If none exists, `cq*` units fall back to the **small viewport** (treated as the viewport), which can silently look like `vw` and confuse you.\n- `container-type: inline-size` establishes containment on the *inline* axis and lays out the container's children with the container's width as a fixed reference — it does **not** let the container's height depend on those children in a circular way; `container-type: size` adds block-axis containment and needs an explicit height.\n- You can't query an element by *itself*; the styles using `cqi` live on descendants of the container, not on the container element. A common fix is wrapping the component in a `.wrap { container-type: inline-size }` and putting `cqi` rules on the inner element.\n- Avoid putting `container-type` on huge ancestors unnecessarily — it creates a containment context and can subtly affect layout/sticky behavior.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Fluid hero: type, spacing, and height all scale (no media queries)",
+        "html": "<section class=\"hero\">\n  <div class=\"hero__inner\">\n    <p class=\"eyebrow\">Responsive Design</p>\n    <h1>Layouts that flow like water</h1>\n    <p class=\"lede\">Resize the preview. Nothing jumps &mdash; type, padding, and column width interpolate with the viewport.</p>\n    <a class=\"btn\" href=\"#\">Get started</a>\n  </div>\n</section>",
+        "css": ".hero {\n  min-block-size: clamp(18rem, 60dvh, 36rem);\n  display: grid;\n  place-items: center;\n  padding: clamp(1.5rem, 5vw, 5rem);\n  background: linear-gradient(135deg, #0b3d91, #1769ff);\n  color: white;\n}\n.hero__inner { inline-size: min(60ch, 100%); }\n.eyebrow {\n  text-transform: uppercase;\n  letter-spacing: 0.15em;\n  font-size: clamp(0.75rem, 0.5rem + 0.6vw, 0.9rem);\n  opacity: 0.85;\n  margin: 0 0 0.5rem;\n}\nh1 {\n  font-size: clamp(2rem, 1rem + 5vw, 4.5rem);\n  line-height: 1.05;\n  margin: 0 0 clamp(0.75rem, 2vw, 1.5rem);\n}\n.lede {\n  font-size: clamp(1rem, 0.9rem + 0.6vw, 1.35rem);\n  line-height: 1.5;\n  margin: 0 0 clamp(1rem, 3vw, 2rem);\n}\n.btn {\n  display: inline-block;\n  background: white;\n  color: #0b3d91;\n  font-weight: 700;\n  text-decoration: none;\n  padding: clamp(0.6rem, 1.5vw, 0.9rem) clamp(1.2rem, 3vw, 2rem);\n  border-radius: 0.5rem;\n}",
+        "explanation": "Notice every size that should *feel* proportional is a `clamp()` with a `rem` floor (zoom-safe) and a `rem` ceiling (so it stops on huge screens). The hero height uses `60dvh` so mobile browser chrome doesn't cause jump/overflow. `min(60ch, 100%)` caps line length for readability while staying fluid. Resize and observe: no breakpoints, no jumps."
+      },
+      {
+        "title": "Fluid card grid + container-relative card internals",
+        "html": "<ul class=\"cards\">\n  <li class=\"cardwrap\"><article class=\"card\"><h3>Fluid grid</h3><p>auto-fit + minmax with a min() guard.</p></article></li>\n  <li class=\"cardwrap\"><article class=\"card\"><h3>No breakpoints</h3><p>Columns appear as space allows.</p></article></li>\n  <li class=\"cardwrap\"><article class=\"card\"><h3>cqi inside</h3><p>Padding scales with the card, not the window.</p></article></li>\n  <li class=\"cardwrap\"><article class=\"card\"><h3>Readable</h3><p>Try a very narrow preview width.</p></article></li>\n</ul>",
+        "css": ".cards {\n  list-style: none;\n  margin: 0;\n  padding: clamp(1rem, 3vw, 2rem);\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));\n  gap: clamp(1rem, 2vw, 1.75rem);\n}\n.cardwrap { container-type: inline-size; }\n.card {\n  background: #f4f6fb;\n  border: 1px solid #d8deea;\n  border-radius: 0.75rem;\n  /* internals scale with the CARD width via cqi */\n  padding: clamp(0.9rem, 6cqi, 1.6rem);\n}\n.card h3 {\n  margin: 0 0 0.4em;\n  font-size: clamp(1.05rem, 8cqi, 1.4rem);\n}\n.card p {\n  margin: 0;\n  color: #46506a;\n  font-size: clamp(0.9rem, 5cqi, 1.05rem);\n}",
+        "explanation": "Two layers of fluidity. The grid uses the RAM pattern so the *number of columns* is fluid (no media queries). Inside, each card is a query container (`container-type: inline-size`) and its padding/type use `cqi`, so a card sitting alone (wide) gets generous spacing while a card in a 4-up row (narrow) tightens up automatically. The `min(15rem, 100%)` prevents overflow on phones."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using pure viewport units for font size, e.g. `font-size: 4vw`. Text becomes tiny on phones, huge on monitors, and ignores user zoom (WCAG 1.4.4 fail).",
+        "fix": "Always wrap in `clamp()` with a `rem` floor/ceiling and keep a `rem` term in the preferred value: `clamp(1rem, 0.9rem + 0.8vw, 1.5rem)`. The rem keeps it zoom-responsive and bounded."
+      },
+      {
+        "mistake": "`grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr))` causes horizontal scroll on small screens because a 16rem track + gap exceeds the viewport.",
+        "fix": "Guard the minimum with `min()`: `minmax(min(16rem, 100%), 1fr)`. Now the track can shrink to fit the container on narrow screens."
+      },
+      {
+        "mistake": "Flex/Grid children with long content (URLs, code, images) overflow their track even with `1fr`, because flex/grid items have an implicit `min-width: auto` (= min-content).",
+        "fix": "Set `min-width: 0` on flex items (or `minmax(0, 1fr)` on grid tracks), and give media `max-width: 100%`. This lets the item shrink below its content size."
+      },
+      {
+        "mistake": "Using `100vw` for full-bleed sections, which is wider than the viewport when a vertical scrollbar is present (classic-scrollbar OSes), causing horizontal overflow.",
+        "fix": "Prefer `width: 100%` on the body flow, or for true full-bleed use a margin-trick / `100dvw` cautiously, or `margin-inline: calc(50% - 50vw)` only after testing with scrollbars. Set `overflow-x: clip` on a wrapper as a safety net."
+      }
+    ],
+    "performance": "Fluid layout is overwhelmingly a **layout (reflow)** concern, not a paint or composite one. The good news: `clamp()`, `min()`, `max()`, viewport units, `fr`, and intrinsic sizing all resolve during the normal layout pass — they don't add a separate animation cost or force JS. Replacing a stack of media queries with `clamp()` typically *reduces* total CSS and the number of style recalculations the browser must do on resize.\n\nWhat *does* cost: continuous resizing (dragging the window, or address-bar show/hide on mobile changing `dvh`) reflows the affected subtree on every frame. This is normal and cheap for a few elements but can stutter if thousands of nodes depend on a viewport/container unit. Container queries add a containment context per `container-type` element; that's cheap, but creating thousands of containers (e.g. one per list row) gives the engine more contexts to track — measure before going wild.\n\nAvoid *animating* layout-affecting fluid values where possible. `transition: font-size` or transitioning width/clamp values triggers layout every frame; prefer `transform: scale()` (composited) for motion. For genuinely large grids, virtualization beats fluidity for scroll perf.\n\nMeasure with DevTools Performance panel (look for long 'Layout'/'Recalculate Style' bars during resize), and the Layout Shift overlay to confirm fluid sizing isn't causing CLS. `content-visibility: auto` on offscreen sections keeps reflow scoped."
+,
+    "browserCompat": "All the core fluid primitives are **Baseline / widely available** in 2026: `clamp()`, `min()`, `max()`, `calc()`, viewport units (`vw/vh/vmin/vmax`), logical viewport units (`vi/vb`), CSS Grid `fr`/`minmax()`/`auto-fit`/`auto-fill`, and intrinsic sizing (`min-content`, `max-content`, `fit-content()`) work across all current evergreen browsers — no prefixes needed. Treat them as safe defaults.\n\n**Dynamic viewport units** (`dvh`, `svh`, `lvh`, and `dvi`/`dvb` etc.) reached Baseline around 2023; they're broadly supported now but on very old mobile Safari you may want a `vh` fallback line before the `dvh` line (cascade fallback). The original mobile-Safari pain — `100vh` including/excluding the URL bar — is exactly what `dvh`/`svh` fix.\n\n**Container queries** and **container query units** (`@container`, `cqi/cqb/cqw/cqh`) became Baseline in 2023 and are dependable in 2026, including Safari. The one quirk: if no ancestor has `container-type`, `cq*` units resolve against the small viewport rather than erroring, so a missing container looks like silent `vw` behavior. As always, verify edge cases on caniuse rather than trusting memory; don't ship pure-`vw` typography without `clamp()` because the *accessibility* failure (not browser support) bites you."
+,
+    "bestPractices": [
+      "Be fluid by default with clamp()/fr/intrinsic sizing; reserve @media and @container breakpoints for real layout reflows (column count, nav pattern), not for resizing every element.",
+      "Always keep a rem term and rem-based bounds inside clamp() for font-size so browser zoom and user font preferences still work (WCAG 1.4.4).",
+      "Guard grid minimums with min(): minmax(min(16rem, 100%), 1fr) prevents horizontal overflow on narrow screens.",
+      "Cap line length for readability with a ch-based max: inline-size: min(65ch, 100% - 2rem); margin-inline: auto.",
+      "Prefer logical units and properties (vi/vb, inline-size, margin-inline, padding-block) so layouts stay fluid across writing modes and RTL.",
+      "Use dvh/svh for full-height regions on mobile instead of vh to avoid jump/overflow from browser UI.",
+      "Add min-width: 0 (flex) or minmax(0, 1fr) (grid) when children contain unbreakable content to stop overflow.",
+      "Build a small set of fluid space/type tokens (CSS custom properties) once and reuse them, instead of scattering ad-hoc clamp() calls."
+    ],
+    "relatedConcepts": ["media-queries", "container-queries", "grid-container", "flex-container", "viewport-units", "css-functions", "logical-properties", "intrinsic-sizing"],
+    "exercises": [
+      "Convert a fixed three-card row (each card width: 320px) into a fluid RAM grid: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)) with a clamp()-based gap. Verify no horizontal scroll at 320px.",
+      "Build a fluid type scale: define --step--1 through --step-5 as clamp() custom properties that interpolate between a 360px and a 1280px design. Apply them to h1-h6 and body.",
+      "Take a card component and make its internal padding and heading size respond to the card's own width using container-type: inline-size and cqi. Drop the same card into a wide slot and a narrow slot to confirm it adapts.",
+      "Create a full-bleed hero whose height is clamp(20rem, 70dvh, 40rem) and whose content column is min(60ch, 100% - 2rem) centered. Test on a simulated phone with the address bar.",
+      "Refactor a stylesheet that has 5 media-query breakpoints for spacing into 2 breakpoints plus fluid clamp() spacing tokens, and diff the CSS size."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a fluid pricing section: a responsive grid of pricing cards that needs ZERO media queries. Cards must be at least ~16rem wide, fill the row, never overflow on a 320px phone, and the section's heading + the cards' padding must scale fluidly with viewport. The featured card should size its internals relative to its own width.",
+      "starterHtml": "<section class=\"pricing\">\n  <h2>Choose your plan</h2>\n  <ul class=\"plans\">\n    <li class=\"plan\"><h3>Starter</h3><p class=\"price\">$0</p><p>For tinkering.</p></li>\n    <li class=\"plan plan--featured\"><h3>Pro</h3><p class=\"price\">$12</p><p>For builders.</p></li>\n    <li class=\"plan\"><h3>Team</h3><p class=\"price\">$29</p><p>For squads.</p></li>\n  </ul>\n</section>",
+      "starterCss": ".pricing { padding: 2rem; }\n.pricing h2 { font-size: 2rem; }\n.plans {\n  list-style: none; margin: 0; padding: 0;\n  display: grid;\n  /* TODO: make this fluid + overflow-safe with no media queries */\n  grid-template-columns: repeat(3, 1fr);\n  gap: 1rem;\n}\n.plan { background: #f3f5fb; border-radius: 0.75rem; padding: 1.5rem; }\n.plan--featured { /* TODO: make internals scale with the card itself */ }",
+      "solution": ".pricing {\n  padding: clamp(1rem, 4vw, 3rem);\n}\n.pricing h2 {\n  font-size: clamp(1.5rem, 1rem + 2.5vw, 3rem);\n  margin: 0 0 clamp(1rem, 3vw, 2rem);\n}\n.plans {\n  list-style: none; margin: 0; padding: 0;\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));\n  gap: clamp(1rem, 2.5vw, 2rem);\n}\n.plan {\n  background: #f3f5fb;\n  border-radius: 0.75rem;\n  padding: clamp(1.1rem, 4vw, 2rem);\n}\n.plan--featured {\n  container-type: inline-size;\n  background: #0b3d91;\n  color: #fff;\n}\n.plan--featured .price {\n  font-size: clamp(1.75rem, 14cqi, 3rem);\n  font-weight: 800;\n}",
+      "hint": "The number of columns should come from auto-fit + minmax, and the inner min() is what stops the 16rem track from overflowing at 320px. For the featured card's self-relative sizing, you need container-type on the card and cqi inside it."
+    },
+    "cheatSheet": [
+      {"item": "clamp(MIN, Crem + Nvw, MAX)", "note": "Fluid value with a floor/ceiling; keep the rem term for zoom safety."},
+      {"item": "repeat(auto-fit, minmax(min(16rem,100%), 1fr))", "note": "The RAM pattern: fluid columns, no media queries, overflow-safe."},
+      {"item": "min(65ch, 100% - 2rem) + margin-inline: auto", "note": "Readable, centered, fluid text column."},
+      {"item": "min(16rem, 100%)", "note": "Generic 'aim for X but never overflow the container' guard."},
+      {"item": "clamp(20rem, 70dvh, 40rem)", "note": "Fluid full-height region that respects mobile browser UI."},
+      {"item": "container-type: inline-size + cqi", "note": "Make a component size relative to its own width, not the viewport."},
+      {"item": "minmax(0, 1fr)", "note": "Fix fr/flex tracks overflowing due to implicit min-width:auto."},
+      {"item": "min-width: 0 on flex items", "note": "Let flex children shrink below their content (long URLs, code)."},
+      {"item": "Use vi/vb, inline-size, padding-block", "note": "Logical equivalents keep fluidity correct in RTL / vertical writing modes."}
+    ],
+    "summary": "- **Fluid > fixed:** express size as proportions of available space (`%`, `fr`, `vw`, `cqi`) so the design interpolates at every width instead of only at breakpoints.\n- **`clamp(MIN, Crem + Nvw, MAX)`** is the workhorse — fluid in the middle, bounded at the edges; always keep a `rem` term so zoom/accessibility still work.\n- **RAM grid** `repeat(auto-fit, minmax(min(16rem,100%), 1fr))` gives a responsive, overflow-safe grid with zero media queries.\n- **Container query units (`cqi`)** make *components* fluid relative to their own slot — the modern upgrade over viewport-only thinking.\n- **Reserve breakpoints** for real layout reflows; let fluid primitives handle the in-between widths.\n- **Watch the traps:** pure `vw` type, unguarded `minmax(16rem,1fr)`, implicit `min-width:auto` overflow, and `100vh`/`100vw` mobile/scrollbar quirks (use `dvh`)."
+  },
+  "demos": ["clamp-calc", "responsive-preview"]
+}

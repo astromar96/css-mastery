@@ -1,0 +1,176 @@
+{
+  "id": "aspect-ratio",
+  "category": "advanced",
+  "title": "aspect-ratio",
+  "icon": "🖼️",
+  "level": "intermediate",
+  "summary": "Lock a box's width-to-height proportion declaratively, killing the padding-top hack and preventing layout shift.",
+  "tags": ["aspect-ratio", "responsive", "layout", "images", "cls", "intrinsic-sizing"],
+  "sections": {
+    "definition": "`aspect-ratio` is a CSS property that tells a box what proportion to keep between its width and its height. You give it a ratio like `16 / 9`, and if only one dimension is known the browser computes the other so the box keeps that shape.\n\nIn plain terms: \"however wide this element ends up, make it 16/9 of that tall.\" It works on both replaced elements (images, videos) and ordinary boxes (divs, sections).\n\nMore precisely, `aspect-ratio` contributes a *preferred* ratio that participates in the sizing algorithm. It is not an iron law: it only applies to the axis whose size is `auto`. If both width and height are explicitly set, the ratio is ignored. If an element has content that pushes it bigger than the ratio would allow, the default behavior can let it overflow — unless you constrain it with `min-height: 0` or `overflow`.\n\nSo think of `aspect-ratio` as a constraint that fills in the *missing* dimension, deferring to explicit sizes and (by default) to content that doesn't fit."
+  ,
+    "whyItExists": "Before `aspect-ratio`, keeping a responsive box at a fixed proportion required the infamous **padding hack**: an outer box with `padding-top: 56.25%` (because `9 / 16 = 0.5625`) and an absolutely positioned child stretched to fill it. It worked because percentage padding resolves against the *containing block's width*, but it was unintuitive, broke `box-sizing` reasoning, needed a wrapper element, and was a top source of layout-shift bugs.\n\nThe bigger pain was images and embeds: a browser didn't know an image's dimensions until it downloaded, so reserving space was impossible, producing Cumulative Layout Shift (CLS) as media popped in. People shipped fixed-height containers, JS measurers, or the padding hack everywhere.\n\n`aspect-ratio` solves all of this declaratively in one line, no wrapper, no magic percentages. Combined with the `width`/`height` HTML attributes on `<img>` (which browsers now map to a default `aspect-ratio`), it makes reserving correct space the easy path."
+  ,
+    "howItWorks": "`aspect-ratio` feeds the box's *preferred aspect ratio* into the standard sizing machinery. The resolution order roughly is:\n\n- If a dimension is given explicitly (e.g. `width: 300px`), that dimension wins and the *other* axis (if `auto`) is derived from the ratio.\n- If both axes are `auto`, the element first establishes a size from its normal rules (block width fills the container; the cross axis would normally be content height), then the ratio fills in the auto axis based on the resolved one.\n- If both width and height are explicit, `aspect-ratio` is ignored entirely.\n\nKey mechanics to internalize:\n\n1. **Content can override it.** The used `min-height` of a block defaults to `auto`, so if content is taller than the ratio computes, the box grows and the ratio is effectively broken. Add `min-height: 0` (or `overflow: auto/hidden`) to enforce the ratio strictly.\n2. **Replaced elements vs. boxes differ.** For `<img>`, the *natural* ratio is already known once loaded; `aspect-ratio: auto` keeps that natural ratio. The two-value form `aspect-ratio: auto 16 / 9` means: use natural ratio if available, otherwise fall back to 16/9.\n3. **Percentages and flex/grid interplay.** In flex/grid, `aspect-ratio` works off the resolved main/cross sizes. A flex item with `align-items: stretch` may have its cross size forced by the container, which overrides the ratio.\n4. **It's a layout property.** Changing it triggers a reflow of the box and its descendants, just like changing width/height."
+  ,
+    "syntax": [
+      {
+        "caption": "All the forms of the aspect-ratio property",
+        "lang": "css",
+        "code": "/* single ratio */\n.box { aspect-ratio: 16 / 9; }\n\n/* a unitless number is read as <number> / 1 */\n.square { aspect-ratio: 1; }      /* same as 1 / 1 */\n.wide   { aspect-ratio: 2; }      /* 2 / 1 */\n\n/* keyword: use the element's natural ratio (default for images) */\n.media { aspect-ratio: auto; }\n\n/* two-value form: natural ratio if known, else fall back */\n.thumb { aspect-ratio: auto 4 / 3; }\n\n/* the global initial value */\n.reset { aspect-ratio: auto; }"
+      },
+      {
+        "caption": "Enforcing the ratio when content might overflow",
+        "lang": "css",
+        "code": ".card {\n  aspect-ratio: 4 / 3;\n  /* default min-height:auto lets content stretch the box taller.\n     pin it so the ratio is authoritative: */\n  min-height: 0;\n  overflow: auto;        /* or hidden, depending on design */\n}\n\n/* an image that should fill an aspect-ratioed box without\n   distorting its own pixels: */\n.card img {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n}"
+      },
+      {
+        "caption": "Reserving image space via HTML attributes (no CSS ratio needed)",
+        "lang": "html",
+        "code": "<!-- Browsers compute aspect-ratio: 800 / 600 from these\n     attributes and reserve space before load, killing CLS. -->\n<img src=\"photo.jpg\" width=\"800\" height=\"600\" alt=\"\" />\n\n<!-- Pair with responsive width in CSS; height stays proportional: -->\n<style>\n  img { max-width: 100%; height: auto; }\n</style>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "aspect-ratio",
+        "values": "auto | <ratio> | auto && <ratio>",
+        "description": "The property itself. Sets the preferred width-to-height ratio applied to whichever axis is auto."
+      },
+      {
+        "name": "<ratio>",
+        "values": "<number [0,∞]> [ / <number [0,∞]> ]?",
+        "description": "Two numbers separated by '/'. The second defaults to 1, so '2' means '2 / 1'. Spaces around '/' are optional."
+      },
+      {
+        "name": "auto (keyword)",
+        "values": "auto",
+        "description": "Replaced elements use their natural/intrinsic ratio; non-replaced boxes have no preferred ratio. The initial value."
+      },
+      {
+        "name": "auto <ratio> (two-value)",
+        "values": "auto 16 / 9",
+        "description": "For replaced elements: use natural ratio when available, otherwise the given ratio. Order of the two tokens is irrelevant."
+      },
+      {
+        "name": "object-fit (partner)",
+        "values": "fill | contain | cover | none | scale-down",
+        "description": "Not part of aspect-ratio, but the companion that decides how media fills a ratio-locked box without distortion."
+      },
+      {
+        "name": "min-height: 0 (partner)",
+        "values": "0 | <length> | auto",
+        "description": "Overrides the default min-height:auto so tall content cannot break the ratio; makes aspect-ratio authoritative."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Width is known -> height is derived from the ratio (16/9)",
+        "ascii": "aspect-ratio: 16 / 9;  width: 320px (height auto)\n\n  width = 320px\n  +----------------------------------+\n  |                                  |\n  |                                  |  height = 320 * 9/16\n  |             16 : 9               |         = 180px\n  |                                  |\n  +----------------------------------+\n\n  ratio fills the AUTO axis (height) from the KNOWN axis."
+      },
+      {
+        "caption": "Content taller than the ratio: default vs min-height:0",
+        "ascii": "default (min-height: auto)        with min-height: 0\n\n  +----------------+                +----------------+\n  | text line 1    |                | text line 1    |\n  | text line 2    |  box GROWS     | text line 2 (..|  ratio HELD\n  | text line 3    |  past ratio    +----------------+  overflow\n  | text line 4    |                  (line 3,4 clip /  scrolls)\n  +----------------+\n   ratio broken                      ratio authoritative"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `aspect-ratio: 16 / 9` do, and what happens if you also set both `width` and `height`?",
+        "a": "It declares a preferred 16:9 width-to-height ratio. The browser applies it to whichever axis is `auto`: set the width and height is computed, or set the height and width is computed. \n\nIf you set **both** `width` and `height` explicitly, `aspect-ratio` is **ignored** — explicit sizes always win. The property only ever fills in a *missing* (auto) dimension; it never overrides a dimension you stated directly.",
+        "level": "junior"
+      },
+      {
+        "q": "Why did people use `padding-top: 56.25%` before `aspect-ratio`, and what's the modern replacement?",
+        "a": "Percentage padding (and margin) resolves against the **containing block's width**, even for vertical padding. So `padding-top: 56.25%` reserves a height equal to 56.25% of the width — and 9/16 = 0.5625 — giving a 16:9 box that scales with width. An absolutely positioned child then filled that reserved area.\n\nIt worked but needed a wrapper, abused padding semantics, and was error-prone. The modern replacement is simply `aspect-ratio: 16 / 9` on the element directly — no wrapper, no magic number, and it works on the element itself rather than a parent. Use the padding hack today only if you must support a very old browser without `aspect-ratio` (extremely rare in 2026).",
+        "level": "mid"
+      },
+      {
+        "q": "An element has `aspect-ratio: 1 / 1` but renders taller than wide. Why, and how do you fix it?",
+        "a": "Because `aspect-ratio` is overridden by content. The used **`min-height` defaults to `auto`** for block boxes, which means the box can never be shorter than its content. If the content is taller than the square would be, the box grows and the ratio is silently broken.\n\nFixes, depending on intent:\n- `min-height: 0` lets the box honor the ratio and the content overflows (combine with `overflow: hidden/auto`).\n- `overflow: auto` or `hidden` also constrains it in many cases.\n- If the content genuinely needs the space, the ratio is the wrong tool — reconsider the design.\n\nThe staff-level point: `aspect-ratio` is a *preference* slotted into the sizing algorithm, and content-based minimums sit higher in the precedence chain. Knowing that ordering (explicit size > content min-size > aspect-ratio) is the real answer.",
+        "level": "senior"
+      },
+      {
+        "q": "How do `aspect-ratio` on `<img>` and the `width`/`height` HTML attributes interact, and what's the CLS implication?",
+        "a": "Modern browsers map an `<img>`'s `width` and `height` **attributes** to a default `aspect-ratio` in the UA stylesheet (roughly `aspect-ratio: attr(width) / attr(height)`). That lets the browser reserve correctly proportioned space **before the image bytes arrive**, eliminating layout shift (CLS) when you also set `max-width: 100%; height: auto` in CSS.\n\nPrecedence: an explicit CSS `aspect-ratio` overrides the attribute-derived one. The keyword `auto` says \"use the image's natural ratio once known.\" The two-value form `aspect-ratio: auto 4 / 3` means \"use natural ratio if/when available, otherwise 4/3\" — handy for placeholders before load.\n\nSenior nuance: if you set `height: auto` in CSS without the attributes (or with a conflicting CSS ratio), you can reintroduce CLS or distortion. Always provide intrinsic dimensions via attributes (or a matching CSS ratio) and let `object-fit` handle any mismatch.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Responsive 16:9 video card with no wrapper",
+        "html": "<figure class=\"video\">\n  <div class=\"frame\">PLAY ▶</div>\n  <figcaption>16:9 stays locked at any width</figcaption>\n</figure>",
+        "css": ".video { max-width: 480px; margin: 0; font-family: system-ui; }\n.frame {\n  aspect-ratio: 16 / 9;\n  display: grid;\n  place-items: center;\n  background: linear-gradient(135deg, #1e293b, #0f172a);\n  color: #38bdf8;\n  font-size: 1.5rem;\n  border-radius: 12px;\n}\n.video figcaption { margin-top: .5rem; color: #475569; font-size: .85rem; }",
+        "explanation": "Resize the preview and the `.frame` keeps a perfect 16:9 with a single line — no padding hack, no absolutely positioned child. Because `width` fills the container and `height` is `auto`, the ratio derives the height. `display: grid; place-items: center` centers the label without affecting the ratio since the content is small enough to fit."
+      },
+      {
+        "title": "Square image grid with object-fit cover",
+        "html": "<ul class=\"grid\">\n  <li><img src=\"https://picsum.photos/id/1015/600/400\" alt=\"\"></li>\n  <li><img src=\"https://picsum.photos/id/1025/400/600\" alt=\"\"></li>\n  <li><img src=\"https://picsum.photos/id/1035/500/500\" alt=\"\"></li>\n  <li><img src=\"https://picsum.photos/id/1043/700/300\" alt=\"\"></li>\n</ul>",
+        "css": ".grid {\n  list-style: none; padding: 0; margin: 0;\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));\n  gap: 8px;\n}\n.grid img {\n  aspect-ratio: 1 / 1;   /* force every cell square */\n  width: 100%;\n  height: auto;          /* derived from the ratio */\n  object-fit: cover;     /* crop, don't distort */\n  border-radius: 8px;\n  display: block;\n}",
+        "explanation": "Source images have wildly different natural ratios (3:2, 2:3, 1:1, 7:3) yet every thumbnail is a clean square. `aspect-ratio: 1 / 1` overrides each image's natural ratio for the *box*, while `object-fit: cover` crops the pixels so nothing stretches. This is the canonical pattern for uniform media grids."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Setting both `width` and `height` and expecting `aspect-ratio` to still apply.",
+        "fix": "Leave one axis `auto`. `aspect-ratio` only fills in the missing dimension; if both are explicit it is ignored. Set just `width` (or just `height`) and let the ratio compute the other."
+      },
+      {
+        "mistake": "The ratio 'breaks' because content makes the box taller than expected.",
+        "fix": "Block boxes have `min-height: auto`, so content can outgrow the ratio. Add `min-height: 0` and/or `overflow: hidden|auto` to make the ratio authoritative, or rethink whether the content actually fits."
+      },
+      {
+        "mistake": "Writing the ratio backwards, e.g. `aspect-ratio: 9 / 16` for a widescreen video.",
+        "fix": "The order is width / height. Widescreen is `16 / 9` (wider than tall). `9 / 16` is portrait. Remember: bigger-number-first means landscape."
+      },
+      {
+        "mistake": "Relying on CSS `aspect-ratio` for images but omitting `width`/`height` attributes, then seeing CLS before load.",
+        "fix": "Always put intrinsic `width`/`height` attributes on `<img>` (browsers derive a default ratio) so space is reserved before bytes arrive. Use CSS `aspect-ratio` for boxes/placeholders, not as a substitute for image attributes."
+      },
+      {
+        "mistake": "Forgetting `object-fit` so the image distorts to fill a non-matching ratio box.",
+        "fix": "When the box ratio differs from the image's natural ratio, add `object-fit: cover` (crop) or `contain` (letterbox) plus `width:100%; height:100%` so pixels aren't stretched."
+      }
+    ],
+    "performance": "`aspect-ratio` is a **layout (reflow) property**: it participates in computing box geometry, so changing it dirties layout for the element and its subtree, just like changing `width` or `height`. Setting it statically costs nothing extra at paint time; animating or toggling it per frame is as expensive as animating width/height and should be avoided in hot paths — prefer `transform: scale()` for animated resizing.\n\nThe headline performance *win* is on the metric side: reserving correct space (via `aspect-ratio` or `<img width/height>`) is one of the cheapest, highest-leverage ways to drive **Cumulative Layout Shift (CLS) to zero**, because content below media no longer jumps when assets load. That improves Core Web Vitals and perceived performance directly.\n\nHow to measure: use the browser DevTools **Performance** panel and look for 'Layout Shift' events, or the **Lighthouse**/PageSpeed CLS score, or the Web Vitals extension. To verify a specific box, set the ratio, throttle the network, and confirm no shift occurs as images stream in. There is no measurable downside to declaring static ratios; the only cost is the same reflow you'd pay for any explicit sizing."
+  ,
+    "browserCompat": "`aspect-ratio` is **Baseline: widely available** — supported in Chrome/Edge 88+, Firefox 89+, and Safari 15+ (2021), so as of 2026 it's safe to use without prefixes in any evergreen target. The UA mapping of `<img width/height>` attributes to a default `aspect-ratio` is likewise broadly shipped.\n\nNotable points: the **two-value `auto <ratio>` form** landed slightly later than the single-ratio form, so if you target unusually old engines, verify it (check caniuse). Very early implementations had quirks with `aspect-ratio` inside flex/grid items where the container's stretch alignment overrode the ratio — modern browsers follow the spec consistently now, but if a flex/grid item ignores its ratio, check `align-items`/`align-self: stretch` and the cross-axis sizing first.\n\nMobile Safari behaves in line with desktop Safari from 15 onward. For the rare legacy fallback, the `padding-top` percentage hack still works everywhere and can be layered behind an `@supports (aspect-ratio: 1)` query. When in doubt about a specific edge, confirm on caniuse rather than assuming."
+  ,
+    "bestPractices": [
+      "Use `aspect-ratio` instead of the padding-top hack for any proportional box — it's one line, needs no wrapper, and is widely supported.",
+      "Always add intrinsic `width`/`height` attributes to `<img>`/`<video>` so the browser reserves space pre-load and CLS stays at zero; CSS `aspect-ratio` complements, not replaces, this.",
+      "Pair a ratio-locked media box with `object-fit: cover` (or `contain`) and `width:100%; height:100%` so images crop instead of distort.",
+      "When content might exceed the ratio, decide explicitly: add `min-height: 0` + `overflow` to enforce the ratio, or accept growth — don't leave it ambiguous.",
+      "Set the ratio on the axis you don't control: leave width to the layout and let the ratio derive height (or vice versa); never set both width and height with a ratio.",
+      "Prefer `aspect-ratio: auto 4 / 3` for images that have a known natural ratio but need a placeholder fallback before load.",
+      "Don't animate `aspect-ratio` frame-by-frame; use `transform: scale()` for animated resizing to stay off the layout thread.",
+      "Write ratios width-first (`16 / 9` = landscape) and add a comment when the number isn't self-evident."
+    ],
+    "relatedConcepts": ["box-model", "object-fit", "flex-container", "grid-template", "intrinsic-sizing", "responsive-images"],
+    "exercises": [
+      "Convert a legacy `padding-top: 56.25%` responsive video embed (wrapper + absolutely positioned iframe) into a single-element `aspect-ratio: 16 / 9` solution and confirm it looks identical at multiple widths.",
+      "Build a 4-column responsive image grid where every thumbnail is a perfect 1:1 square regardless of source dimensions, using `aspect-ratio` and `object-fit: cover`.",
+      "Create a card with `aspect-ratio: 4 / 3` whose text content is intentionally too long; demonstrate the ratio breaking, then fix it with `min-height: 0` and `overflow: auto`.",
+      "Make an `<img>` reserve correct space before it loads: throttle the network in DevTools, verify zero layout shift using the Performance panel with and without `width`/`height` attributes.",
+      "Use the two-value form `aspect-ratio: auto 3 / 2` on an image and show how it falls back to 3/2 before the image's natural ratio is known, then snaps to natural once loaded.",
+      "Place an element with `aspect-ratio: 2 / 1` as a flex item with `align-items: stretch` and explain/observe why the ratio is overridden, then fix it with `align-self: flex-start`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive 'hero media' block that stays 21:9 (cinematic ultrawide) on wide screens, never gets taller than 60vh, fills its width, and shows a background image cropped (not stretched). The overlay caption must stay vertically centered.",
+      "starterHtml": "<section class=\"hero\">\n  <img class=\"hero__img\" src=\"https://picsum.photos/id/1018/1600/900\" alt=\"\">\n  <div class=\"hero__caption\">Cinematic Hero</div>\n</section>",
+      "starterCss": ".hero {\n  position: relative;\n  /* TODO: lock the cinematic ratio + height cap */\n}\n.hero__img {\n  /* TODO: fill the box, crop don't distort */\n}\n.hero__caption {\n  position: absolute;\n  color: white;\n  font: 700 2rem system-ui;\n  /* TODO: center it */\n}",
+      "solution": ".hero {\n  position: relative;\n  aspect-ratio: 21 / 9;\n  max-height: 60vh;\n  width: 100%;\n  overflow: hidden;\n  border-radius: 16px;\n}\n.hero__img {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  display: block;\n}\n.hero__caption {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  color: white;\n  font: 700 2rem system-ui;\n  text-shadow: 0 2px 8px rgba(0,0,0,.6);\n}",
+      "hint": "Lock the ratio on the section, cap with `max-height`, fill the image with `width/height:100%` + `object-fit: cover`, and center the caption by giving it `inset: 0` and `display: grid; place-items: center`."
+    },
+    "cheatSheet": [
+      {"item": "aspect-ratio: 16 / 9;", "note": "Landscape video box; height derived from width."},
+      {"item": "aspect-ratio: 1;", "note": "Square — a bare number is N / 1."},
+      {"item": "aspect-ratio: auto;", "note": "Initial value; images use natural ratio, boxes have none."},
+      {"item": "aspect-ratio: auto 4 / 3;", "note": "Natural ratio if known, else 4/3 (placeholder fallback)."},
+      {"item": "min-height: 0;", "note": "Make the ratio win over tall content."},
+      {"item": "width:100%; height:100%; object-fit:cover;", "note": "Fill a ratio box with media, cropping not stretching."},
+      {"item": "<img width=\"800\" height=\"600\">", "note": "Reserves space pre-load -> zero CLS; CSS ratio overrides it."},
+      {"item": "Both width + height set => ratio ignored", "note": "Leave one axis auto for the ratio to apply."}
+    ],
+    "summary": "- `aspect-ratio: W / H` locks a box's proportions in one line — no padding-top hack, no wrapper.\n- It only fills the **auto** axis; explicit width *and* height makes it inert.\n- Content can outgrow it because `min-height: auto` wins — use `min-height: 0` + `overflow` to enforce.\n- For images, pair with intrinsic `width`/`height` attributes (kills CLS) and `object-fit: cover` (no distortion).\n- `auto <ratio>` gives a fallback before a replaced element's natural ratio is known.\n- Baseline widely available since 2021; safe everywhere evergreen in 2026."
+  },
+  "demos": ["aspect-object"]
+}

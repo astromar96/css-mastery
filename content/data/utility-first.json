@@ -1,0 +1,193 @@
+{
+  "id": "utility-first",
+  "category": "architecture",
+  "title": "Utility-First CSS",
+  "icon": "🛠️",
+  "level": "intermediate",
+  "summary": "Compose UIs from tiny single-purpose classes in markup instead of writing bespoke semantic stylesheets per component.",
+  "tags": ["utility-first", "tailwind", "atomic-css", "css-architecture", "design-tokens", "specificity", "maintainability"],
+  "sections": {
+    "definition": "Utility-first CSS is an architectural approach where you build interfaces by composing many small, single-purpose classes directly in your markup — `class=\"flex items-center gap-4 p-6 rounded-lg shadow\"` — instead of authoring a hand-written, semantically-named rule (`.card { ... }`) for every component.\n\nEach utility does exactly one thing and is named after what it does, not what it means: `.p-4` sets `padding`, `.text-center` sets `text-align: center`, `.flex` sets `display: flex`. There is no `.card`, `.btn`, or `.sidebar` in the stylesheet — those abstractions live in your component layer (a React component, a Vue SFC, a Rails partial) where reuse already belongs.\n\nThis is the same idea as **atomic CSS** (Yahoo's ACSS, ~2013) and was popularized at scale by **Tailwind CSS**. The defining property: the stylesheet stops growing per feature. You write the utility *once* (or it's generated for you) and reuse it across thousands of markup sites, so CSS size flattens out instead of climbing linearly with every new component.\n\nContrast it with the dominant prior model, **semantic / component CSS** (BEM, CSS Modules), where every block of markup gets a meaningful class and a matching rule in a `.css` file. Utility-first inverts that: meaning lives in the HTML/component, presentation lives in reusable atoms."
+  ,
+    "whyItExists": "The problem utility-first solves is **stylesheet entropy**. In a semantic codebase, every new component adds new selectors. The CSS file grows monotonically, nobody dares delete rules (which selector is safe to remove?), specificity wars escalate (`.sidebar .nav a.active` to beat an earlier rule), and you accumulate dead CSS you can't detect. Naming becomes a tax: developers stall inventing `.card__media-wrapper--featured` and bikeshed BEM conventions.\n\nThe before/after is concrete. **Before (semantic):** to style a new promo banner you context-switch to a `.css` file, invent a class, write 8 declarations, manage where it sits in the cascade, and pray you didn't collide with an existing selector. Six months later nobody knows if `.promo-inner` is still used. **After (utility-first):** you stay in the markup, type `flex items-center justify-between p-4 bg-amber-100`, and ship. Deleting the component deletes its styles automatically — there is no orphaned rule because there was never a bespoke rule.\n\nThe second motivation is **a built-in design system**. Utilities are generated from a constrained token scale: spacing is `p-1 p-2 p-4 p-8` (a 4/8px ramp), colors are `text-slate-700`, type is `text-sm text-lg`. You can't type `padding: 13px` by accident, so the UI stays consistent without policing. The scale *is* the design system, enforced by what classes exist.\n\nThe third is **performance and confidence at scale**. Because utilities are reused, the shipped CSS plateaus (a large Tailwind app commonly ships <15KB gzipped after purging unused classes). And because each class is global and immutable, editing one component's markup can never break another component's appearance — the dreaded 'I changed one CSS rule and three unrelated pages broke' failure mode disappears."
+  ,
+    "howItWorks": "Mechanically, utility-first is ordinary CSS — there is no new browser feature. The system is built from three moving parts: a constrained set of generated class rules, the cascade/specificity rules that make those classes predictable, and (in modern toolchains) a build step that emits only the utilities you actually use.\n\n1. **Single-property rules with flat specificity.** Each utility is one class selector: `.p-4 { padding: 1rem; }`. Every utility therefore has identical specificity `(0,1,0)`. With equal specificity, the cascade falls back to **source order** — the rule that appears later in the stylesheet wins. Frameworks exploit this: they emit utilities in a deterministic order so, e.g., `pt-0` reliably overrides an earlier `p-4` if it's defined later. This flat-specificity design is *the* reason utilities feel composable instead of fighting each other.\n\n2. **Generation from tokens.** Tools don't hand-write thousands of rules. They take a config (spacing scale, color palette, breakpoints) and a Cartesian product of (property × token) to *generate* classes: `m-0 … m-96`, `text-red-50 … text-red-950`, plus variants. Tailwind v4 reads tokens from CSS `@theme` custom properties and generates utilities at build time; older v3 used a JS config.\n\n3. **Variants via prefixes.** State and responsive behavior are encoded in the class name and compiled to real selectors/at-rules. `hover:bg-blue-600` becomes `.hover\\:bg-blue-600:hover { ... }`; `md:flex` becomes `@media (min-width:768px){ .md\\:flex{display:flex} }`; `dark:text-white` becomes a `.dark` ancestor or `@media (prefers-color-scheme)` rule. The colon is escaped in the actual selector — that's why DevTools shows `hover\\:bg-blue-600`.\n\n4. **Tree-shaking / purge.** The killer optimization: the build scans your source files for class-name strings and emits CSS **only** for classes that literally appear. A full utility set could be megabytes; after this content-scan you ship a few KB. The tradeoff is that class names must be statically discoverable — `class=\"text-${color}-500\"` produces nothing because the scanner sees a fragment, not a whole class.\n\n5. **Layering & overrides.** Modern frameworks use **cascade layers** (`@layer base, components, utilities;`) so utilities always beat component base styles regardless of source order, and so you can still write traditional component classes that utilities can override predictably."
+  ,
+    "syntax": [
+      {
+        "caption": "Composing a card with utility classes (no bespoke .card rule)",
+        "lang": "html",
+        "code": "<!-- Layout, spacing, color, type, radius, shadow — all composed inline -->\n<article class=\"flex items-center gap-4 p-6 bg-white rounded-xl shadow-md\">\n  <img class=\"w-16 h-16 rounded-full object-cover\" src=\"a.jpg\" alt=\"\">\n  <div class=\"min-w-0\">\n    <h3 class=\"text-lg font-semibold text-slate-900 truncate\">Ada Lovelace</h3>\n    <p class=\"text-sm text-slate-500\">Mathematician</p>\n  </div>\n  <button class=\"ml-auto px-3 py-1.5 text-sm font-medium\n                 text-white bg-blue-600 rounded-md\n                 hover:bg-blue-700 focus-visible:outline-2\">\n    Follow\n  </button>\n</article>"
+      },
+      {
+        "caption": "What the framework actually generates (real CSS)",
+        "lang": "css",
+        "code": "/* Each utility is ONE class -> identical specificity (0,1,0) */\n.flex        { display: flex; }\n.items-center{ align-items: center; }\n.gap-4       { gap: 1rem; }\n.p-6         { padding: 1.5rem; }\n.rounded-xl  { border-radius: 0.75rem; }\n\n/* Variants compile to escaped selectors / at-rules */\n.hover\\:bg-blue-700:hover { background-color: #1d4ed8; }\n\n@media (min-width: 768px) {\n  .md\\:flex { display: flex; }\n}\n\n/* Layers keep utilities winning over component base styles */\n@layer base, components, utilities;"
+      },
+      {
+        "caption": "Tailwind v4: define tokens in CSS, generate utilities, extract a component",
+        "lang": "css",
+        "code": "@import \"tailwindcss\";\n\n/* Tokens drive the generated utilities (the design system) */\n@theme {\n  --color-brand: oklch(0.62 0.19 256);\n  --spacing-7: 1.75rem;     /* enables p-7, m-7, gap-7, ... */\n  --radius-card: 0.875rem;  /* enables rounded-card */\n}\n\n/* When a utility cluster repeats, extract with @apply (use sparingly) */\n@layer components {\n  .btn-primary {\n    @apply px-4 py-2 rounded-md font-medium text-white bg-brand;\n    @apply hover:opacity-90 focus-visible:outline-2;\n  }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "utility class",
+        "values": "single-responsibility class, e.g. .p-4, .flex, .text-center",
+        "description": "Maps one (or a tight set of) CSS declarations to a class. Named for behavior, not meaning. Composed in markup; reused everywhere; specificity is always (0,1,0)."
+      },
+      {
+        "name": "design token",
+        "values": "spacing/color/type/radius scale values, e.g. --spacing-4, --color-blue-600",
+        "description": "The constrained inputs utilities are generated from. The token scale IS the design system; utilities are the typed, named API over it. See design-tokens lesson."
+      },
+      {
+        "name": "variant prefix",
+        "values": "hover:, focus:, focus-visible:, active:, disabled:, dark:, group-hover:, md:, lg:, motion-safe:",
+        "description": "Encodes state/responsive context in the class name. Compiles to a pseudo-class, ancestor selector, or @media/@container at-rule. Stackable: md:hover:bg-blue-700."
+      },
+      {
+        "name": "@apply",
+        "values": "@apply <utility> <utility> ...; (inside a normal rule)",
+        "description": "Inlines a utility's declarations into a custom class so you can extract a repeated cluster. Use sparingly — overuse recreates the semantic-CSS bloat you left behind."
+      },
+      {
+        "name": "content scan (purge)",
+        "values": "build-time glob of source files for class-name strings",
+        "description": "Emits CSS only for classes literally found in source. Shrinks output from MBs to KBs. Requires statically discoverable class names — no runtime string concatenation."
+      },
+      {
+        "name": "@layer (cascade layer)",
+        "values": "@layer base, components, utilities;",
+        "description": "Orders the framework's own rules so utilities reliably override component/base styles regardless of source position. See cascade-layers lesson."
+      },
+      {
+        "name": "arbitrary value",
+        "values": "[value] bracket syntax, e.g. top-[117px], grid-cols-[1fr_2fr], bg-[#1da1f2]",
+        "description": "Escape hatch for one-off values not on the token scale. Compiles to a generated class. Use rarely — every arbitrary value is a small crack in the design system."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Semantic vs utility-first: where meaning and presentation live",
+        "ascii": "SEMANTIC (BEM / CSS Modules)        UTILITY-FIRST\n----------------------------        --------------------------\nHTML:                               HTML:\n  <div class=\"card\">                  <div class=\"flex p-6\n    <h3 class=\"card__title\">                rounded-xl shadow\">\n                                        <h3 class=\"text-lg\n CSS (grows per component):                  font-semibold\">\n  .card { ...8 lines... }           CSS (generated once, reused):\n  .card__title { ... }                .flex{display:flex}\n  .card__title--big { ... }           .p-6{padding:1.5rem}\n                                      .rounded-xl{...}\n  ^ meaning in CSS                    ^ meaning in HTML/component\n    presentation in CSS                 presentation reused"
+      },
+      {
+        "caption": "CSS bytes shipped as features grow (the plateau effect)",
+        "ascii": "CSS\nsize\n  |                         .--- semantic (linear growth)\n  |                    .--''\n  |               .--''\n  |          .--''\n  |     .--''        ____________ utility-first (plateaus:\n  |  .-'      ______/             new features reuse classes)\n  |_/_______/____________________________________\n  +------------------------------------------> features\n         early on utility set looks 'bigger', then flattens"
+      },
+      {
+        "caption": "Chrome DevTools Styles pane on a utility-built element",
+        "ascii": "+--- Elements ----------------------------------------+\n| <button class=\"px-3 py-1.5 bg-blue-600 hover:..\">  |\n+--- Styles -----------------------------+ Computed ---+\n| element.style {                        }  padding-l 12|\n|                                           padding-r 12|\n| .bg-blue-600 {                            background  |\n|   background-color: #2563eb;              ...         |\n| }                              utilities.css:204       |\n| .px-3 {  padding-left: .75rem;                         |\n|          padding-right:.75rem; } utilities.css:88      |\n| .hover\\:bg-blue-700:hover {     <- :hov forced state   |\n|   background-color:#1d4ed8; }   utilities.css:512      |\n| [ :hov ][ .cls ][ +  ]  <- toggle states / add class  |\n+-------------------------------------------------------+\n  Each class = its own rule block; flat specificity."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is utility-first CSS and how does it differ from BEM?",
+        "a": "**Utility-first** builds UI by composing many single-purpose classes in markup (`flex p-4 text-center`); each class maps to essentially one declaration and is named for *behavior*. **BEM** is semantic: every block of markup gets a meaningful class (`card__title--featured`) backed by a hand-written rule.\n\nKey differences:\n- **Where meaning lives:** BEM puts meaning in the CSS class names; utility-first puts meaning in the component/markup and keeps CSS presentational.\n- **Stylesheet growth:** BEM's CSS grows with every component; utility CSS plateaus because classes are reused.\n- **Specificity:** every utility is `(0,1,0)`, so the cascade reduces to source order — no specificity wars. BEM keeps specificity flat *by convention*, which can erode.\n- **Deletion safety:** deleting utility-styled markup deletes its styles automatically; BEM accumulates orphan rules you're scared to remove.\n\nThey solve the same maintainability problem from opposite directions.",
+        "level": "junior"
+      },
+      {
+        "q": "If every utility class has the same specificity, why does `pt-0` reliably override `p-4`, and how do frameworks make that deterministic?",
+        "a": "Because all single-class utilities share specificity `(0,1,0)`, the cascade tie-breaks on **source order** — the rule defined *later* in the stylesheet wins. So whether `pt-0` beats `p-4` depends entirely on which rule the framework emits later, not on the order you wrote the classes in the `class` attribute (attribute order is irrelevant to the cascade).\n\nFrameworks make this deterministic by **generating utilities in a fixed, intentional order** (and by grouping them in **cascade layers**, e.g. `@layer utilities`). Tailwind orders so that more-specific spacing utilities (`pt-*`) come after the shorthand (`p-*`), so the targeted one wins. The senior insight: this is also a footgun — two *conflicting* utilities of the same category (`block` vs `flex`, or `mt-2` vs `mt-4`) resolve by generated order, so putting both on an element is a bug the framework can't catch. Use a linter (e.g. the Tailwind class-conflict rule / `prettier-plugin-tailwindcss`) to detect it. Note `!important` variants (`!p-0`) exist as an explicit override hatch when you must beat a third-party rule.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how a utility framework keeps the shipped CSS small, and what can silently break that.",
+        "a": "The full set of possible utilities (every property × every token × every variant) is huge — easily multiple megabytes. The build step performs a **content scan**: it globs your configured source files and extracts every string that *looks like* a class name, then emits CSS only for those. Output drops to a few KB gzipped because real apps use a small fraction of the matrix, and reused classes don't duplicate.\n\nWhat silently breaks it:\n- **Dynamic class construction.** `class={`text-${color}-500`}` — the scanner sees `text-` and `-500` fragments, not a whole class, so it emits *nothing* and the style vanishes in production (works in dev if dev serves the full set). Fix: write complete class strings and branch on them (`color === 'red' ? 'text-red-500' : 'text-blue-500'`), or safelist them.\n- **Class names in unscanned files** (a CMS field, a server-rendered template not in the glob). Fix: add the path to `content`/`@source`, or safelist.\n- **Markup generated at runtime from data** the scanner never sees. Fix: safelist or precompute the finite set.\n\nThe mental model: class names must be **statically discoverable as complete literals at build time**. Anything that defers class-name assembly to runtime defeats tree-shaking.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you NOT choose utility-first, and how do you mitigate its weaknesses on a large team?",
+        "a": "**Avoid or limit it when:**\n- You ship a **content site / email / framework-agnostic library** where you can't run the build step or can't control consumer markup. Distributing thousands of global utilities into someone else's app is hostile; ship scoped/encapsulated styles (CSS Modules, Shadow DOM) instead.\n- Heavy **server-rendered HTML by non-frontend authors** (CMS, marketing) where verbose class soup in templates is unmaintainable for that audience.\n- A small static site where the tooling overhead outweighs the benefit.\n\n**Mitigations on a large team:**\n- **Extract repetition into components**, not into `@apply` clusters. The component is the reuse unit; `@apply` everywhere just rebuilds semantic CSS with extra steps.\n- **Lock the token scale** and forbid/lint **arbitrary values** (`[13px]`) so the design system holds.\n- **Auto-sort classes** (`prettier-plugin-tailwindcss`) so diffs and conflict resolution are deterministic, and **lint conflicts**.\n- **Use cascade layers** so component overrides and third-party CSS interleave predictably.\n- Accept the real cost — **markup verbosity and readability** — and counter it with editor IntelliSense and component boundaries. The honest senior answer names readability and onboarding friction as the genuine downsides, then shows the guardrails that contain them.",
+        "level": "senior"
+      },
+      {
+        "q": "How do responsive and state variants like `md:hover:bg-blue-700` actually compile, and what's the order-of-operations gotcha?",
+        "a": "A stacked variant compiles outside-in into nested context: `md:` wraps the rule in `@media (min-width:768px)`, and `hover:` adds the `:hover` pseudo-class to the selector. So `md:hover:bg-blue-700` becomes roughly:\n\n```css\n@media (min-width: 768px) {\n  .md\\:hover\\:bg-blue-700:hover { background-color:#1d4ed8; }\n}\n```\n\nThe `:` in the class is **escaped** (`\\:`) in the generated selector — which is why DevTools shows backslashes. Order-of-operations gotchas:\n- **Variant order matters in the class name** for some stacks (e.g. `group-hover:focus:` vs `focus:group-hover:`) because it changes which selector/at-rule nests where, even though final specificity is the same.\n- Because everything is still `(0,1,0)` + media query, a *later-defined* responsive utility wins at a given breakpoint — `md:p-8` beats `p-4` above 768px purely by source order *within the matching media block*. Below the breakpoint the media rule doesn't apply, so `p-4` wins. Engineers who expect 'more specific = bigger viewport always wins' get surprised when they put a desktop override *before* a base utility in a hand-written layer.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Responsive, interactive card — markup-only, zero bespoke CSS",
+        "html": "<article class=\"profile flex flex-col sm:flex-row items-center gap-4 p-6 bg-white rounded-xl shadow\">\n  <img class=\"avatar w-20 h-20 rounded-full object-cover\" src=\"#\" alt=\"\">\n  <div class=\"info text-center sm:text-left\">\n    <h3 class=\"name text-lg font-bold\">Grace Hopper</h3>\n    <p class=\"role text-sm text-gray\">Computer Scientist</p>\n  </div>\n  <button class=\"follow px-4 py-2 rounded-md bg-blue text-white sm:ml-auto\">Follow</button>\n</article>",
+        "css": "/* A hand-rolled mini utility set (what a framework would generate). */\n.flex{display:flex}.flex-col{flex-direction:column}\n.items-center{align-items:center}.gap-4{gap:1rem}\n.p-6{padding:1.5rem}.px-4{padding:0 1rem}.py-2{padding:.5rem 0}\n.bg-white{background:#fff}.bg-blue{background:#2563eb}\n.text-white{color:#fff}.text-gray{color:#64748b}\n.text-center{text-align:center}.text-sm{font-size:.875rem}\n.text-lg{font-size:1.125rem}.font-bold{font-weight:700}\n.rounded-xl{border-radius:.75rem}.rounded-full{border-radius:9999px}\n.rounded-md{border-radius:.375rem}.shadow{box-shadow:0 1px 3px rgba(0,0,0,.15)}\n.w-20{width:5rem}.h-20{height:5rem}.object-cover{object-fit:cover}\n/* responsive variant: later source order wins inside the media block */\n@media(min-width:640px){\n  .sm\\:flex-row{flex-direction:row}\n  .sm\\:text-left{text-align:left}\n  .sm\\:ml-auto{margin-left:auto}\n}",
+        "explanation": "Every visual decision lives in the `class` attribute; the stylesheet is a flat set of reusable atoms. The extra semantic-looking classes (`profile`, `avatar`) are pure JS/test hooks with **no rules** — a common pattern: keep one meaning-name for targeting, do styling with utilities. Resizing past 640px flips `flex-col` to `sm:flex-row` because the responsive rule is emitted later and only applies inside its media block."
+      },
+      {
+        "title": "Extracting a repeated cluster the right way (component) vs the tempting way (@apply)",
+        "html": "<!-- RIGHT: the BUTTON COMPONENT is the reuse unit; utilities stay inline -->\n<button class=\"px-4 py-2 rounded-md font-medium text-white bg-blue\">Save</button>\n<button class=\"px-4 py-2 rounded-md font-medium text-white bg-blue\">Publish</button>\n\n<!-- If you can't componentize, THEN extract with @apply -->\n<button class=\"btn-primary\">Save</button>\n<button class=\"btn-primary\">Publish</button>",
+        "css": "/* @apply inlines the same declarations into one class. */\n@layer components {\n  .btn-primary {\n    @apply px-4 py-2 rounded-md font-medium text-white bg-blue;\n  }\n}\n/* Putting it in @layer components means a later utility like\n   .bg-red (in @layer utilities) can still override it:\n   <button class=\"btn-primary bg-red\">  -> red wins. */",
+        "explanation": "Both buttons are identical, so the duplication smells. The **best** fix is a real component (JSX/Vue/partial) that renders the utility string once — reuse without inventing CSS. `@apply` is the fallback when you genuinely can't componentize (e.g. Markdown-rendered content). Crucially, placing `.btn-primary` in `@layer components` keeps it *below* `@layer utilities`, so you can still override per-instance with a utility (`btn-primary bg-red`) — preserving the composability that made utilities attractive."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Building class names with runtime string concatenation: `class={`bg-${color}-500`}`. The content scanner only sees fragments, emits no CSS, and the style silently disappears in the production (purged) build.",
+        "fix": "Always write complete, static class literals. Branch on a whole class: `const tone = ok ? 'bg-green-500' : 'bg-red-500'`. For unavoidable dynamism, add the classes to the safelist or map a closed set of variants to full class strings."
+      },
+      {
+        "mistake": "Reaching for `@apply` to re-create `.card`, `.btn`, `.section` for everything — rebuilding a semantic stylesheet on top of utilities. You get the verbosity of utilities AND the per-component CSS growth you were trying to escape.",
+        "fix": "Make the *component* (React/Vue/template partial) the reuse boundary; keep utilities inline there. Reserve `@apply` for places without a component layer (Markdown/CMS output) and keep it rare."
+      },
+      {
+        "mistake": "Sprinkling arbitrary values everywhere — `top-[117px] text-[#3b5] w-[373px]` — which bypasses the token scale and quietly dismantles the design system that was the whole point.",
+        "fix": "Add the value to the token scale if it's reused, or rethink the layout to fit the existing ramp. Lint/forbid arbitrary values in CI so each one is a conscious, reviewed exception."
+      },
+      {
+        "mistake": "Expecting `class` attribute order to control which utility wins: assuming `class=\"p-4 pt-0\"` differs from `class=\"pt-0 p-4\"`. Attribute order is irrelevant; only stylesheet source order (and layers) decides.",
+        "fix": "Know that conflicts resolve by generated source order, not markup order. Don't put two conflicting utilities on one element; use a class-conflict linter and `prettier-plugin-tailwindcss` to sort and surface clashes."
+      },
+      {
+        "mistake": "Putting utility styles for third-party/widget overrides in a layer or position where the vendor CSS still wins, then escalating to `!important` everywhere.",
+        "fix": "Use cascade layers (`@layer`) to deterministically place utilities above vendor styles, or use the framework's `!`-important variant (`!mt-0`) intentionally and sparingly for the few real overrides. See the cascade-layers lesson."
+      }
+    ],
+    "performance": "Utility-first is typically a **net performance win**, with caveats.\n\n**Shipped CSS shrinks and plateaus.** After the build's content-scan removes unused classes, a large app commonly ships a single small stylesheet (often <15KB gzipped) that is **highly cacheable** — it barely changes between deploys because adding a feature reuses existing utilities rather than appending new rules. Compare to semantic CSS, where each release grows and invalidates the cached file.\n\n**Fewer, more cacheable HTTP responses; bigger HTML.** The tradeoff moves bytes from CSS into HTML: markup is more verbose (long `class` strings), and with SSR/SSG those repeated strings inflate HTML and don't compress as well across the document as a deduplicated CSS rule would. Gzip/Brotli mitigate the repetition substantially, but very class-heavy pages are worth measuring.\n\n**Rendering pipeline is unchanged.** Utilities are plain declarations — they don't add a runtime, don't touch the CSSOM differently, and don't inherently trigger more reflow/paint than equivalent hand-written CSS. What you *write* still matters: `transform`/`opacity` utilities animate on the compositor (GPU), while utilities that change `width`/`top`/`margin` (or toggling `.hidden`) cause layout/reflow exactly as the underlying property would. Selector matching is trivially fast because every selector is a single class.\n\n**Build-time cost, not runtime cost.** The generation + content-scan happens at build; modern engines (Tailwind v4's Rust-backed Oxide) do this in milliseconds and have no runtime library shipped to the browser. This is a key contrast with CSS-in-JS solutions that can add runtime style injection. Net: optimize the *properties* you choose (see animation-performance and reflow lessons), not the utility mechanism itself."
+  ,
+    "browserCompat": "Utility-first CSS has **no browser-compat story of its own** — utilities compile to ordinary CSS declarations, so support is entirely the support of whatever properties you use. `.flex` is as compatible as `display:flex`; `.grid` as `display:grid`. There is nothing for a browser to 'support' about the approach.\n\nThe compatibility questions therefore shift to the **features your token/utility set targets**: e.g. if your color utilities emit `oklch()` (Tailwind v4's default palette), that needs OKLCH support (Baseline 2023, all current evergreen browsers); container-query variants (`@container`) need container query support (Baseline 2023); cascade layers used internally need `@layer` (Baseline 2022). All are widely available in 2026 evergreen browsers, but matter if you support legacy WebViews or locked-down enterprise environments.\n\nThe **build tooling** has its own runtime requirements (Node version, etc.) but that's a developer-machine concern, not a browser one. Practical guidance: pick the framework version whose generated CSS matches your browser-support matrix (Tailwind v4 assumes modern CSS — `@property`, cascade layers, `color-mix()`, OKLCH; if you must support older browsers, pin to v3 or constrain the features). Always verify the *output* against your support targets, not the framework name."
+  ,
+    "bestPractices": [
+      "Let the component (React/Vue/Svelte/partial) be the unit of reuse; keep utilities inline inside it. Don't manufacture semantic classes for things that are already components.",
+      "Treat the token scale as law: style from `p-4`, `gap-6`, `text-slate-700`, and add to the scale instead of reaching for arbitrary `[13px]` values. Lint arbitrary values so each is a reviewed exception.",
+      "Write complete, static class literals so the content-scan/purge can find them; map dynamic state to whole class strings or a safelist — never concatenate fragments at runtime.",
+      "Auto-sort class lists with `prettier-plugin-tailwindcss` and enable the class-conflict lint rule, so diffs are clean and `p-4 pt-0`-style conflicts are caught.",
+      "Use cascade layers (`@layer base, components, utilities`) so utilities reliably override component/vendor styles and your own component classes stay overridable.",
+      "Reserve `@apply` for environments without a component layer (Markdown/CMS output); overusing it rebuilds the semantic-CSS bloat you left behind.",
+      "Don't distribute global utility classes inside a shared component *library*; ship encapsulated styles (CSS Modules / Shadow DOM) and let consumers theme via tokens.",
+      "Choose properties with the pixel pipeline in mind: animate with `transform`/`opacity` utilities, avoid toggling layout-affecting utilities in hot paths (see animation-performance)."
+    ],
+    "relatedConcepts": ["tailwind", "design-tokens", "bem", "css-modules", "specificity", "cascade", "cascade-layers", "css-variables", "theming", "dark-mode"],
+    "exercises": [
+      "Take an existing BEM component (e.g. a `.card` with `.card__title`, `.card__body`, `.card--featured`) and re-express it purely with utility classes. Note how many lines of CSS you delete and whether anything becomes impossible.",
+      "Build a hand-rolled mini utility set (10–15 classes: spacing, flex, color, radius) and lay out a navbar with it. Then add a `:hover` and a responsive variant by hand to feel how prefixes compile.",
+      "Deliberately break purge: write `class={`text-${tone}-500`}` in a component, run a production build, and confirm the style disappears. Then fix it three ways: full-literal branch, safelist, and a variant map. Document which you'd ship.",
+      "Open Chrome DevTools on a utility-built button. In the Styles pane, find each contributing single-class rule, toggle the `:hov` forced state to reveal the `hover\\:` rule, and add a temporary `.bg-red-600` via the `.cls` panel to watch source-order override win.",
+      "Refactor a cluster of duplicated utility strings two ways — once into a real component, once with `@apply` in `@layer components` — then override one instance with a utility (`bg-red`) and explain why the layered `@apply` version still lets the utility win.",
+      "Measure the tradeoff: build the same page in semantic CSS and in utilities, then compare gzipped CSS size and gzipped HTML size. Write up which total is smaller and why caching changes the picture across deploys."
+    ],
+    "miniChallenge": {
+      "prompt": "Using ONLY the provided utility classes (no new CSS, no inline styles), turn the bare markup into a horizontal alert banner: a flex row, vertically centered, 16px padding, light amber background, rounded corners, with the message on the left and a dismiss button pushed to the far right. Bonus: make the button text bold and the whole thing have a subtle shadow.",
+      "starterHtml": "<div class=\"\">\n  <p class=\"\">Your trial ends in 3 days.</p>\n  <button class=\"\">Dismiss</button>\n</div>",
+      "starterCss": "/* Fixed utility set — do not edit. Compose these in the markup. */\n.flex{display:flex}\n.items-center{align-items:center}\n.p-4{padding:1rem}\n.gap-3{gap:.75rem}\n.bg-amber{background:#fef3c7}\n.rounded-lg{border-radius:.5rem}\n.shadow{box-shadow:0 1px 3px rgba(0,0,0,.15)}\n.ml-auto{margin-left:auto}\n.font-bold{font-weight:700}\n.text-amber-900{color:#78350f}",
+      "solution": "<div class=\"flex items-center p-4 gap-3 bg-amber rounded-lg shadow\">\n  <p class=\"text-amber-900\">Your trial ends in 3 days.</p>\n  <button class=\"ml-auto font-bold text-amber-900\">Dismiss</button>\n</div>",
+      "hint": "`ml-auto` on the button consumes all leftover horizontal space in the flex row, pushing it to the far right — no `justify-between` needed. `items-center` handles vertical centering; the rest are direct property maps."
+    },
+    "cheatSheet": [
+      {"item": "Core idea", "note": "Single-purpose classes composed in markup; no bespoke per-component CSS. Meaning in HTML/component, presentation reused."},
+      {"item": "Specificity", "note": "Every utility is (0,1,0) -> ties resolved by stylesheet SOURCE ORDER (later wins), not class-attribute order."},
+      {"item": "Variants", "note": "hover: focus-visible: dark: md: group-hover: -> compile to pseudo-classes / ancestor selectors / @media. Stackable: md:hover:."},
+      {"item": "Escaped selectors", "note": "hover:bg-blue-700 -> .hover\\:bg-blue-700:hover. The \\: is why DevTools shows backslashes."},
+      {"item": "Purge / content scan", "note": "Only classes found as STATIC LITERALS in source ship. Runtime `bg-${x}-500` -> emits nothing. Use full strings or safelist."},
+      {"item": "Reuse unit", "note": "Component > @apply. Extract repeated clusters into components; reserve @apply for non-component contexts (Markdown/CMS)."},
+      {"item": "Tokens", "note": "Style from the scale (p-4, gap-6, text-slate-700). Arbitrary values [13px] are an escape hatch — lint them."},
+      {"item": "Layers", "note": "@layer base, components, utilities; -> utilities win over component/vendor styles deterministically."},
+      {"item": "Override hatch", "note": "!important variant: !mt-0. Use rarely, mainly to beat third-party CSS."},
+      {"item": "Perf", "note": "Small cacheable CSS that plateaus; bigger HTML. No runtime lib. Pipeline = whatever property you choose."},
+      {"item": "When to avoid", "note": "Shared component libraries, CMS-authored markup, no build step -> prefer CSS Modules / Shadow DOM + tokens."}
+    ],
+    "summary": "- **Utility-first** = compose tiny single-purpose classes in markup (`flex p-4 text-center`) instead of writing bespoke semantic CSS per component; meaning moves to the component layer.\n- It's plain CSS with **flat (0,1,0) specificity**, so conflicts resolve by **source order**, not class-attribute order — which is what makes utilities composable and frameworks deterministic.\n- A build-time **content scan** ships only the classes that appear as static literals, so CSS stays small and **plateaus** as the app grows; runtime-built class names silently break this.\n- The **token scale is the design system**; reuse happens through **components**, not `@apply`, and arbitrary values are a lintable escape hatch.\n- Trade verbose markup and library-distribution limits for deletion-safe styling, no specificity wars, and small cacheable CSS — guarded by class sorting, conflict lints, and cascade layers."
+  },
+  "demos": ["live-editor"]
+}

@@ -1,0 +1,210 @@
+{
+  "id": "paint",
+  "category": "rendering",
+  "title": "Paint",
+  "icon": "🖌️",
+  "level": "advanced",
+  "summary": "Paint is the pixel-pipeline stage where the browser rasterizes boxes into colored pixels on layers.",
+  "tags": ["paint", "rendering", "pixel-pipeline", "rasterization", "performance", "devtools", "layers"],
+  "sections": {
+    "definition": "**Paint** (also called *rasterization* in its final form) is the stage of the browser's rendering pipeline where styled boxes are turned into actual colored pixels. After the browser knows *what* to draw (geometry from layout) it must decide *how* to fill those rectangles with color, text glyphs, borders, shadows, gradients, and images.\n\nMore precisely, modern engines split this into two steps. First, **paint** records a list of drawing commands (a *display list* / *paint records*) for each layer — \"draw a rounded rect here, this gradient there, this glyph run.\" Second, **raster** (often on the compositor or a raster worker thread) executes those commands to produce bitmaps (tiles).\n\nPaint happens *per layer*, not for the whole page at once. Content that shares paint order is grouped into a **PaintLayer** / **GraphicsLayer**, and only the layers that changed get re-painted.\n\nIn interview terms: **layout** answers *where and how big*, **paint** answers *what color is each pixel*, and **composite** answers *how the painted layers are stacked and transformed onto the screen*."
+  ,
+    "whyItExists": "**The problem:** a browser can't put pixels on screen directly from the DOM + CSSOM. Knowing that a `<div>` is `200x100` at `(10,10)` with `background: red` is not pixels — it's an instruction. Something must translate \"red background, 8px rounded corners, a `box-shadow`, and the text 'Hello'\" into the millions of RGBA values a GPU/screen consumes.\n\n**Before a dedicated paint stage:** naive engines would redraw the whole viewport on every change, even a 1px caret blink. That is catastrophically slow — you'd repaint a 4K screen (~33M pixels) to move a cursor.\n\n**After:** the pipeline separates *paint* (record what to draw) from *raster* (fill tiles) from *composite* (move/blend existing bitmaps). This separation is the entire reason `transform` and `opacity` animations can run at 60–120fps: they skip paint entirely and only re-composite already-rasterized layers.\n\nSo paint exists to (1) localize work to only the regions/layers that changed (*partial invalidation*), and (2) cache rasterized results so unchanged content is not redrawn — turning expensive per-pixel work into a one-time cost amortized across frames."
+  ,
+    "howItWorks": "The full **pixel pipeline** in a Chromium-style engine:\n\n`JS → Style → Layout → Pre-paint → Paint → Raster → Composite/Draw`\n\n1. **Style:** match selectors, compute the *computed style* for each element (CSSOM applied to DOM).\n2. **Layout (reflow):** compute box geometry — positions and sizes.\n3. **Pre-paint:** build/update the *property trees* (transform, clip, effect, scroll) and decide layerization (compositing reasons).\n4. **Paint:** walk the layout tree in paint order and emit a **display list** of `DrawOp`s per layer. No pixels yet — just recorded commands. Paint order follows stacking contexts: backgrounds/borders → block descendants → floats → inline → positioned/z-index children.\n5. **Raster:** execute the display list into bitmaps. Chromium tiles layers (typically 256x256 or 512x512), rasterizing only tiles near the viewport. Raster runs on a worker/GPU (Skia, increasingly via the GPU raster path).\n6. **Composite + Draw:** the compositor (Viz) assembles tiles + the property trees into a frame and hands it to the GPU to draw to screen.\n\n**What forces each stage:**\n- Changing geometry (`width`, `top`, `font-size`, adding DOM) ⇒ **Layout → Paint → Composite** (and raster).\n- Changing a *paint-only* property (`color`, `background`, `box-shadow`, `border-color`, `visibility`, `outline`, `background-image`) ⇒ **Paint → Composite** (skips layout).\n- Changing `transform`, `opacity` (on a composited layer), or compositor-driven scroll ⇒ **Composite only** (skips layout *and* paint).\n\n**Invalidation:** when an element's pixels change, the browser marks a *damage rect* / dirty region. It re-records the affected layer's display list and re-rasters only the dirty tiles. Promoting an element to its own compositor layer (`will-change: transform`, `transform: translateZ(0)`) isolates its paints so a sibling animation doesn't dirty it — but each layer costs GPU memory."
+  ,
+    "syntax": [
+      {
+        "caption": "Paint-only changes (no layout): cheap to update",
+        "lang": "css",
+        "code": ".badge {\n  /* These repaint but do NOT reflow */\n  color: #fff;\n  background-color: #c00;\n  border-color: #800;\n  box-shadow: 0 1px 4px rgba(0,0,0,.3);\n  outline: 2px solid currentColor;\n  visibility: hidden; /* paint, not layout */\n}"
+      },
+      {
+        "caption": "Hint the compositor so animation skips paint entirely",
+        "lang": "css",
+        "code": ".card {\n  /* Promote to its own layer; transform/opacity\n     animate on the compositor without repaint */\n  will-change: transform, opacity;\n}\n.card.is-open {\n  transform: translateX(0);\n  opacity: 1; /* composited: no paint, no layout */\n}"
+      },
+      {
+        "caption": "Isolate a paint region with CSS containment",
+        "lang": "css",
+        "code": ".widget {\n  /* paint containment: descendants never paint\n     outside this box; clips overflow + creates a\n     stacking context + isolates invalidation */\n  contain: paint;\n}"
+      },
+      {
+        "caption": "Measure paint timing in JS",
+        "lang": "js",
+        "code": "const obs = new PerformanceObserver((list) => {\n  for (const e of list.getEntries()) {\n    // 'first-paint' and 'first-contentful-paint'\n    console.log(e.name, e.startTime.toFixed(1) + 'ms');\n  }\n});\nobs.observe({ type: 'paint', buffered: true });"
+      }
+    ],
+    "properties": [
+      {
+        "name": "Display list (paint records)",
+        "values": "DrawRect, DrawText, DrawImage, DrawRRect, ...",
+        "description": "The recorded list of drawing commands produced by the paint step, before any pixels exist. Replayed by the rasterizer."
+      },
+      {
+        "name": "PaintLayer / GraphicsLayer",
+        "values": "self-painting layer; compositor layer",
+        "description": "Grouping of content that paints together. A GraphicsLayer gets its own backing bitmap, enabling composite-only updates."
+      },
+      {
+        "name": "Compositing reasons",
+        "values": "3D transform, will-change, video, <canvas>, animation, contain",
+        "description": "Conditions that promote content to its own compositor layer so its paints are isolated and it can be moved without repaint."
+      },
+      {
+        "name": "Invalidation / damage rect",
+        "values": "dirty region per layer",
+        "description": "The minimal screen rectangle the browser must re-paint and re-raster after a change. Smaller is faster."
+      },
+      {
+        "name": "Tiles",
+        "values": "256x256 / 512x512 bitmaps",
+        "description": "Layers are split into tiles; only tiles near the viewport are rasterized (deferred/priority raster)."
+      },
+      {
+        "name": "will-change",
+        "values": "transform | opacity | scroll-position | <custom-ident> | auto",
+        "description": "Tells the engine an element is about to change so it can pre-promote/pre-optimize. Overuse wastes GPU memory."
+      },
+      {
+        "name": "contain",
+        "values": "none | strict | content | size | layout | style | paint",
+        "description": "`paint` clips descendant painting to the box and isolates paint invalidation; a key tool for scoping repaints."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The pixel pipeline — where Paint sits",
+        "ascii": "JS/CSS  Style    Layout    Paint     Raster    Composite\n  |       |         |         |         |          |\n  v       v         v         v         v          v\n[event] [compute] [geometry][display  [fill     [stack +\n        styles]   x,y,w,h]   list]      tiles]     draw GPU]\n                   ^---reflow  ^--repaint   ^--re-raster\n\nChange width    => Layout -> Paint -> Raster -> Composite\nChange color    =>           Paint -> Raster -> Composite\nChange transform=>                              Composite"
+      },
+      {
+        "caption": "Layers: only the dirty layer/tile repaints",
+        "ascii": "+--------------------------- viewport ---------------------+\n|  Layer 0 (root)   background, static text  [cached]      |\n|   +---------------------------------------------------+  |\n|   | Layer 1 (will-change: transform)  the moving card |  |\n|   |   +----------+   <- only THIS layer re-composites |  |\n|   |   | tile 2,1 |      when card slides; no repaint  |  |\n|   |   +----------+                                    |  |\n|   +---------------------------------------------------+  |\n+---------------------------------------------------------+"
+      },
+      {
+        "caption": "Chrome DevTools: Rendering panel toggles",
+        "ascii": ".----------------------------------------------------------.\n| Rendering                                          [x]   |\n|----------------------------------------------------------|\n| [x] Paint flashing                                       |\n|     (green rectangles flash over repainted regions)      |\n| [ ] Layer borders                                        |\n|     (orange = compositor layer, blue grid = tiles)       |\n| [ ] Frame Rendering Stats   [ ] Scrolling perf issues    |\n| [ ] Layout Shift Regions    [ ] Core Web Vitals overlay  |\n| Emulate CSS media: [ No emulation v ]                    |\n'----------------------------------------------------------'\nOpen: Cmd/Ctrl+Shift+P -> 'Show Rendering'"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the 'paint' step in browser rendering, and how is it different from layout and composite?",
+        "a": "**Layout** computes box geometry (position and size). **Paint** decides the *color of each pixel* — it records drawing commands (backgrounds, borders, text, shadows) into a display list and then rasterizes them into bitmaps. **Composite** takes those already-painted layers and stacks/transforms/blends them onto the screen.\n\nKey distinction: paint is about *appearance*, layout is about *geometry*, composite is about *arrangement*. Changing `color` repaints but doesn't reflow; changing `width` reflows *and* repaints; changing `transform` on a layer only re-composites.",
+        "level": "junior"
+      },
+      {
+        "q": "Which CSS property changes trigger paint but NOT layout? Give examples and explain why that matters.",
+        "a": "Paint-only (no layout) properties change appearance without affecting geometry: `color`, `background-color`, `background-image`, `border-color`, `box-shadow`, `outline`, `border-radius`, `visibility`, `text-shadow`, `border-style`.\n\nThis matters because skipping layout is a big saving — layout can be O(n) across the subtree and is hard to parallelize. A paint-only change re-records one layer's display list and re-rasters its dirty tiles. Still, paint is not free: large `box-shadow`, blur, or full-viewport gradients can be expensive to rasterize. The cheapest changes of all are composite-only (`transform`, `opacity`), which skip paint too. You can verify which stage fires using DevTools **Paint flashing** and the Performance panel's per-frame breakdown.",
+        "level": "mid"
+      },
+      {
+        "q": "How does layer promotion (e.g. will-change: transform) affect paint, and what are its costs?",
+        "a": "Promoting an element to its own **compositor layer** gives it a dedicated backing bitmap. The benefit: its content is painted once, and subsequent `transform`/`opacity` animations are handled by the compositor thread as composite-only operations — no repaint, no main-thread work, smooth even if JS is busy. It also *isolates invalidation*: a repaint in a sibling won't dirty this layer and vice versa.\n\n**Costs:**\n- **GPU memory:** each layer's bitmap consumes `width x height x 4 bytes` (×devicePixelRatio²). Thousands of layers ('layer explosion') can exhaust VRAM and *slow* things down.\n- **Texture upload** and extra compositing work per layer.\n- `will-change` left on permanently keeps the optimization (and memory) alive forever; it should be applied just-in-time (e.g. on hover/before animation) and removed after, or set sparingly.\n\nRule: promote the *few* elements you actually animate with `transform`/`opacity`; don't blanket the page. Verify layer count in DevTools **Layers** panel.",
+        "level": "senior"
+      },
+      {
+        "q": "You have a list that janks while scrolling. Walk me through diagnosing whether paint is the bottleneck and how you'd fix it.",
+        "a": "**Diagnose:**\n1. Open DevTools **Performance**, record a scroll. Look at the frame track for long frames (>16.7ms at 60Hz). Expand a slow frame and read the *Summary*: how much is **Painting** + **Rasterizing** vs **Layout** vs **Scripting**? If the green 'Paint/Raster' bands dominate, paint is the issue.\n2. Turn on **Rendering → Paint flashing**. Large green flashes over the whole row on each scroll tick = excessive repaint.\n3. Use **Rendering → Layer borders** and the **Layers** panel to see if everything is on one giant layer (so any change repaints it all).\n\n**Fix (in order):**\n- Remove paint-heavy effects in the hot path: large `box-shadow`/`filter: blur` on every row, big gradients, `background-attachment: fixed`.\n- Add `content-visibility: auto` (with `contain-intrinsic-size`) to off-screen rows so they skip paint and layout entirely.\n- Add `contain: content` (or `paint`) per row to scope invalidation.\n- If items animate, move animation to `transform`/`opacity` and promote only the animated element.\n- Avoid syncing scroll position from JS that forces layout/paint every event.\n\nThen re-record to confirm the Paint band shrank and frames are under budget.",
+        "level": "senior"
+      },
+      {
+        "q": "Explain the difference between 'paint' and 'raster' in modern Chromium. Why split them?",
+        "a": "**Paint** is the *recording* phase: it traverses the layout/paint tree and produces a **display list** of high-level drawing commands per layer (DrawRect, DrawText, DrawImage…). No pixels are produced. **Raster** is the *execution* phase: a rasterizer (Skia, often on the GPU and on raster worker threads) replays the display list into actual bitmap **tiles**.\n\nSplitting them enables: (1) running raster off the main thread / on the GPU, keeping the main thread free; (2) tiling and *deferred raster* — only rasterize tiles near the viewport, raster the rest at lower priority; (3) caching: if the display list is unchanged, previously-rastered tiles are reused; (4) re-rastering at a different scale (during pinch-zoom) from the same recorded commands. In the Performance panel these show as distinct **Painting** and **Rasterizing** entries (the latter often on 'Raster' / 'GPU' tracks).",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Composite-only animation vs paint-triggering animation",
+        "html": "<div class=\"row\">\n  <button class=\"box good\">transform</button>\n  <button class=\"box bad\">left</button>\n</div>",
+        "css": ".box { width: 80px; height: 80px; color: #fff;\n       background: #2563eb; border: 0; border-radius: 8px; }\n.row { position: relative; display: flex; gap: 24px; }\n\n/* GOOD: composite-only, skips layout + paint */\n.good { will-change: transform; }\n.good:hover { transform: translateX(120px); }\n\n/* BAD: animating 'left' reflows + repaints every frame */\n.bad { position: relative; left: 0; transition: left .3s; }\n.bad:hover { left: 120px; }",
+        "explanation": "The `.good` button animates via `transform`, which the compositor handles without layout or paint — buttery at any frame rate. The `.bad` button animates `left`, which forces **layout → paint → composite** on every animation frame. In DevTools turn on **Paint flashing**: the `.bad` button (and possibly its container) flashes green while moving; the `.good` one does not. This is the canonical example of why `transform` beats positional properties for motion."
+      },
+      {
+        "title": "Scoping repaints with content-visibility for a long list",
+        "html": "<ul class=\"feed\">\n  <li class=\"item\">…card 1…</li>\n  <li class=\"item\">…card 2…</li>\n  <!-- hundreds more -->\n</ul>",
+        "css": ".item {\n  /* Off-screen items skip layout + paint until\n     they're near the viewport */\n  content-visibility: auto;\n  /* Reserve space so the scrollbar is stable */\n  contain-intrinsic-size: auto 120px;\n}",
+        "explanation": "`content-visibility: auto` lets the browser skip rendering work (including **paint**) for items outside the viewport, dramatically cutting paint/raster time on first render and scroll. `contain-intrinsic-size` provides a placeholder size so layout doesn't jump and scroll position stays accurate. You can confirm the win in the Performance panel: the **Painting**/**Rendering** time on initial load drops sharply, and Paint flashing only highlights the visible rows during scroll."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Animating layout/paint properties (`top`, `left`, `width`, `height`, `box-shadow`) for motion, causing repaint every frame.",
+        "fix": "Animate `transform` and `opacity` instead — they run composite-only. For 'shadow' depth changes, animate `opacity` of a pre-painted shadow pseudo-element rather than `box-shadow` itself."
+      },
+      {
+        "mistake": "Slapping `will-change: transform` (or `transform: translateZ(0)`) on everything 'for performance'.",
+        "fix": "Promote only the few elements you actually animate, and apply `will-change` just-in-time (on hover/focus or right before the animation), removing it after. Excess layers cause 'layer explosion' and exhaust GPU memory, making things slower. Check the Layers panel."
+      },
+      {
+        "mistake": "Assuming paint-only changes (e.g. `color`, `background`) are free.",
+        "fix": "They skip layout but still cost raster time — big gradients, blurs, large `box-shadow`, or repainting a giant single layer can dominate a frame. Scope them with `contain: paint`/`content` and keep effects small. Measure with Paint flashing + Performance."
+      },
+      {
+        "mistake": "Using `display: none` ↔ `display: block` to show/hide things you animate, forcing full layout + paint.",
+        "fix": "For frequently toggled or animated UI, prefer `visibility`/`opacity` (paint/composite) or keep it laid out and move it with `transform`. Use `content-visibility: hidden` when you want to skip rendering but cheaply re-show with preserved state."
+      },
+      {
+        "mistake": "`background-attachment: fixed` or large fixed/blurred backgrounds behind scrolling content.",
+        "fix": "These force the background to repaint as the page scrolls (it can't be cheaply composited). Replace with a `position: fixed` element behind content, or a compositor-friendly parallax using `transform`."
+      }
+    ],
+    "performance": "Paint cost ≈ (area to rasterize) × (per-pixel complexity) × (number of repaints). Attack each factor:\n\n- **Reduce repaints:** prefer composite-only (`transform`/`opacity`) over paint-only over layout-triggering changes. The cheapest paint is the one that never happens.\n- **Reduce area:** scope invalidation with `contain: paint`/`content`, and skip off-screen work with `content-visibility: auto`. Smaller dirty rects = fewer tiles to re-raster.\n- **Reduce per-pixel cost:** large blurs (`filter: blur`, big `box-shadow` spread/blur), many overlapping translucent layers (overdraw), and full-viewport gradients are expensive per pixel. Simplify or pre-render to an image.\n- **Isolate animations** onto their own compositor layer so an animation doesn't dirty static content — but watch layer count and GPU memory (`w×h×4×dpr²` per layer).\n- **Budget:** at 60Hz you have ~16.7ms/frame for *everything* (script + style + layout + paint + raster + composite); at 120Hz ~8.3ms. Paint + raster should be a small slice. Use the Performance panel's per-frame summary to keep it in budget.\n- **First paint metrics:** FP/FCP measure when the user first sees pixels; minimize render-blocking CSS and above-the-fold paint complexity to improve them."
+  ,
+    "browserCompat": "The paint/raster/composite pipeline exists in all modern engines (Chromium/Blink, Firefox/Gecko via WebRender, Safari/WebKit) — it is fundamental, not a feature you opt into. Engine internals differ (Blink's display lists + Viz compositor; WebRender's GPU-driven approach), but the CSS-visible behavior (which properties trigger layout vs paint vs composite) is consistent enough to optimize against universally.\n\nFeature support relevant to controlling paint, accurate for 2026:\n- **`will-change`** — Baseline, widely available across Chrome, Edge, Firefox, Safari.\n- **`contain`** (incl. `contain: paint`) — Baseline, widely available.\n- **`content-visibility`** and **`contain-intrinsic-size`** — supported in Chromium and (since 2024) Safari and Firefox; treat as Baseline-newer. Provide graceful fallback (it only affects rendering perf, not correctness).\n- **Paint Timing API** (`first-paint`, `first-contentful-paint`) — widely supported; FCP in PerformanceObserver works everywhere relevant.\n- **DevTools tooling** (Paint flashing, Layers panel, Layer borders) is Chromium/Edge; Firefox has its own performance/paint tooling and Safari's Web Inspector has a Layers tab.\n\nThere are no `caniuse` percentages invented here; check Baseline status for the exact features you rely on."
+  ,
+    "bestPractices": [
+      "Animate `transform` and `opacity` for motion; reserve layout/paint properties for non-animated state changes.",
+      "Apply `will-change` surgically and temporarily (just before an animation, removed after) — never as a blanket optimization.",
+      "Scope invalidation with `contain: paint`/`content` on self-contained widgets (cards, list rows, popovers).",
+      "Skip off-screen rendering with `content-visibility: auto` + `contain-intrinsic-size` for long lists/feeds.",
+      "Keep per-pixel paint cheap: avoid huge blurs, deep shadow stacks, full-viewport gradients, and heavy overdraw from stacked translucent layers.",
+      "Verify with DevTools: Paint flashing to see repaint regions, the Layers panel to audit layer count/memory, and the Performance panel's per-frame Paint/Raster breakdown.",
+      "Prefer `visibility`/`opacity` over `display` toggles for frequently shown/hidden, animated UI to avoid forced layout+paint.",
+      "Treat first paint (FP/FCP) as a budget: minimize render-blocking CSS and above-the-fold paint complexity for fast initial pixels."
+    ],
+    "relatedConcepts": [
+      "render-tree",
+      "reflow",
+      "composite",
+      "gpu-acceleration",
+      "animation-performance",
+      "contain",
+      "content-visibility",
+      "performance-optimization",
+      "cssom",
+      "devtools"
+    ],
+    "exercises": [
+      "Build two boxes: one that animates with `left`, one with `transform: translateX`. Turn on DevTools Paint flashing and record both in the Performance panel; compare the Paint/Raster time and screenshot the difference.",
+      "Take a list of 500 items and add `content-visibility: auto` + `contain-intrinsic-size`. Measure initial render Paint time before and after in the Performance panel and report the delta.",
+      "Use the DevTools Layers panel to find an element that was unintentionally promoted to its own compositor layer. Identify the compositing reason and remove or justify it.",
+      "Create a card with a heavy `box-shadow` blur and animate its 'elevation' on hover. First by animating `box-shadow` (watch it repaint), then by cross-fading a pre-painted shadow pseudo-element with `opacity`. Compare frame times.",
+      "Wrap a noisy widget in `contain: paint` and trigger a repaint inside it; confirm via Paint flashing that the dirty region is clipped to the widget rather than affecting siblings.",
+      "Instrument a page with a PerformanceObserver for `paint` entries; log `first-paint` and `first-contentful-paint`, then make a change (e.g. inline critical CSS) and show FCP improving."
+    ],
+    "miniChallenge": {
+      "prompt": "The toggle button below animates a side panel using `left`, which janks because it reflows and repaints every frame. Refactor it so the open/close animation is composite-only (no layout, no paint), while keeping the same visual result. Verify your fix would show NO paint flashing on the panel during animation.",
+      "starterHtml": "<button id=\"t\">Toggle</button>\n<aside id=\"panel\" class=\"panel\">Menu</aside>\n<script>\n  t.onclick = () => panel.classList.toggle('open');\n</script>",
+      "starterCss": ".panel {\n  position: fixed;\n  top: 0;\n  left: -280px;      /* hidden off-screen */\n  width: 280px;\n  height: 100vh;\n  background: #111;\n  color: #fff;\n  transition: left .3s ease;\n}\n.panel.open { left: 0; }",
+      "solution": ".panel {\n  position: fixed;\n  top: 0;\n  left: 0;                 /* lay it out at its final spot */\n  width: 280px;\n  height: 100vh;\n  background: #111;\n  color: #fff;\n  /* hide off-screen via transform (composite-only) */\n  transform: translateX(-280px);\n  transition: transform .3s ease;\n  will-change: transform;  /* promote to its own layer */\n}\n.panel.open { transform: translateX(0); }",
+      "hint": "Don't animate `left`. Position the panel at its final location, push it off-screen with `transform: translateX(-100%)`, and animate the `transform`. Add `will-change: transform` so the compositor handles it without repaint."
+    },
+    "cheatSheet": [
+      { "item": "Pipeline order", "note": "Style → Layout → Paint → Raster → Composite" },
+      { "item": "Layout-triggering", "note": "width, height, top/left, margin, padding, font-size, display ⇒ reflow + repaint" },
+      { "item": "Paint-only", "note": "color, background, border-color, box-shadow, outline, visibility, border-radius" },
+      { "item": "Composite-only", "note": "transform, opacity (on a layer) ⇒ no layout, no paint" },
+      { "item": "Paint vs Raster", "note": "Paint = record display list; Raster = fill tiles from it" },
+      { "item": "Promote a layer", "note": "will-change: transform | transform: translateZ(0) — use sparingly" },
+      { "item": "Scope repaints", "note": "contain: paint | content; content-visibility: auto for off-screen" },
+      { "item": "See repaints", "note": "DevTools → Rendering → Paint flashing (green = repainted)" },
+      { "item": "Audit layers", "note": "DevTools → Layers panel; Layer borders (orange=layer, blue=tiles)" },
+      { "item": "Layer memory", "note": "≈ width × height × 4 bytes × devicePixelRatio² per layer" },
+      { "item": "First paint", "note": "PerformanceObserver type:'paint' → first-paint, first-contentful-paint" },
+      { "item": "Frame budget", "note": "60Hz ≈ 16.7ms, 120Hz ≈ 8.3ms for the whole pipeline" }
+    ],
+    "summary": "- **Paint** turns styled boxes into pixels: it records a per-layer display list, then **raster** fills tiles from it.\n- It sits between **layout** (geometry) and **composite** (stacking) in the pixel pipeline; each stage is triggered by different CSS.\n- **Composite-only** (`transform`/`opacity`) > **paint-only** (`color`, `background`) > **layout-triggering** (`width`, `top`) in cost — pick the cheapest for the job.\n- Control paint with **layer promotion** (`will-change`, used sparingly), **containment** (`contain: paint`), and **`content-visibility: auto`**.\n- Diagnose with DevTools **Paint flashing**, the **Layers** panel, and the Performance panel's Paint/Raster breakdown; keep paint a small slice of the frame budget."
+  },
+  "demos": []
+}

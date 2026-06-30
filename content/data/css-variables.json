@@ -1,0 +1,180 @@
+{
+  "id": "css-variables",
+  "category": "advanced",
+  "title": "CSS Variables",
+  "icon": "🔣",
+  "level": "intermediate",
+  "summary": "Live, inheritable, cascading custom properties you define with --name and read with var() — the backbone of modern theming.",
+  "tags": ["css-variables", "custom-properties", "var", "theming", "@property", "fallback", "cascade"],
+  "sections": {
+    "definition": "A CSS variable — officially a **custom property** — is a user-defined property whose name starts with two dashes (`--brand`, `--space-md`) and whose value you read back with the `var()` function. You declare it like any other property (`--brand: #6d28d9;`) and consume it anywhere a value is allowed (`color: var(--brand);`).\n\nUnlike a Sass/Less variable, a custom property is **not** compiled away. It lives in the browser at runtime, participates in the cascade, **inherits** down the DOM tree, can be read and written from JavaScript, and can be redefined per-selector, per-media-query, or per-element. That runtime, cascading nature is the whole point — it's what makes one variable re-theme an entire subtree or respond to a media query.\n\nDeeper: a custom property holds an almost-arbitrary token stream as its value. The browser does **not** parse `--gap: 10px` as a length when it's declared — it stores it as text and only resolves (substitutes) it at the moment a `var()` reference is used in a real property. This 'lazy substitution' is why `--gap: 10px` can be combined as `calc(var(--gap) * 2)`, why an invalid substitution behaves specially, and why registering a type with `@property` changes the behavior so dramatically."
+  ,
+    "whyItExists": "Before custom properties, the only way to share a value across a stylesheet was a preprocessor variable (`$brand` in Sass). Those work, but they are resolved at **build time** and then disappear — the browser never sees `$brand`, only the compiled hex. That means you cannot change a Sass variable at runtime, cannot scope it to a DOM subtree, cannot read it from JavaScript, and cannot vary it inside a media query without recompiling. Dark mode, per-component theming, and user-customizable UIs were all painful.\n\nCSS custom properties (shipped 2016–2017) solved this by making variables a first-class part of the cascade. Because they inherit and cascade, you can declare `--brand` once on `:root`, override it on `.dark` or inside `@media (prefers-color-scheme: dark)`, and every `var(--brand)` below instantly tracks the change — no recompile, no JS, no duplicated rule sets. They also bridge CSS and JS cleanly: `element.style.setProperty('--x', val)` lets scripts feed live values (mouse position, scroll, a color picker) straight into the style engine, which the GPU can then use without a JS-driven style write per element.\n\nThe `@property` at-rule (Houdini, broadly available by 2024) closed the last gap: it lets you *register* a custom property with a type, an initial value, and an inheritance flag — which makes variables **animatable** and **type-checked**, things plain custom properties cannot do."
+  ,
+    "howItWorks": "Custom properties move through the same value pipeline as normal properties, but with two special twists: lazy substitution and a unique invalidation rule.\n\n1. **Declaration & storage.** When the parser sees `--x: <anything>`, it validates only that the value is a syntactically valid token sequence (it can be almost anything — even `--x: hello world 1px;`). For an *unregistered* custom property the value's computed value is that token stream, essentially as text. No type-checking happens here.\n2. **Inheritance.** Unregistered custom properties **inherit by default** (like `color`). So a value set on an ancestor is available to every descendant unless a closer rule overrides it. With `@property` you can opt out via `inherits: false`.\n3. **Substitution at `var()` time.** When a real property like `color: var(--brand)` is computed, the engine substitutes the custom property's value *in place*, then parses the resulting declaration. This is lazy: the type of `--brand` is only checked *here*, against `color`'s grammar.\n4. **The invalid-at-computed-value-time (IACVT) rule.** If, after substitution, the declaration is invalid (e.g. `--brand: 16px` used as `color: var(--brand)`), the property does **not** fall back to the cascade winner or inherit the parent's used value — instead it becomes the property's **inherited value if it's an inherited property, otherwise its initial value**. This is different from a normal syntax error (which is simply discarded) and trips many engineers up.\n5. **Fallbacks.** `var(--x, fallback)` uses `fallback` only when `--x` is **not defined** (or is the guaranteed-invalid value). It does **not** rescue an IACVT situation — if `--x` is defined but produces an invalid result, the fallback is ignored.\n6. **Registered properties (`@property`).** Registering a `syntax` (e.g. `<color>`) makes the browser parse and **type-check** the value at declaration time, store a real typed computed value, support a guaranteed `initial-value`, and — crucially — **interpolate** it during transitions/animations. Registered properties can also be set to not inherit.\n\nKey resolution detail: substitution happens at **computed-value time**, so a child that reads `var(--x)` sees the value resolved in *its own* context's inherited chain, which is exactly why overriding `--x` on a wrapper re-themes everything inside it."
+  ,
+    "syntax": [
+      {
+        "caption": "Declare, consume, scope, and override custom properties",
+        "lang": "css",
+        "code": "/* Declare on :root so it inherits everywhere */\n:root {\n  --brand: #6d28d9;\n  --space: 16px;\n  --radius: 8px;\n}\n\n/* Consume with var() */\n.button {\n  background: var(--brand);\n  padding: var(--space);\n  border-radius: var(--radius);\n}\n\n/* Override for a subtree — descendants pick it up via inheritance */\n.danger { --brand: #dc2626; }\n.danger .button { /* no rule needed: background already tracks --brand */ }\n\n/* Override per element / state with a media query */\n@media (prefers-color-scheme: dark) {\n  :root { --brand: #a78bfa; }\n}"
+      },
+      {
+        "caption": "Fallbacks, calc(), composition, and the @property at-rule",
+        "lang": "css",
+        "code": "/* Fallback used ONLY when --gap is undefined */\n.grid { gap: var(--gap, 12px); }\n\n/* Variables compose with calc() and other values */\n:root { --space: 8px; }\n.card { padding: calc(var(--space) * 2) var(--space); }\n\n/* Build a value from multiple variables */\n:root { --h: 270; --s: 80%; --l: 60%; }\n.swatch { background: hsl(var(--h) var(--s) var(--l)); }\n\n/* Register a typed, animatable, non-inheriting custom property */\n@property --angle {\n  syntax: '<angle>';\n  initial-value: 0deg;\n  inherits: false;\n}\n.spinner { transform: rotate(var(--angle)); transition: --angle .3s; }\n.spinner:hover { --angle: 180deg; }   /* now actually animates */"
+      },
+      {
+        "caption": "Read and write custom properties from JavaScript",
+        "lang": "js",
+        "code": "const el = document.documentElement;\n\n// WRITE: set a variable (great for live values like mouse/scroll)\nel.style.setProperty('--brand', '#16a34a');\n\n// READ: getComputedStyle returns the resolved string (note the .trim())\nconst brand = getComputedStyle(el).getPropertyValue('--brand').trim();\n\n// REMOVE an inline override so the stylesheet value wins again\nel.style.removeProperty('--brand');\n\n// Feed live pointer position straight to CSS (no per-frame layout write)\nwindow.addEventListener('pointermove', (e) => {\n  el.style.setProperty('--mx', e.clientX + 'px');\n  el.style.setProperty('--my', e.clientY + 'px');\n});"
+      }
+    ],
+    "properties": [
+      {
+        "name": "--*",
+        "values": "<declaration-value> (almost any token stream)",
+        "description": "A custom property. Name is case-sensitive, must start with `--`. Stores its value largely as text for unregistered properties; inherits by default."
+      },
+      {
+        "name": "var()",
+        "values": "var( <custom-property-name> [, <fallback>]? )",
+        "description": "Substitutes the custom property's value. The optional fallback is used only when the property is undefined/guaranteed-invalid, NOT when substitution yields an invalid result."
+      },
+      {
+        "name": "@property",
+        "values": "syntax, inherits (required); initial-value (required unless syntax is '*')",
+        "description": "Registers a custom property with a type, inheritance flag, and initial value. Enables type-checking and — the big win — interpolation so the variable can be animated/transitioned."
+      },
+      {
+        "name": "syntax (in @property)",
+        "values": "'<length>' | '<color>' | '<number>' | '<percentage>' | '<angle>' | '<integer>' | '<length-percentage>' | '<image>' | '<custom-ident>' | '*' | combinations with '+', '#', '|'",
+        "description": "Grammar the registered value must match. Use '*' for a universal (untyped, non-animatable) property. Mismatches fall back to the initial-value."
+      },
+      {
+        "name": "inherits (in @property)",
+        "values": "true | false",
+        "description": "Whether the registered property inherits. Set false for per-element knobs (e.g. a rotation angle) so changing it doesn't invalidate a whole subtree."
+      },
+      {
+        "name": "initial-value (in @property)",
+        "values": "any value matching `syntax`",
+        "description": "Guaranteed valid starting value; used when the property is unset or when a substitution is IACVT. Required for every syntax except '*'."
+      },
+      {
+        "name": "CSS.registerProperty()",
+        "values": "CSS.registerProperty({ name, syntax, inherits, initialValue })",
+        "description": "The JavaScript equivalent of @property. Useful when you need to register dynamically; throws if the name is already registered."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "A custom property inherits and an override re-themes the subtree below it",
+        "ascii": ":root { --brand: purple }      .danger { --brand: red }\n\n        :root  ───────────────  --brand = purple\n          |                       (declared)\n          v\n        header ──────────────── --brand = purple  (inherited)\n          |\n          v\n     .danger (wrapper) ───────── --brand = red    (OVERRIDDEN)\n          |\n          v\n      .button ───────────────── var(--brand) = red (inherited)\n          |\n          v\n      .icon  ────────────────── var(--brand) = red (inherited)\n\nOne override on .danger re-themes everything beneath it."
+      },
+      {
+        "caption": "var() substitution and the invalid-at-computed-value-time (IACVT) rule",
+        "ascii": "color: var(--brand)\n        |\n        v\n  is --brand defined?\n     |            |\n    no           yes\n     |            |\n     v            v\n  fallback     substitute the token stream into the decl\n  given?            |\n   |   |            v\n  yes  no     re-parse:  color: <substituted>\n   |   |            |              |\n   v   v          valid?         invalid?\n use  IACVT        |              |\n fb    *           v              v\n              use the value   IACVT *\n\n* IACVT  -> property = inherited value (if inherited)\n            else      = initial value   (NOT the fallback!)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between a CSS custom property and a Sass/Less variable?",
+        "a": "**Timing and lifetime are the core difference.**\n\nA **Sass variable** (`$brand`) is resolved at **build time**. The compiler substitutes its value and emits plain CSS; the browser never sees `$brand`. It cannot change at runtime, cannot be scoped to a DOM subtree, cannot be read/written by JavaScript, and cannot differ inside a media query without recompiling.\n\nA **CSS custom property** (`--brand`) is a real, live property in the browser. It:\n- **Cascades and inherits** — declare on `:root`, override on `.dark`, and every `var(--brand)` below tracks it.\n- **Responds at runtime** — change it in a media query, on `:hover`, or from JS and the UI updates with no recompile.\n- **Is readable/writable from JS** via `getComputedStyle().getPropertyValue()` and `element.style.setProperty()`.\n- **Composes with `calc()`** and is substituted lazily at `var()` time.\n\nUse Sass variables for build-time constants you never need to vary live (breakpoint maps, design-token source of truth feeding both). Use custom properties for anything that varies at runtime: theming, dark mode, component variants, live JS-driven values. In 2026 the common pattern is design tokens authored once and emitted *as* custom properties.",
+        "level": "junior"
+      },
+      {
+        "q": "How does `var()` fallback work, and why doesn't the fallback rescue an invalid value?",
+        "a": "`var(--x, fallback)` uses the fallback **only when `--x` is not defined** (undefined, or set to the guaranteed-invalid value). Example: `color: var(--accent, hotpink)` is hotpink when `--accent` was never declared.\n\nThe subtle part: if `--x` **is** defined but its value, after substitution, makes the declaration invalid — say `--accent: 16px` used as `color: var(--accent)` — that is **invalid-at-computed-value-time (IACVT)**, and the fallback is **not** used. Instead the property takes its **inherited value (if the property inherits) or its initial value**. So `color` would become the inherited/initial color, *not* hotpink and *not* the previous cascade winner.\n\nWhy: substitution happens at computed-value time, after the cascade has already chosen the winning declaration. By then the engine is committed to that declaration; if substitution breaks it, the spec defines a single deterministic recovery (inherited/initial) rather than re-running the cascade. The fallback is part of `var()`'s own grammar for the 'undefined' case only.\n\n**Staff tip:** to get a real, type-safe default that *does* protect against bad values, register the property with `@property` and give it an `initial-value`; an IACVT then falls back to that typed initial value, which is far safer than relying on `var()` fallbacks.",
+        "level": "mid"
+      },
+      {
+        "q": "Why can't you transition or animate an ordinary custom property, and how does `@property` fix it?",
+        "a": "An **unregistered** custom property has no type — the browser stores its value essentially as a token stream/string and has no idea whether `--angle: 0deg` and `--angle: 180deg` are interpolatable numbers or just text. Interpolation requires knowing the value's type (angle, length, color…), so the engine can only do a discrete jump at the 50% mark — effectively no smooth animation. Worse, if you `transition` a real property that *reads* the variable, the transition fires only if the consuming property itself changes in an animatable way; the variable swap underneath is still a discrete change.\n\n**`@property` registers a type:**\n```\n@property --angle {\n  syntax: '<angle>';\n  initial-value: 0deg;\n  inherits: false;\n}\n```\nNow the browser knows `--angle` is an `<angle>`, parses/validates it, and can **interpolate** between two angle values. `transition: --angle .3s` (or animating it in `@keyframes`) produces a smooth sweep. This unlocks effects that were previously impossible in pure CSS — animated conic-gradient angles, animated gradient color stops, counters that count up, etc.\n\nAlso important: registration adds **type-checking** (a bad value falls back to `initial-value` instead of polluting the cascade) and lets you control **inheritance** (`inherits: false`). `@property` is Baseline broadly available by 2024; `CSS.registerProperty()` is the JS equivalent.",
+        "level": "senior"
+      },
+      {
+        "q": "Design a robust theming system (light/dark + brand variants + per-component overrides) using custom properties. What are the architecture decisions and pitfalls?",
+        "a": "**Layered token architecture (the modern, scalable approach):**\n\n1. **Primitive / global tokens on `:root`** — raw palette and scale: `--blue-500`, `--space-4`, `--radius-md`. These rarely change.\n2. **Semantic tokens** that *reference* primitives: `--color-bg`, `--color-text`, `--color-accent`, `--surface`. Components consume only semantic tokens, never primitives. This indirection is what makes theming swappable.\n3. **Theme switch by reassigning semantic tokens**, not by editing components:\n```\n:root { --color-bg: var(--white); --color-text: var(--gray-900); }\n@media (prefers-color-scheme: dark) {\n  :root { --color-bg: var(--gray-900); --color-text: var(--gray-50); }\n}\n[data-theme=\"dark\"] { --color-bg: var(--gray-900); /* manual override */ }\n```\nSupport both OS preference and an explicit `[data-theme]` attribute so users can override; `data-theme` on a wrapper beats the media query for that subtree because it's a more specific/closer declaration.\n4. **Component-local custom properties as a public API:** expose `--button-bg: var(--color-accent)` so a parent can re-skin one component (`.toolbar { --button-bg: transparent; }`) without touching internals — the custom-property equivalent of props.\n\n**Pitfalls to call out:**\n- **FOUC / theme flash:** the chosen theme must be applied before first paint. Inline a tiny script in `<head>` that sets `data-theme` from `localStorage`/`matchMedia`, or use `color-scheme` + the media query, to avoid a light flash on dark-mode loads.\n- **Scope = recalc cost:** every override on `:root` invalidates style for the whole document. For high-frequency changes (a live color picker, scroll-driven values) scope the variable to the smallest subtree, and mark per-element knobs `inherits: false` via `@property`.\n- **IACVT safety:** register critical theme tokens with `@property` and a sane `initial-value` so a bad runtime value degrades gracefully instead of breaking color resolution.\n- **`color-scheme` property:** set `color-scheme: light dark` so form controls, scrollbars, and UA UI also adapt — custom properties alone don't change those.\n- **Don't leak primitives into components** — if a component reads `--blue-500` directly you've lost the ability to re-theme it.\n\nThis semantic-token + custom-property approach is the 2026 standard, and it interoperates cleanly with design-token pipelines (Style Dictionary etc.) that emit the `:root` layer.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "One variable re-themes a whole component via inheritance",
+        "html": "<div class=\"card\">\n  <h3 class=\"card__title\">Default card</h3>\n  <p class=\"card__body\">The accent comes from --accent.</p>\n  <button class=\"card__btn\">Action</button>\n</div>\n\n<div class=\"card card--success\">\n  <h3 class=\"card__title\">Success card</h3>\n  <p class=\"card__body\">Only the variable changed.</p>\n  <button class=\"card__btn\">Action</button>\n</div>",
+        "css": ".card {\n  --accent: #6d28d9;            /* the single themeable knob */\n  font-family: system-ui, sans-serif;\n  border: 2px solid var(--accent);\n  border-radius: 10px;\n  padding: 16px;\n  margin: 12px 0;\n}\n.card__title { color: var(--accent); margin: 0 0 6px; }\n.card__btn {\n  color: #fff;\n  background: var(--accent);\n  border: 0;\n  padding: 8px 14px;\n  border-radius: 6px;\n  cursor: pointer;\n}\n.card--success { --accent: #16a34a; }  /* ONE line re-themes title, border, button */",
+        "explanation": "Notice the `.card--success` variant has **one** declaration. Because `--accent` inherits and every internal piece reads `var(--accent)`, changing the variable on the wrapper cascades to the title color, border, and button background simultaneously. This is the custom-property superpower: theme by overriding a variable, not by re-declaring each property."
+      },
+      {
+        "title": "Animating a registered custom property (impossible without @property)",
+        "html": "<div class=\"ring\">hover me</div>",
+        "css": "@property --p {\n  syntax: '<percentage>';\n  initial-value: 0%;\n  inherits: false;\n}\n.ring {\n  --p: 0%;\n  width: 140px; height: 140px;\n  display: grid; place-items: center;\n  border-radius: 50%;\n  font: 600 13px system-ui, sans-serif;\n  color: #1e293b;\n  background:\n    conic-gradient(#6d28d9 var(--p), #e2e8f0 0);\n  transition: --p 600ms ease;\n}\n.ring:hover { --p: 100%; }",
+        "explanation": "Because `--p` is **registered** as a `<percentage>`, the browser can interpolate it, so `transition: --p 600ms` smoothly sweeps the conic-gradient from 0% to 100% on hover — a progress ring with zero JavaScript. Remove the `@property` block and `--p` becomes an untyped string: the gradient would jump instantly at the halfway point instead of animating. That difference is the entire reason `@property` exists."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting `var(--x, fallback)` to rescue a *defined-but-invalid* value, e.g. `--accent: 16px;` then `color: var(--accent, hotpink)` showing hotpink.",
+        "fix": "The fallback only triggers when `--x` is undefined. A defined-but-wrong value is invalid-at-computed-value-time and makes the property take its inherited/initial value — not the fallback. For a real typed default, register the property with `@property` and an `initial-value`."
+      },
+      {
+        "mistake": "Trying to use a custom property in a place where var() isn't substituted at parse-of-the-whole-rule time, e.g. building a selector or media query with it, or `@media (min-width: var(--bp))`.",
+        "fix": "Custom properties substitute into *property values* only. You cannot use them in selectors, media-query conditions, or `url()` fragments that the parser needs before substitution. For conditional breakpoints use container/media queries directly; for value-position usage, var() works. (`var()` does work inside `calc()`, gradients, `hsl()`, etc.)"
+      },
+      {
+        "mistake": "Reading a variable in JS without trimming, or assuming you get the resolved final value: `getComputedStyle(el).getPropertyValue('--brand')` returning ` #6d28d9 ` with whitespace, or expecting a computed pixel value from an untyped var.",
+        "fix": "Always `.trim()` the result. For unregistered properties you get back the raw token string, not a resolved/computed length. If you need a typed, resolved value, register it with `@property` (then getComputedStyle returns the computed value), or compute it yourself."
+      },
+      {
+        "mistake": "Putting every variable on `:root` and then mutating high-level ones at high frequency (scroll, pointermove), causing whole-document style recalc.",
+        "fix": "Scope frequently-changing variables to the smallest subtree that consumes them, and register per-element knobs with `@property { inherits: false }` so a change doesn't invalidate descendants. Reserve `:root` for stable design tokens."
+      }
+    ],
+    "performance": "Reading a custom property via `var()` is cheap — it's a substitution during style computation, not a separate selector match. The cost to watch is **style invalidation and recalc when a variable changes**. Because unregistered custom properties inherit, changing one on `:root` marks every descendant that *could* read it as needing style recomputation. On a large DOM, mutating a high-level variable many times per second (a live color picker bound to `:root`, or `pointermove` feeding `--mx/--my` to the document) can produce noticeable recalc work.\n\nWhether that recalc also triggers **layout/paint/composite** depends on which real property consumes the variable. A variable feeding `color`/`background` causes recalc + paint; one feeding `width`/`font-size`/`gap` causes recalc + reflow; one feeding `transform`/`opacity` (especially a registered `<angle>`/`<number>` animated via `@property`) can stay on the compositor and be cheap. So the variable is never the cost — the property it lands in is.\n\n**Mitigations:** (1) scope hot variables to the smallest element/subtree, not `:root`, so invalidation fans out to fewer nodes; (2) register per-element animated knobs with `@property { inherits: false }` to cut inheritance-driven invalidation; (3) prefer driving compositor-friendly properties (`transform`, `opacity`) from variables for animation; (4) batch JS writes (one `setProperty` per frame via `requestAnimationFrame`, not per event). **Measure** with Chrome DevTools → Performance: look for 'Recalculate Style' events and their affected-element counts, and check whether your variable change shows up as Layout/Paint or stays composite-only. For the vast majority of pages this is a non-issue; it only bites very large DOMs or high-frequency mutations on widely-inherited variables.",
+    "browserCompat": "Custom properties (`--*` and `var()`) are **Baseline / widely available** in every evergreen browser and have been for years (Chrome 49+, Firefox 31+, Safari 9.1+/iOS 9.3+, Edge 15+). The only environment that ever lacked them was IE 11, which is end-of-life — in 2026 you generally don't need a fallback, though defensive authors still pair a static value with a `var()` override (`color: #6d28d9; color: var(--brand);`) for ancient embedded webviews.\n\n`@property` and `CSS.registerProperty()` are **Baseline (widely available since 2024)**: Chrome/Edge 85+, Safari 16.4+, and Firefox 128+ (Firefox was the last to ship). Treat typed-property *animation* as a progressive enhancement if you must support very old Firefox ESR — the effect degrades to an instant jump rather than breaking.\n\nMobile Safari notes: custom properties work correctly, but remember `color-scheme` is what makes iOS form controls/scrollbars adapt to dark mode — variables alone won't restyle UA UI. Also, very old iOS versions had assorted `var()`-in-shorthand edge bugs that are irrelevant on supported iOS in 2026. As always, if you target legacy/enterprise targets, verify specifics on caniuse rather than assuming."
+    ,
+    "bestPractices": [
+      "Define stable design tokens on `:root`, but scope variant/theme overrides to the closest sensible wrapper (`.card--danger`, `[data-theme]`) so they re-theme just that subtree.",
+      "Use two token tiers: primitives (`--blue-500`, `--space-4`) referenced by **semantic** tokens (`--color-accent`, `--surface`); components consume only semantic tokens so themes swap cleanly.",
+      "For values that must animate (angles, progress, gradient stops, counters), register them with `@property` and an `initial-value` — that's the only way to get smooth interpolation.",
+      "Prefer `@property` with a typed `initial-value` over `var()` fallbacks when you need a guaranteed safe default, since fallbacks don't cover invalid-at-computed-value-time.",
+      "Mark per-element knobs `inherits: false` and keep hot (high-frequency) variables scoped to a small subtree to limit style-recalc fan-out.",
+      "Expose component-level custom properties as a public theming API (`--button-bg`) so parents can re-skin a component without touching its internals.",
+      "Pair custom-property theming with the `color-scheme` property so native form controls and scrollbars adapt to light/dark too.",
+      "When reading from JS, always `.trim()` the `getPropertyValue()` result, and batch writes with `requestAnimationFrame` for live/animated values."
+    ],
+    "relatedConcepts": ["inheritance", "cascade", "specificity", "colors", "units", "transitions", "media-queries", "css-syntax"],
+    "exercises": [
+      "Define `--brand`, `--space`, and `--radius` on `:root`, then build a button that consumes all three via `var()`. Override `--brand` on a `.danger` wrapper and confirm the nested button re-themes with no extra button rule.",
+      "Demonstrate fallbacks: write `color: var(--accent, teal)` on an element where `--accent` is undefined (should be teal), then define `--accent: tomato` on an ancestor and watch it change. Now set `--accent: 10px` and explain (using IACVT) why the color does NOT become teal.",
+      "Build a light/dark theme using semantic tokens (`--color-bg`, `--color-text`) on `:root`, override them inside `@media (prefers-color-scheme: dark)`, and add a `[data-theme=\"dark\"]` manual override that wins for its subtree.",
+      "Register `--p` as `@property` with `syntax: '<percentage>'` and animate a `conic-gradient` progress ring with `transition: --p`. Then delete the `@property` block and observe the animation break — explain why.",
+      "Wire `pointermove` to set `--mx`/`--my` on a card and position a glow with `radial-gradient` at `var(--mx) var(--my)`. Scope the variables to the card (not `:root`) and explain the recalc benefit.",
+      "Create a component-level API: define `--toolbar-btn-bg` on a `.toolbar`, have the buttons read it, and re-skin all toolbar buttons by changing only that one property on `.toolbar`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a themeable, accessible 'badge' component driven entirely by custom properties. The base badge uses a brand accent. Variants `.badge--success` and `.badge--danger` must re-theme background, text color, and border by overriding ONLY custom properties (no per-element color rules in the variants). Bonus: register a `--ring` percentage with @property and animate a conic progress ring on hover using a transition.",
+      "starterHtml": "<span class=\"badge\">Default</span>\n<span class=\"badge badge--success\">Success</span>\n<span class=\"badge badge--danger\">Danger</span>\n\n<div class=\"badge badge--ring\">Hover</div>",
+      "starterCss": ".badge {\n  /* TODO: define themeable variables (--bg, --fg, --bd) */\n  display: inline-block;\n  font: 600 13px system-ui, sans-serif;\n  padding: 6px 12px;\n  border-radius: 999px;\n  /* TODO: background / color / border should read the variables */\n}\n\n.badge--success { /* TODO: re-theme using ONLY variable overrides */ }\n.badge--danger  { /* TODO: re-theme using ONLY variable overrides */ }\n\n/* TODO: register --ring and animate a conic progress ring on hover */\n.badge--ring { }",
+      "solution": ".badge {\n  --bg: #ede9fe;\n  --fg: #5b21b6;\n  --bd: #c4b5fd;\n  display: inline-block;\n  font: 600 13px system-ui, sans-serif;\n  padding: 6px 12px;\n  border-radius: 999px;\n  background: var(--bg);\n  color: var(--fg);\n  border: 1px solid var(--bd);\n}\n\n.badge--success {\n  --bg: #dcfce7;\n  --fg: #166534;\n  --bd: #86efac;\n}\n.badge--danger {\n  --bg: #fee2e2;\n  --fg: #991b1b;\n  --bd: #fca5a5;\n}\n\n@property --ring {\n  syntax: '<percentage>';\n  initial-value: 0%;\n  inherits: false;\n}\n.badge--ring {\n  --ring: 0%;\n  width: 120px; height: 120px;\n  display: grid; place-items: center;\n  border-radius: 50%;\n  color: #1e293b;\n  background: conic-gradient(#6d28d9 var(--ring), #e2e8f0 0);\n  transition: --ring 600ms ease;\n}\n.badge--ring:hover { --ring: 100%; }",
+      "hint": "Put the three color decisions in `--bg`, `--fg`, `--bd` on `.badge`, read them with var() once, and have each variant override ONLY those variables. For the ring, the animation works only because `--ring` is registered with @property as a `<percentage>` — that's what lets the browser interpolate it."
+    },
+    "cheatSheet": [
+      { "item": "--name: value;", "note": "Declare a custom property. Case-sensitive, must start with --, inherits by default." },
+      { "item": "var(--name)", "note": "Read a custom property's value at computed-value time." },
+      { "item": "var(--name, fallback)", "note": "Fallback used ONLY when --name is undefined — not for invalid values." },
+      { "item": "calc(var(--x) * 2)", "note": "Custom properties compose with calc() and any value function." },
+      { "item": ":root { --x: ... }", "note": "Global token: inherits to the whole document." },
+      { "item": ".wrapper { --x: ... }", "note": "Scoped override: re-themes only this subtree via inheritance." },
+      { "item": "@property --x { syntax; inherits; initial-value }", "note": "Register for type-checking + animation. initial-value required unless syntax is '*'." },
+      { "item": "transition: --x .3s", "note": "Animatable only if --x is registered with a concrete syntax." },
+      { "item": "el.style.setProperty('--x', v)", "note": "Write from JS; great for live pointer/scroll values." },
+      { "item": "getComputedStyle(el).getPropertyValue('--x').trim()", "note": "Read from JS — remember to trim()." },
+      { "item": "IACVT rule", "note": "Defined-but-invalid var() => inherited/initial value, NOT the fallback." },
+      { "item": "color-scheme: light dark", "note": "Pair with theme variables so native controls adapt too." }
+    ],
+    "summary": "- **Custom properties** (`--name`) are live, cascading, **inheriting** values you read with `var()` — unlike Sass variables they exist at runtime, scope to subtrees, and are JS-readable/writable.\n- Override a variable on a wrapper and **everything below re-themes for free** via inheritance — the foundation of dark mode, brand variants, and component theming.\n- `var(--x, fallback)` uses the fallback only when `--x` is **undefined**; a defined-but-invalid value is **IACVT** and falls back to the inherited/initial value instead.\n- Substitution is **lazy** (at `var()` time) and unregistered values are essentially untyped text, which is why plain variables **can't animate**.\n- **`@property`** registers a type + `initial-value` + inheritance flag, enabling **type-checking, safe defaults, and smooth animation/transition** of variables.\n- The cost is **style recalc on change** (because they inherit), so scope hot variables tightly, use `inherits: false` for per-element knobs, and prefer compositor-friendly target properties for animation."
+  },
+  "demos": ["live-editor"]
+}

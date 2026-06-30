@@ -1,0 +1,172 @@
+{
+  "id": "grid-autofit-autofill",
+  "category": "grid",
+  "title": "auto-fit vs auto-fill",
+  "icon": "🪄",
+  "level": "advanced",
+  "summary": "The one-line responsive grid trick: both pack columns to fit width, but auto-fit collapses empty tracks while auto-fill keeps them.",
+  "tags": ["grid", "auto-fit", "auto-fill", "repeat", "minmax", "responsive"],
+  "sections": {
+    "definition": "`auto-fit` and `auto-fill` are the two **repeat counts** you can pass to the CSS Grid `repeat()` function instead of a fixed number, e.g. `repeat(auto-fit, minmax(200px, 1fr))`. They tell the browser: \"create as many columns of this size as will fit in the container — don't make me hard-code the number.\" This is what powers the famous one-line responsive grid that wraps without a single media query.\n\nThe difference between them only shows up when there are **fewer items than columns that could fit**. `auto-fill` *fills* the row with as many tracks as could exist, leaving empty tracks at the end. `auto-fit` *fits* the existing items: it generates the same tracks, then collapses the empty leftover tracks to zero width, letting your items stretch to absorb the freed space.\n\nIn other words: with a full row of items, `auto-fit` and `auto-fill` produce **identical** layouts. They diverge only on partially-filled rows. That single behavioral fork is the entire interview question — and it trips up engineers who memorized the snippet without understanding it.\n\nBoth keywords are valid in `grid-template-columns` and `grid-template-rows`, but the column case is where 99% of real usage lives because document flow grows vertically."
+    ,
+    "whyItExists": "Before Grid, building a responsive card layout that fit \"as many columns as the viewport allows\" required either floats with manual width math, flexbox with `flex-basis` plus `flex-wrap` (and the last-row alignment problem), or a stack of media queries that hard-coded breakpoints (`@media (min-width: 600px) { grid-template-columns: repeat(2, 1fr); }`, then 3, then 4...). Every new breakpoint was another rule to maintain, and the numbers were always slightly wrong on edge devices.\n\nThe Grid spec authors wanted a *container-driven* count rather than a *viewport-driven* count. `repeat(auto-fill | auto-fit, <track-size>)` lets the **available space** decide the column count automatically. Combined with `minmax()`, you express intent (\"each card is at least 200px, grow to share leftover space\") and the algorithm computes the rest. No breakpoints, no JavaScript, no resize listeners.\n\n`auto-fit` was added alongside `auto-fill` specifically to solve the \"lonely items\" case: with `auto-fill`, two cards in a wide container would huddle on the left with ghost empty columns to the right. Designers wanted those two cards to stretch and fill the row. Collapsing empty tracks (`auto-fit`) made that the default-feeling behavior, so the pattern `repeat(auto-fit, minmax(min, 1fr))` became the de-facto responsive idiom."
+    ,
+    "howItWorks": "The grid track-sizing algorithm runs in roughly these steps for an auto-repeat track list:\n\n1. **Resolve the inline size of the grid container** (its content-box width for columns). Account for `gap` because gaps sit *between* tracks.\n2. **Compute how many repetitions fit.** The browser uses the track's size to figure out the maximum integer N of tracks (each at its minimum/`minmax()` lower bound, plus gaps) that fit in the container. With `minmax(200px, 1fr)` it uses 200px as the per-track floor: `N = floor((containerWidth + gap) / (200px + gap))`, clamped to at least 1.\n3. **Generate N tracks.** At this point `auto-fill` and `auto-fit` are identical — both create N tracks.\n4. **Place items** into the explicit grid by auto-placement.\n5. **The fork:** with `auto-fit`, any track in the generated set that has **no item placed in it and is not spanned** is treated as having a fixed size of `0px` and the gutters on its sides also collapse. With `auto-fill`, those empty tracks are kept at their resolved size.\n6. **Distribute free space.** Because the `1fr` max grows to absorb leftover space, after `auto-fit` collapses empties there is more free space, so the remaining (occupied) tracks expand to fill it. Under `auto-fill` the free space is consumed by the empty `1fr` tracks instead, so occupied items stay at their min-ish size.\n\nTwo subtleties: (a) the `1fr` *maximum* is what makes items stretch; if you write `minmax(200px, 200px)` (or just `200px`), there's no flexible max, so `auto-fit` collapsed tracks won't make items grow — they just leave a gap. (b) Percentage or content-based track sizes interact with this differently, but the canonical, predictable form is `minmax(<fixed>, 1fr)`."
+    ,
+    "syntax": [
+      {
+        "caption": "The canonical responsive grid — fill vs fit are one keyword apart",
+        "lang": "css",
+        "code": ".grid {\n  display: grid;\n  /* as many >=200px columns as fit; empties STAY */\n  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));\n  gap: 1rem;\n}\n\n.grid--fit {\n  display: grid;\n  /* as many >=200px columns as fit; empties COLLAPSE */\n  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));\n  gap: 1rem;\n}"
+      },
+      {
+        "caption": "Preventing the single-item overstretch with auto-fit",
+        "lang": "css",
+        "code": ".cards {\n  display: grid;\n  gap: 1rem;\n  /* min() caps the floor so a lone card never grows past 320px\n     when the container is narrower than that, and clamps stretch. */\n  grid-template-columns:\n    repeat(auto-fit, minmax(min(100%, 280px), 1fr));\n}\n\n/* Cap how wide a stretched item can get under auto-fit */\n.cards--capped {\n  display: grid;\n  gap: 1rem;\n  grid-template-columns:\n    repeat(auto-fit, minmax(280px, 400px));\n  justify-content: center; /* center the row when tracks don't fill width */\n}"
+      },
+      {
+        "caption": "HTML the grid styles target",
+        "lang": "html",
+        "code": "<ul class=\"grid\">\n  <li class=\"card\">A</li>\n  <li class=\"card\">B</li>\n  <li class=\"card\">C</li>\n</ul>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "auto-fill",
+        "values": "repeat(auto-fill, <track-size>)",
+        "description": "Generates as many tracks as fit, KEEPING empty tracks at full size. Lonely items stay their min width; ghost columns remain on the right."
+      },
+      {
+        "name": "auto-fit",
+        "values": "repeat(auto-fit, <track-size>)",
+        "description": "Generates the same tracks, then COLLAPSES empty (unoccupied, unspanned) tracks to 0 plus their gutters, letting flexible items stretch into the freed space."
+      },
+      {
+        "name": "repeat()",
+        "values": "repeat(<count> | auto-fill | auto-fit, <tracks>)",
+        "description": "The function that hosts the auto keywords. Only ONE auto-repeat is allowed per track list, and it can't be combined with intrinsic/flex sizes outside the repeat in some legacy engines — keep the repeat self-contained."
+      },
+      {
+        "name": "minmax(min, max)",
+        "values": "minmax(<fixed|auto>, <fixed|1fr|auto>)",
+        "description": "Sets the floor (used to count how many tracks fit) and ceiling (the 1fr max is what makes occupied items grow). The min is the responsive threshold."
+      },
+      {
+        "name": "1fr (the max)",
+        "values": "flexible length",
+        "description": "Absorbs leftover free space. Required for auto-fit to visibly stretch items; without it collapsed tracks just leave whitespace."
+      },
+      {
+        "name": "min(100%, Npx)",
+        "values": "min() inside minmax min",
+        "description": "Guards against overflow: when the container is narrower than N, the floor becomes 100% so the track never forces horizontal scrolling."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "3 items in a container wide enough for 5 tracks: fill keeps ghosts, fit collapses them",
+        "ascii": "Container width = room for 5 tracks of minmax(180px, 1fr)\n\nauto-fill  (empty tracks 4 & 5 KEPT)\n+--------+--------+--------+--------+--------+\n|  [A]   |  [B]   |  [C]   |        |        |\n+--------+--------+--------+--------+--------+\n  items huddle left; two ghost columns remain\n\nauto-fit   (empty tracks COLLAPSED to 0)\n+--------------+--------------+--------------+\n|     [A]      |     [B]      |     [C]      |\n+--------------+--------------+--------------+\n  3 items stretch via 1fr to fill the whole row"
+      },
+      {
+        "caption": "When the row is FULL, fill and fit are identical",
+        "ascii": "5 items, 5 tracks fit -> no empty tracks -> no difference\n\nauto-fill == auto-fit\n+------+------+------+------+------+\n| [A]  | [B]  | [C]  | [D]  | [E]  |\n+------+------+------+------+------+\n\nDifference ONLY appears on a partially-filled final row."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `repeat(auto-fill, minmax(200px, 1fr))` do?",
+        "a": "It tells Grid to create as many columns as will fit in the container, where each column is at least 200px wide and can grow to share leftover space (the `1fr` max). The browser computes the count from the container's available inline size and the `gap`, so the layout becomes responsive **without any media queries**. `auto-fill` specifically keeps any empty trailing tracks at full size if there aren't enough items to fill the row.",
+        "level": "junior"
+      },
+      {
+        "q": "When do `auto-fit` and `auto-fill` produce a different result, and why?",
+        "a": "They differ **only when there are fewer items than the number of tracks that could fit** — i.e. a partially-filled row. Both generate the same N tracks. With `auto-fill`, the empty leftover tracks keep their size, so your items huddle at their minimum width and ghost columns sit to the right. With `auto-fit`, those empty, unoccupied, unspanned tracks collapse to `0` (along with their gutters), which frees space that the `1fr` max on the occupied tracks then absorbs — so the items stretch to fill the whole row. When the row is completely full, the two are visually identical because there are no empty tracks to collapse.",
+        "level": "mid"
+      },
+      {
+        "q": "A teammate uses `repeat(auto-fit, minmax(280px, 1fr))` for a 1–2 item dashboard and complains the single card stretches edge-to-edge and looks broken. How do you fix it, and explain the trade-offs?",
+        "a": "The stretch is exactly what `auto-fit` is designed to do: with one item, all other tracks collapse and the lone `1fr` track eats the entire row. Several fixes, pick by intent:\n\n- **Switch to `auto-fill`** if you *want* the lone card to stay ~280px and leave space to its right. This is the simplest correct answer when the design wants fixed-feeling cards.\n- **Cap the max in `minmax`**: `minmax(280px, 400px)` plus `justify-content: center` (or `start`) so cards never exceed a sane width and the row aligns instead of stretching. The tracks no longer flex to full width, so the container's `justify-content` positions them.\n- **Cap via `max-width` on the items** and keep `auto-fit` — but note the track still claims `1fr` space, so you may need `justify-items`/`place-content` to position within the now-wider track.\n\nThe deeper point: `1fr` is a *maximum*, and `auto-fit` removes competitors for free space, so a single item's max becomes \"everything.\" Knowing whether your design wants items to **fill** the row (auto-fit + 1fr) or **keep a fixed cap** (auto-fill, or capped minmax) is the senior judgment call.",
+        "level": "senior"
+      },
+      {
+        "q": "Why might `repeat(auto-fit, minmax(300px, 1fr))` cause horizontal overflow on a 320px-wide phone, and how do you make it bulletproof?",
+        "a": "The `min` argument of `minmax` (300px) is the track's floor used to decide how many fit, but it's also a hard minimum: the algorithm always lays out **at least one track**, and that track is at least 300px. If the container's content box is only ~288px after padding, the 300px track overflows and you get horizontal scrolling. The robust fix is `minmax(min(100%, 300px), 1fr)`. The `min(100%, 300px)` evaluates to `300px` when there's room and to `100%` of the container when there isn't, so the track can shrink to the container width and never overflow. This is the production-grade form of the snippet — many tutorials omit it and ship a mobile scroll bug. (Note: the historical workaround was a media query forcing a single column; `min()` makes that unnecessary and is Baseline.)",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Side-by-side: same 3 cards, fill vs fit",
+        "html": "<h4>auto-fill</h4>\n<ul class=\"grid fill\">\n  <li>A</li><li>B</li><li>C</li>\n</ul>\n<h4>auto-fit</h4>\n<ul class=\"grid fit\">\n  <li>A</li><li>B</li><li>C</li>\n</ul>",
+        "css": ".grid {\n  list-style: none;\n  margin: 0 0 1.5rem;\n  padding: 0;\n  display: grid;\n  gap: 12px;\n}\n.fill { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }\n.fit  { grid-template-columns: repeat(auto-fit,  minmax(120px, 1fr)); }\n.grid li {\n  background: #4f46e5;\n  color: #fff;\n  font: 600 18px/1 system-ui, sans-serif;\n  display: grid;\n  place-items: center;\n  height: 70px;\n  border-radius: 8px;\n}\nh4 { font: 600 14px system-ui; margin: 0 0 .5rem; color:#374151; }",
+        "explanation": "Make the preview pane wide. With **auto-fill**, the three cards stay ~120px and leave empty space (ghost tracks) on the right. With **auto-fit**, the same three cards stretch to fill the full width because the empty tracks collapsed and `1fr` absorbed the space. Narrow the pane until only 3 columns fit and the two grids become identical — proving they only differ on partially-filled rows."
+      },
+      {
+        "title": "Bulletproof responsive card wall (no media queries)",
+        "html": "<div class=\"wall\">\n  <article>Photo 1</article>\n  <article>Photo 2</article>\n  <article>Photo 3</article>\n  <article>Photo 4</article>\n  <article>Photo 5</article>\n  <article>Photo 6</article>\n  <article>Photo 7</article>\n</div>",
+        "css": ".wall {\n  display: grid;\n  gap: 1rem;\n  /* min() guards against overflow on tiny screens */\n  grid-template-columns:\n    repeat(auto-fit, minmax(min(100%, 180px), 1fr));\n}\n.wall article {\n  aspect-ratio: 4 / 3;\n  background: linear-gradient(135deg, #06b6d4, #3b82f6);\n  color: #fff;\n  font: 600 16px system-ui, sans-serif;\n  display: grid;\n  place-items: center;\n  border-radius: 10px;\n}",
+        "explanation": "Resize the pane from desktop to phone width. The column count adapts automatically — 4 → 3 → 2 → 1 — with zero breakpoints. `aspect-ratio` keeps tiles proportional as they grow. The `min(100%, 180px)` floor means even at ~200px viewport width the single column shrinks to fit instead of overflowing. This exact pattern is what you reach for in 90% of real responsive grids."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Expecting `auto-fit` and `auto-fill` to look different even when the row is full.",
+        "fix": "They are identical whenever items fill all available tracks. The difference is visible ONLY on a partially-filled row. Test with a deliberately small item count in a wide container."
+      },
+      {
+        "mistake": "Using `minmax(300px, 1fr)` and getting horizontal scroll on small screens.",
+        "fix": "Use `minmax(min(100%, 300px), 1fr)`. The `min(100%, 300px)` lets the single guaranteed track shrink below 300px to fit the container, eliminating the overflow."
+      },
+      {
+        "mistake": "Writing `repeat(auto-fit, 200px)` (a fixed track) and wondering why items don't stretch under auto-fit.",
+        "fix": "Stretching needs a flexible MAX. Use `minmax(200px, 1fr)`. With a fixed `200px` track, collapsed empties just leave whitespace because nothing has a flexible max to absorb it."
+      },
+      {
+        "mistake": "Reaching for `auto-fit` when the design wants cards to keep a fixed width and not balloon to full width with 1–2 items.",
+        "fix": "Use `auto-fill` (keeps ghost tracks, cards stay min width) or cap the track: `minmax(280px, 400px)` with `justify-content`. Choose based on whether items should FILL or stay FIXED."
+      }
+    ],
+    "performance": "This is layout, not paint or composite, so the cost model is the grid track-sizing algorithm running during the **layout** pass. It is effectively free for typical card counts (tens to low hundreds of items) — far cheaper than the JavaScript resize-listener approaches it replaces, and it has zero scripting overhead.\n\nWhat triggers a re-layout: container resize (the auto-repeat count is recomputed), adding/removing items (auto-placement reruns), and `gap`/`minmax` changes. Because the count derives from container width, putting one of these grids inside a frequently-resized or animated-width container means re-running track sizing each frame — avoid animating the container's width or the `gap`. Animate `transform`/`opacity` on the items instead, which stays on the compositor.\n\nWatch out for **content-based** track sizes (e.g. `minmax(auto, 1fr)` with variable-width children): the algorithm must measure intrinsic content, which is costlier and can cause layout thrash if children's content changes. Prefer fixed floors like `minmax(200px, 1fr)` for predictable, cheap sizing.\n\nMeasure with DevTools Performance panel: look for long \"Layout\" (or \"Recalculate Style\" + \"Layout\") entries tied to resize. Chrome's Grid overlay (Layout tab) visualizes track counts so you can confirm the algorithm is doing what you expect. If you have thousands of items, the bottleneck is item count, not auto-fit/auto-fill — virtualize the list."
+    ,
+    "browserCompat": "Both `auto-fit` and `auto-fill` are **Baseline / Widely available** — supported in all modern engines (Chromium, Firefox, Safari, Edge) for years and safe to use without prefixes in 2026. CSS Grid itself reached cross-browser interop long ago; check caniuse for the exact ancient versions if you must support legacy.\n\nKnown gotchas: very old IE/Edge (pre-Chromium) used the `-ms-grid` syntax which never supported `auto-fit`/`auto-fill` — if you still target those (rare in 2026), provide a flexbox or fixed-column fallback. `min()`/`max()`/`clamp()` inside `minmax()` (the overflow-proof pattern) is also Baseline and works in all current browsers; only truly ancient browsers lack it.\n\nMobile Safari: the auto-repeat behavior matches other engines, but historically there were `100vw`/`100%` overflow quirks with grids inside flex parents — using `min(100%, Npx)` as the floor sidesteps those. As always, verify on a real device and check caniuse for anything you're unsure about rather than trusting memory."
+    ,
+    "bestPractices": [
+      "Default to `repeat(auto-fit, minmax(min(100%, MINpx), 1fr))` for responsive card grids — it adapts with no media queries and won't overflow on phones.",
+      "Pick `auto-fit` when items SHOULD stretch to fill the row; pick `auto-fill` when items should keep their min width and leave trailing space.",
+      "Always pair the auto keyword with `minmax(..., 1fr)` (a flexible max) so occupied tracks can absorb freed space; a bare fixed track won't stretch.",
+      "Use `min(100%, Npx)` (or `clamp`) as the minmax floor to prevent horizontal scroll when the container is narrower than your minimum.",
+      "Cap runaway stretch on sparse layouts with `minmax(MINpx, MAXpx)` + `justify-content`, instead of letting one card span the whole viewport.",
+      "Don't animate the container's width or `gap` — it re-runs track sizing every frame; animate item `transform`/`opacity` instead.",
+      "Don't reach for JavaScript resize listeners to compute column counts — the auto-repeat algorithm already does it natively and faster.",
+      "Set the `gap` on the grid (not margins on items) so the auto-repeat count math accounts for gutters correctly."
+    ],
+    "relatedConcepts": ["grid-template-columns", "minmax", "repeat-function", "fr-unit", "grid-gap", "grid-container", "min-max-clamp"],
+    "exercises": [
+      "Build a grid with 4 cards and `repeat(auto-fill, minmax(150px, 1fr))`. Widen and narrow the preview and note when ghost (empty) tracks appear vs disappear.",
+      "Duplicate the grid, change only `auto-fill` to `auto-fit`, and place them one above the other. Find the container width at which the two become visually identical.",
+      "Take a grid that overflows horizontally on a 320px viewport (use `minmax(360px, 1fr)`) and fix it with `min()` so it never scrolls — without adding a media query.",
+      "Create a sparse 2-item dashboard with `auto-fit` and cap the cards so they never exceed 360px wide, centering the row. Then re-implement the same look with `auto-fill` and compare.",
+      "Replace an existing 3-breakpoint media-query grid (1/2/3 columns) with a single auto-fit line and verify the breakpoints emerge naturally.",
+      "Make a grid where every item spans 2 columns and observe how `auto-fit`'s 'unspanned empty track' collapse rule changes which tracks disappear."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive image gallery that shows as many columns as fit (each tile at least 200px), stretches tiles to fill the row, NEVER overflows on a 300px-wide phone, and uses no media queries. Tiles should keep a 1:1 aspect ratio.",
+      "starterHtml": "<div class=\"gallery\">\n  <figure></figure>\n  <figure></figure>\n  <figure></figure>\n  <figure></figure>\n  <figure></figure>\n</div>",
+      "starterCss": ".gallery {\n  display: grid;\n  gap: 12px;\n  /* TODO: responsive columns, no overflow, items stretch */\n  grid-template-columns: repeat(3, 1fr);\n}\n.gallery figure {\n  margin: 0;\n  /* TODO: keep square */\n  background: linear-gradient(135deg, #f43f5e, #8b5cf6);\n  border-radius: 10px;\n}",
+      "solution": ".gallery {\n  display: grid;\n  gap: 12px;\n  grid-template-columns:\n    repeat(auto-fit, minmax(min(100%, 200px), 1fr));\n}\n.gallery figure {\n  margin: 0;\n  aspect-ratio: 1 / 1;\n  background: linear-gradient(135deg, #f43f5e, #8b5cf6);\n  border-radius: 10px;\n}",
+      "hint": "Three things: `auto-fit` (not a fixed count) to stretch, `min(100%, 200px)` as the minmax floor to kill overflow, and `aspect-ratio: 1 / 1` to keep squares."
+    },
+    "cheatSheet": [
+      {"item": "repeat(auto-fit, minmax(200px, 1fr))", "note": "Responsive columns that STRETCH to fill the row; empty tracks collapse."},
+      {"item": "repeat(auto-fill, minmax(200px, 1fr))", "note": "Responsive columns that KEEP fixed-ish width; empty ghost tracks remain."},
+      {"item": "minmax(min(100%, 200px), 1fr)", "note": "Overflow-proof floor — shrinks below 200px when the container is narrower."},
+      {"item": "Full row -> fit == fill", "note": "Difference appears ONLY on a partially-filled row."},
+      {"item": "1fr is the MAX in minmax", "note": "It's what makes occupied tracks grow; required for auto-fit to visibly stretch."},
+      {"item": "minmax(280px, 400px) + justify-content", "note": "Cap stretch so sparse layouts don't balloon to full width."},
+      {"item": "Set gap on the grid", "note": "The auto-repeat count math includes gutters."},
+      {"item": "No media queries needed", "note": "Container width drives the column count automatically."}
+    ],
+    "summary": "- `repeat(auto-fit | auto-fill, minmax(min, 1fr))` creates as many columns as fit, responsively, with **no media queries** — the container's width drives the count.\n- They are **identical when the row is full**; they differ **only on partially-filled rows**: `auto-fill` keeps empty ghost tracks, `auto-fit` collapses them so items stretch via `1fr`.\n- Choose `auto-fit` to FILL the row, `auto-fill` to keep cards at min width.\n- Use `minmax(min(100%, Npx), 1fr)` to prevent horizontal overflow on small screens — the production-grade form of the snippet.\n- The flexible `1fr` MAX is what lets occupied tracks grow; a fixed track won't stretch.\n- It's pure layout cost, cheaper than JS resize approaches; avoid animating container width or gap."
+  },
+  "demos": ["grid-playground"]
+}

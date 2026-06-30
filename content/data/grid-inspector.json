@@ -1,0 +1,189 @@
+{
+  "id": "grid-inspector",
+  "category": "debugging",
+  "title": "Grid Inspector",
+  "icon": "🧩",
+  "level": "intermediate",
+  "summary": "The DevTools overlay that draws your CSS Grid's tracks, gaps, line numbers and area names right on the page.",
+  "tags": ["devtools", "css-grid", "debugging", "overlay", "chrome", "firefox", "inspector"],
+  "sections": {
+    "definition": "The **Grid Inspector** is the browser DevTools feature that renders an interactive overlay on top of any element with `display: grid` (or `inline-grid`). It draws the grid's column and row tracks, the gaps between them, the implicit and explicit line numbers, and the names of any `grid-template-areas`.\n\nIt is not a CSS property and nothing you ship to users — it is a *visualization* layer that lives entirely inside DevTools. You toggle it on, and the browser paints dashed track lines, line-number badges, and gap shading directly over the rendered grid so you can *see* the abstract track model your CSS created.\n\nBoth Chromium (Chrome, Edge, Brave, Arc) and Firefox ship a Grid Inspector. They share the same job but differ in UI: Chromium centers it on the **Layout** pane and an inline `grid` badge in the Elements tree; Firefox has a dedicated **Grid** section in its **Layout** sidebar with per-grid color swatches and a 'Grid display settings' block.\n\nThink of it as the X-ray that turns `grid-template-columns: repeat(3, 1fr) [main-end]` from text into lines you can point at when something lands in the wrong cell.",
+    "whyItExists": "Grid is the only major layout system where the *structure you author* (tracks, lines, areas) is largely **invisible in the final render**. A flex row at least shows you items in a line; a grid's column lines, the difference between line 1 and line -1, the implicit rows created by overflow, and which `grid-area` a child actually occupies leave no visible trace on the page.\n\n**Before the Grid Inspector**, debugging a misplaced grid item meant a brutal loop: read the CSS, build a mental model of the track lines, guess which line index an item was placed on, add a temporary `outline: 1px solid red` to every child, refresh, squint, and repeat. Negative line numbers, `auto-fit` collapsing empty tracks, and implicit tracks from `grid-auto-rows` were nearly impossible to reason about by eye.\n\n**After**, you click the `grid` badge and the browser shows you the ground truth: exact track sizes in pixels, where line 1 and line -1 are, every named line, gap regions shaded, and area labels printed inside each region. You stop guessing what the layout algorithm did and start *reading* it.\n\nIt exists because Grid's power (2D placement, named lines, `minmax`, `fr` distribution, implicit tracks) created a matching debugging gap, and a text-only Styles pane could never close it.",
+    "howItWorks": "The overlay is driven by the **layout engine's own computed track model**, not by re-parsing your CSS. After the browser runs the grid sizing algorithm during layout, it knows the resolved position (in CSS pixels) of every grid line, the size of every track including implicit ones, and the resolved gap. DevTools asks the engine (over the DevTools Protocol in Chromium, via internal APIs in Firefox) for that track geometry and paints it.\n\nThis is why the overlay is *accurate*: it reflects what the engine actually computed, so `fr` units, `minmax()`, `auto`, content-based sizing, and `auto-fit`/`auto-fill` track collapsing all show their **resolved** result, not your source expression. If `auto-fit` collapsed an empty track to 0, the overlay shows zero width there.\n\nBecause it reads post-layout geometry, the overlay **updates live**: edit a track in the Styles pane and the lines jump as soon as layout re-runs. It also tracks scroll and element movement by re-querying geometry per frame while visible.\n\nWhat it draws: (1) **track lines** — dashed lines along every column and row line; (2) **line-number badges** — both positive (1, 2, 3...) and negative (-1, -2...) indices, plus any named lines from `[name]` syntax; (3) **gap regions** — the `column-gap`/`row-gap` areas, usually with a hatch/shaded fill so you can distinguish gap from track; (4) **area names** — for `grid-template-areas`, the area string is printed in the center of each named region. Chromium also offers extension lines that extend track lines to the viewport edge so you can align grids across the page.\n\nNesting note: each grid is independent. In Chromium's Layout pane you tick a checkbox per grid; Firefox gives each grid its own color so overlapping nested grids stay distinguishable. Subgrids are shown relative to their parent's lines.",
+    "syntax": [
+      {
+        "caption": "There is no CSS to enable the overlay — it activates on any grid container. This is the kind of grid the inspector visualizes.",
+        "lang": "css",
+        "code": ".gallery {\n  display: grid;\n  grid-template-columns: [full-start] 1fr [main-start] repeat(3, minmax(0, 200px)) [main-end] 1fr [full-end];\n  grid-template-rows: auto 1fr auto;\n  gap: 16px 24px; /* row-gap column-gap */\n}\n/* DevTools draws line indices, the named lines (full-start,\n   main-start, main-end, full-end), and the gap regions. */"
+      },
+      {
+        "caption": "Named areas — the inspector prints these strings inside each region of the overlay.",
+        "lang": "css",
+        "code": ".page {\n  display: grid;\n  grid-template-columns: 240px 1fr;\n  grid-template-rows: 64px 1fr 48px;\n  grid-template-areas:\n    \"sidebar header\"\n    \"sidebar main\"\n    \"sidebar footer\";\n}\n/* Toggle the grid badge: each cell shows \"sidebar\", \"header\",\n   \"main\", \"footer\" centered in its region. */"
+      },
+      {
+        "caption": "Programmatically read the same track geometry the inspector uses (handy in tests / console).",
+        "lang": "js",
+        "code": "const el = document.querySelector('.gallery');\nconst cs = getComputedStyle(el);\n// Resolved track sizes in px, exactly what the overlay measures:\nconsole.log(cs.gridTemplateColumns); // e.g. \"56px 200px 200px 200px 56px\"\nconsole.log(cs.gridTemplateRows);\n// Highlight the grid from the console (Chromium):\ninspect(el); // jumps to it in Elements, where you click the grid badge"
+      }
+    ],
+    "properties": [
+      {
+        "name": "grid badge (Elements)",
+        "values": "click to toggle",
+        "description": "The small `grid` pill next to any grid container in the Elements/Inspector tree. Clicking it turns the overlay on/off. Presence of the badge confirms the element is actually a grid container."
+      },
+      {
+        "name": "Layout pane",
+        "values": "Chromium: 'Grid' section",
+        "description": "In Chromium DevTools, the Layout tab (next to Computed) lists every grid on the page with a checkbox to toggle each overlay, plus options for line labels, line numbers, area names, and track sizes."
+      },
+      {
+        "name": "Display settings (line options)",
+        "values": "Line numbers | Line names | Area names | Track sizes | Extension lines",
+        "description": "Toggles for what the overlay annotates. 'Line numbers' shows positive & negative indices; 'Line names' shows `[named]` lines; 'Area names' shows `grid-template-areas`; 'Extension lines' extend track lines to viewport edges."
+      },
+      {
+        "name": "overlay color swatch",
+        "values": "per-grid color",
+        "description": "Each grid gets a distinct color so nested or sibling grids don't blur together. Click the swatch to change it. Firefox surfaces this prominently in the Grid sidebar; Chromium shows it in the Layout list."
+      },
+      {
+        "name": "Firefox Grid sidebar",
+        "values": "Layout > Grid",
+        "description": "Firefox's dedicated Grid section: a list of grid containers with checkboxes, color swatches, 'Display line numbers', 'Display area names', and 'Extend lines infinitely' options, plus a mini grid outline preview."
+      },
+      {
+        "name": "negative line indices",
+        "values": "-1, -2, ...",
+        "description": "The overlay labels lines from both ends. Line -1 is the last explicit line. Invaluable for confirming `grid-column: 1 / -1` truly spans the full explicit grid (it ignores implicit tracks)."
+      },
+      {
+        "name": "gap shading",
+        "values": "hatched / tinted region",
+        "description": "The space between tracks rendered with a distinct fill so you can tell whether whitespace is `gap` versus track padding/margin. Lets you verify `gap` vs `justify-content: space-between` distribution."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Chromium DevTools: the grid badge in the Elements tree and the Layout pane controls.",
+        "ascii": "Elements ─────────────────────────────────────────────\n  ▾ <div class=\"page\"> [grid]  ◄── click this badge\n      <header class=\"header\">…</header>\n      <aside class=\"sidebar\">…</aside>\n      <main class=\"main\">…</main>\n\nLayout ───────────────────────────────────────────────\n  Grid                                       overlay [x]\n  ┌──────────────────────────────────────────────────┐\n  │ [✓] div.page              ■ #8b5cf6 (color swatch)│\n  │                                                   │\n  │ Display settings                                  │\n  │  [✓] Show line numbers     [✓] Show area names    │\n  │  [ ] Show track sizes      [ ] Extend grid lines  │\n  └──────────────────────────────────────────────────┘"
+      },
+      {
+        "caption": "The overlay painted on the page: dashed track lines, line-number badges, gap shading, area names.",
+        "ascii": "        1        2                 3\n        ┊        ┊                 ┊\n   1 ┄┄┄┏━━━━━━━━┳▓▓┳━━━━━━━━━━━━━━┓┄┄┄ 1\n        ┃ sidebar┃▓▓┃   header     ┃\n   2 ┄┄┄┣━━━━━━━━╋▓▓╋━━━━━━━━━━━━━━┫┄┄┄ 2\n        ┃ sidebar┃▓▓┃    main      ┃\n   3 ┄┄┄┣━━━━━━━━╋▓▓╋━━━━━━━━━━━━━━┫┄┄┄ 3\n        ┃ sidebar┃▓▓┃   footer     ┃\n  -1 ┄┄┄┗━━━━━━━━┻▓▓┻━━━━━━━━━━━━━━┛┄┄┄ -1\n        ┊        ┊                 ┊\n       (▓▓ = column-gap shading; ┄ = extension lines)"
+      },
+      {
+        "caption": "Same grid showing positive vs negative line indices side by side (why `1 / -1` spans everything).",
+        "ascii": "  cols:   1     2     3     4    (explicit lines)\n         -4    -3    -2    -1    (same lines, from end)\n          ┊     ┊     ┊     ┊\n          ┏━━━━━┳━━━━━┳━━━━━┓\n          ┃  A  ┃  B  ┃  C  ┃   grid-column: 1 / -1\n          ┗━━━━━┻━━━━━┻━━━━━┛   spans line 1 → line 4\n          └───────────────┘     (the whole explicit width)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "How do you turn on the CSS Grid overlay in Chrome DevTools, and what does it show you?",
+        "a": "Open DevTools, select (or inspect) the grid container in the **Elements** tree — a small `grid` badge appears next to it. Click that badge to toggle the overlay. Alternatively, open the **Layout** pane (tab next to Computed) and tick the checkbox for the grid in the 'Grid' section.\n\nThe overlay draws **dashed lines for every column and row line**, **line-number badges** (positive and negative), **gap regions** (shaded), and — if you use `grid-template-areas` — the **area names** centered in each region. In the Layout pane's display settings you can additionally show **track sizes** (the resolved px width of each track) and **extension lines** that reach the viewport edges for cross-page alignment.\n\nKey point: it reflects the engine's *computed* track model, so `fr`, `minmax()`, and `auto-fit` collapsing show their resolved result, not your source text.",
+        "level": "junior"
+      },
+      {
+        "q": "An item with `grid-column: 1 / -1` only spans part of the grid in your layout. The overlay shows extra tracks past line -1. What happened?",
+        "a": "`-1` refers to the last line of the **explicit** grid — the tracks you declared in `grid-template-columns`. If items overflowed and the engine created **implicit** columns (via `grid-auto-columns` / auto-placement spilling sideways), those implicit tracks live *after* line -1 and `1 / -1` does **not** reach them. Negative indices count only explicit lines.\n\nThe Grid Inspector makes this obvious: turn on line numbers and you'll see `-1` is not the rightmost line — there are unnumbered (or differently styled) implicit tracks beyond it. The overlay distinguishes explicit from implicit track regions.\n\n**Fix options:** declare enough explicit columns so `-1` is truly the end, switch the spanning item to `grid-column: 1 / span N`, or prevent the implicit tracks (e.g. control placement so nothing overflows the explicit grid). This is the canonical 'why doesn't `1 / -1` work' bug and the overlay is the fastest way to diagnose it.",
+        "level": "mid"
+      },
+      {
+        "q": "Your `repeat(auto-fit, minmax(200px, 1fr))` grid shows fewer columns than you expect, and the overlay reveals zero-width tracks. Explain what `auto-fit` did and how the inspector confirms it.",
+        "a": "`auto-fit` and `auto-fill` both create as many tracks as fit, but they handle **empty** tracks differently. `auto-fill` keeps empty tracks at their `minmax` minimum (reserving space). `auto-fit` **collapses empty tracks to 0** and lets the remaining occupied tracks absorb the leftover space via the `1fr` maximum — that's why with few items each item can stretch wider.\n\nThe overlay confirms this directly: with **Show track sizes** enabled you'll see collapsed tracks measured at `0px`, and the line numbers will sit on top of each other where tracks collapsed. The dashed lines for the collapsed tracks coincide because there's no width between them.\n\nIf you actually wanted reserved empty columns (e.g. a stable grid that doesn't reflow as items load), use `auto-fill`. If you wanted items to grow to fill the row, `auto-fit` is correct. Seeing the resolved track sizes in the inspector is what turns this from a confusing 'why is my grid wrong' into a clear choice between the two keywords. A subtle trap: `minmax(200px, 1fr)` with a parent narrower than 200px can also yield a single track — the overlay's px readout exposes that immediately.",
+        "level": "senior"
+      },
+      {
+        "q": "Describe the differences between the Chromium and Firefox Grid Inspectors, and when one is meaningfully better for a debugging task.",
+        "a": "**Chromium (Chrome/Edge):** the entry point is the inline `grid` badge in the Elements tree plus the **Layout** pane shared with the flexbox inspector. Strengths: tight integration with the Styles pane (edit a track, lines move live), a clean track-size readout, and extension lines for aligning multiple grids. The Layout pane lists all grids with per-grid checkboxes and color.\n\n**Firefox:** a dedicated **Grid** section in the **Layout** sidebar with a per-grid color swatch, a small grid-outline mini-map, 'Display line numbers', 'Display area names', and 'Extend lines infinitely'. Historically Firefox pioneered the grid overlay and still has the most discoverable, grid-focused panel; the mini grid preview and clearer multi-grid color management are nice for pages with many grids or **subgrid**.\n\n**When it matters:** for quickly toggling among *many* grids or visualizing **subgrid** relationships, Firefox's dedicated panel and color management can be clearer. For an integrated edit-and-watch-it-reflow loop alongside the Styles/Computed panes (and the same panel you use for flexbox), Chromium is smoother. Both read true post-layout geometry, so accuracy is equivalent — the difference is workflow ergonomics, not correctness. A senior answer also notes both update live and reflect *resolved* tracks, not source.",
+        "level": "senior"
+      },
+      {
+        "q": "The grid badge doesn't appear on an element you believe is a grid. What are the likely reasons, and how do you verify?",
+        "a": "The badge only shows on elements the engine treats as a **grid container**, i.e. computed `display` is `grid` or `inline-grid`. Common reasons it's missing:\n\n1. **`display` isn't actually grid** — a more specific rule, a `display: block` from a reset, or `display: contents` on the element overrode it. Check the **Computed** pane for the resolved `display`.\n2. **You're looking at the wrong element** — the grid is on a parent or child, not the node selected.\n3. **The element is `display: none`** or not laid out (e.g. inside a collapsed `<details>`, an inactive tab, off-DOM) — no layout, no overlay.\n4. **`display: inline-grid` with no space / zero size** — the badge is there but the element is tiny; widen it.\n5. Rarely, the page swaps to flex/grid responsively and your current viewport is below the breakpoint.\n\n**Verify:** open **Computed**, read `display`. If it says `grid`/`inline-grid` the badge will be present (toggle the Layout pane's grid list to confirm). If it says something else, the cascade — not DevTools — is the problem; use the Styles pane to find which rule won.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Holy-grail layout: read areas and lines in the overlay",
+        "html": "<div class=\"app\">\n  <header class=\"app__header\">Header</header>\n  <nav class=\"app__nav\">Nav</nav>\n  <main class=\"app__main\">Main content</main>\n  <aside class=\"app__aside\">Aside</aside>\n  <footer class=\"app__footer\">Footer</footer>\n</div>",
+        "css": ".app {\n  display: grid;\n  min-height: 320px;\n  grid-template-columns: 160px 1fr 160px;\n  grid-template-rows: 56px 1fr 40px;\n  grid-template-areas:\n    \"header header header\"\n    \"nav    main   aside\"\n    \"footer footer footer\";\n  gap: 8px;\n}\n.app__header { grid-area: header; }\n.app__nav    { grid-area: nav; }\n.app__main   { grid-area: main; }\n.app__aside  { grid-area: aside; }\n.app__footer { grid-area: footer; }\n.app > * { background: #1f2430; color: #cdd6f4; display: grid; place-items: center; }",
+        "explanation": "Inspect `.app`, click the **grid** badge. The overlay prints `header`, `nav`, `main`, `aside`, `footer` centered in their regions and labels lines `1 2 3 4` / `-4 -3 -2 -1`. This is the fastest way to confirm a child actually lands in the area you named: if `grid-area: aside` is mistyped, the inspector shows the child in the wrong cell (or an implicit one) instantly. Enable **Show track sizes** to verify the `160px` rails resolved and `1fr` took the rest."
+      },
+      {
+        "title": "auto-fit vs auto-fill: spot collapsed tracks in the overlay",
+        "html": "<h4>auto-fit (collapses empty tracks)</h4>\n<div class=\"grid grid--fit\">\n  <div>1</div><div>2</div>\n</div>\n<h4>auto-fill (keeps empty tracks)</h4>\n<div class=\"grid grid--fill\">\n  <div>1</div><div>2</div>\n</div>",
+        "css": ".grid {\n  display: grid;\n  gap: 8px;\n  margin-bottom: 16px;\n}\n.grid--fit  { grid-template-columns: repeat(auto-fit,  minmax(120px, 1fr)); }\n.grid--fill { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }\n.grid > div { background: #313244; color: #f5e0dc; padding: 12px; text-align: center; }",
+        "explanation": "Both containers have only two items. Toggle the overlay on each with **Show track sizes**. In `.grid--fit` the two items stretch to fill the whole row and the inspector shows the empty tracks at `0px` — `auto-fit` collapsed them. In `.grid--fill` the inspector shows the same number of tracks but the empty ones keep their `120px` minimum, so items stay narrow and there's visible empty track on the right. Seeing the `0px` vs `120px` track readout is the unambiguous way to explain the keyword difference in an interview or PR review."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming the overlay reflects your source CSS (e.g. expecting three equal `1fr` tracks to all show the same width).",
+        "fix": "The overlay shows **resolved** tracks. `1fr` distributes *leftover* space, so a track with large min-content can be wider than its siblings. Enable 'Show track sizes' to read the actual px and reason about distribution, `minmax`, and content sizing — don't infer widths from the source."
+      },
+      {
+        "mistake": "Believing `grid-column: 1 / -1` always spans the full visible width, then being surprised the overlay shows tracks past line -1.",
+        "fix": "Negative indices count only **explicit** lines. Implicit tracks (from auto-placement overflow or `grid-auto-columns`) sit beyond line -1. Confirm with line numbers in the overlay; declare enough explicit tracks or use `span N` if you need to include implicit ones."
+      },
+      {
+        "mistake": "Looking for the grid badge on the wrong node, then concluding the inspector is broken.",
+        "fix": "The badge only appears on the actual grid **container** (computed `display: grid`/`inline-grid`). Check the Computed pane for `display`. A reset, a more specific rule, or `display: contents` may have overridden it — fix the cascade, not the tool."
+      },
+      {
+        "mistake": "Leaving the overlay on for many grids at once and drowning in overlapping dashed lines and labels.",
+        "fix": "Toggle one grid at a time from the Layout/Grid list, give each a distinct color swatch, and turn off line-name/area-name annotations you aren't using. For nested grids, inspect inner and outer separately rather than both simultaneously."
+      },
+      {
+        "mistake": "Confusing gap regions with item margin/padding and trying to 'fix' spacing on the children.",
+        "fix": "The overlay shades `gap` distinctly from tracks. If the shaded region is the gap, edit `gap`/`row-gap`/`column-gap` on the container; if the empty space is *inside* a track, it's the child's padding/justify-self/align-self — different fix entirely."
+      }
+    ],
+    "performance": "The Grid Inspector is a **DevTools-only** visualization and ships *nothing* to production — there is zero runtime cost for end users. The overlay itself, however, does cost something *while open*: DevTools re-queries the layout engine for track geometry roughly every frame so the lines track scrolling and live edits, which adds a small amount of main-thread and paint work in the inspected tab. On pages with dozens of grids overlaid simultaneously this can make scrolling feel slightly heavier; toggle off grids you aren't actively studying.\n\nA more important *indirect* performance angle: the inspector is one of your best tools for catching **layout thrash caused by grid**. Use it alongside the **Performance** panel and 'Layout Shift Regions'/'Paint flashing' (in the Rendering drawer). If a grid's tracks visibly jump on every data update, that's a reflow you can often kill by fixing track sizing (e.g. `minmax(0, 1fr)` to stop content from forcing reflow, or stable `auto-fill` columns instead of collapsing `auto-fit`). Reading resolved track sizes also helps you spot expensive `auto`/content-based tracks that re-measure children on every change.\n\nBottom line: the overlay costs nothing in prod, a little in the inspected tab while open, and *saves* you from shipping grids that thrash layout.",
+    "browserCompat": "The CSS Grid Inspector is **widely available** across modern browsers' DevTools — it is a tooling feature, not a web platform feature, so it isn't tracked by Baseline, but every current evergreen browser ships it. **Chrome/Edge** (Chromium) have had the grid badge + Layout pane overlay since 2020 and it's stable today. **Firefox** shipped the original, dedicated Grid panel (Layout sidebar) back in 2017 and has the most mature grid-focused UI, including good multi-grid color management. **Safari** Web Inspector also shows grid (and flex) overlays via a grid badge in the Elements tab, added in Safari 14/15-era and present in current versions, though its options are somewhat more limited than Firefox's.\n\nFor the *grids you inspect*, CSS Grid itself is Baseline (widely available) everywhere; **subgrid** is also Baseline now (Chromium 117+, plus Firefox and Safari), and all three inspectors visualize subgrid relative to the parent grid, though the depth of subgrid-specific annotation varies by browser. There are no vendor prefixes to worry about. Practical guidance: pick the browser whose panel ergonomics you prefer (Firefox for many/nested grids, Chromium for the integrated edit-and-reflow loop) — accuracy is equivalent because all read true post-layout geometry.",
+    "bestPractices": [
+      "Turn on **Show track sizes** whenever a layout looks 'off' — resolved px instantly explains `fr`, `minmax`, and content sizing far better than re-reading the source.",
+      "Use **line numbers** (positive and negative) to debug placement bugs; it's the fastest way to see whether `1 / -1` actually reaches the end and where implicit tracks begin.",
+      "Inspect one grid at a time and assign distinct **overlay colors** for nested/sibling grids so dashed lines don't blur together.",
+      "Pair the overlay with **live editing** in the Styles pane — change a track value and watch the lines reflow to confirm a fix before committing it.",
+      "Enable **extension lines** when you need to align multiple grids across the page (e.g. header grid lines matching a content grid).",
+      "When a child lands in the wrong place, check the **area names** in the overlay against your `grid-template-areas` to catch typos in `grid-area`.",
+      "If the grid badge is missing, read the **Computed** pane for `display` before blaming the tool — it's almost always a cascade/override issue.",
+      "Combine with the **Rendering** drawer (Paint flashing, Layout Shift Regions) to catch grids that reflow on data updates, then stabilize track sizing."
+    ],
+    "relatedConcepts": ["devtools", "grid-container", "grid-areas", "grid-autofit-autofill", "grid-explicit-implicit", "grid-items", "reflow", "box-model"],
+    "exercises": [
+      "Build a 3-column page grid with `grid-template-areas` (header/sidebar/main/footer). Open the overlay and confirm every child sits in its named area; deliberately mistype one `grid-area` and watch where the child moves.",
+      "Create `repeat(auto-fit, minmax(180px, 1fr))` with only two items. Enable 'Show track sizes' and record the px of the collapsed tracks. Switch to `auto-fill` and compare the readouts; write one sentence explaining the difference.",
+      "Add named lines like `[content-start] ... [content-end]` to your columns. Turn on 'Show line names' and verify a child placed with `grid-column: content-start / content-end` lands between the right lines.",
+      "Make an item overflow the explicit grid so the engine creates an implicit column. Use line numbers to find where line -1 is and prove that `grid-column: 1 / -1` does NOT cover the implicit track.",
+      "Nest a grid inside a grid cell. Inspect both, give each a different overlay color, and toggle them independently so you can see inner vs outer tracks clearly.",
+      "Compare the same grid in Chrome and Firefox: list two UI differences in how each presents line numbers, area names, and the per-grid color swatch."
+    ],
+    "miniChallenge": {
+      "prompt": "This card grid is supposed to put each card in its own column and let a featured card span the full width. But the 'featured' card only spans part of the row, and the overlay shows extra tracks past line -1. Using what the Grid Inspector would reveal, fix the CSS so the featured card truly spans the whole grid — without hardcoding the number of columns.",
+      "starterHtml": "<div class=\"cards\">\n  <article class=\"card featured\">Featured</article>\n  <article class=\"card\">A</article>\n  <article class=\"card\">B</article>\n  <article class=\"card\">C</article>\n  <article class=\"card\">D</article>\n</div>",
+      "starterCss": ".cards {\n  display: grid;\n  /* auto-placement keeps spilling into implicit columns */\n  grid-auto-flow: column;\n  grid-auto-columns: 200px;\n  gap: 12px;\n}\n.card { background: #313244; color: #f5e0dc; padding: 16px; }\n.featured {\n  grid-column: 1 / -1; /* expected: full width; actual: partial */\n}",
+      "solution": ".cards {\n  display: grid;\n  /* Define EXPLICIT columns so line -1 is the real end. */\n  grid-template-columns: repeat(4, 1fr);\n  grid-auto-flow: row; /* place into rows, not new implicit columns */\n  gap: 12px;\n}\n.card { background: #313244; color: #f5e0dc; padding: 16px; }\n.featured {\n  /* Now -1 is the last explicit line, so this truly spans full width. */\n  grid-column: 1 / -1;\n}",
+      "hint": "Turn on line numbers in the overlay. `-1` is the last *explicit* line. With `grid-auto-flow: column` + `grid-auto-columns`, every card creates an *implicit* column that lives past line -1, so `1 / -1` can't reach it. Give the grid explicit columns (and let cards flow into rows) so `-1` becomes the real end of the grid."
+    },
+    "cheatSheet": [
+      {"item": "Toggle overlay (Chromium)", "note": "Click the `grid` badge next to the element in Elements, or tick it in the Layout pane's Grid section."},
+      {"item": "Toggle overlay (Firefox)", "note": "Inspector > Layout sidebar > Grid section > check the grid; set color swatch per grid."},
+      {"item": "Show resolved track sizes", "note": "Layout pane > Display settings > 'Show track sizes' — reads px, not your source `fr`/`minmax`."},
+      {"item": "Line numbers", "note": "Shows positive (1,2,3…) and negative (-1,-2…) indices; -1 = last EXPLICIT line only."},
+      {"item": "Line names", "note": "Displays `[named]` lines from your template so you can verify name-based placement."},
+      {"item": "Area names", "note": "Prints `grid-template-areas` strings inside each region — catch `grid-area` typos fast."},
+      {"item": "Gap shading", "note": "Distinct fill marks `gap`/`row-gap`/`column-gap` vs track space — don't confuse with child padding."},
+      {"item": "Extension lines", "note": "Extend track lines to viewport edges to align multiple grids across the page."},
+      {"item": "auto-fit vs auto-fill", "note": "auto-fit collapses empty tracks to 0px; auto-fill keeps them. The track-size readout proves which."},
+      {"item": "No grid badge?", "note": "Check Computed `display` — needs `grid`/`inline-grid`; a reset or `display: contents` may have won."},
+      {"item": "Live edit loop", "note": "Edit a track in Styles, overlay reflows instantly — confirm the fix before committing."},
+      {"item": "Read tracks in console", "note": "`getComputedStyle(el).gridTemplateColumns` returns the same resolved px the overlay measures."}
+    ],
+    "summary": "- The **Grid Inspector** is a DevTools overlay that draws your grid's tracks, gaps, line numbers (incl. negative), named lines, and area names on the page — making Grid's invisible structure visible.\n- It reads the engine's **resolved post-layout geometry**, so it shows true px tracks (not your source `fr`/`minmax`/`auto-fit`) and updates live as you edit.\n- Toggle via the `grid` **badge** (Chromium Elements) or the **Layout/Grid** sidebar (both Chromium and Firefox); each grid gets its own color.\n- Killer use cases: explaining `1 / -1` vs implicit tracks, distinguishing **auto-fit (collapses to 0)** from **auto-fill**, and verifying `grid-area` placement against area names.\n- Zero production cost; a little cost in the inspected tab while open — toggle off grids you aren't studying.\n- Widely available in Chrome/Edge, Firefox (most mature grid panel), and Safari; pick by ergonomics, accuracy is equivalent."
+  },
+  "demos": []
+}

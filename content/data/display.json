@@ -1,0 +1,145 @@
+{
+  "id": "display",
+  "category": "layout",
+  "title": "Display",
+  "icon": "🔲",
+  "level": "beginner",
+  "summary": "The display property chooses the layout algorithm (flow, flex, grid) and box type that lays out an element and its children.",
+  "tags": ["display", "layout", "flex", "grid", "block", "inline", "box-model"],
+  "sections": {
+    "definition": "`display` is the single most important layout property in CSS: it decides *what kind of box* an element generates and *which layout algorithm* arranges that box's children. Set it to `block` and the element stacks vertically and fills its container's width; set it to `inline` and it flows along with text; set it to `flex` or `grid` and you switch its children into a completely different layout engine.\n\nEvery element has a default `display` baked into the browser's user-agent stylesheet — `<div>` is `block`, `<span>` is `inline`, `<li>` is `list-item`, `<td>` is `table-cell`. `display` lets you override that default and reshape how the element participates in layout.\n\nUnder the hood, `display` is actually a pair of concepts. The *outer* display type (`block` or `inline`) controls how the box behaves in its parent's layout. The *inner* display type (`flow`, `flex`, `grid`, `table`, `flow-root`) controls how the box lays out *its own* children. Modern CSS lets you write both explicitly (`display: inline flex`), but most code still uses the classic single keywords like `flex`, which imply `block flex`.",
+    "whyItExists": "Before `display` had real layout modes, the web only had *normal flow* — blocks stacking top to bottom and inline content flowing like text. Building any two-dimensional layout (sidebars, equal-height columns, centered cards) meant abusing tools never designed for layout: `float` with clearfix hacks, `display: table` / `table-cell` tricks, absolute positioning with magic numbers, or even `<table>` elements for page structure.\n\nThose hacks were fragile: floats collapse their parent's height, vertical centering was famously hard, and equal-height columns required JavaScript or background image trickery. `display: flex` (2012-ish, widely usable by ~2015) and `display: grid` (shipped across browsers in 2017) exist to give CSS purpose-built one-dimensional and two-dimensional layout algorithms, so you can express intent (\"distribute these items with equal gaps\") instead of fighting side effects.\n\n`display` also exists to control box generation itself — `display: none` removes an element from layout entirely, and `display: contents` makes an element's box vanish while keeping its children, which is invaluable for working around wrapper elements you can't delete.",
+  "howItWorks": "When the browser builds the render tree, each element's *computed* `display` value determines the box (or boxes) it generates. The layout engine then runs the matching algorithm. Key mechanics to understand:\n\n- **Outer vs inner type.** Internally every `display` resolves to two parts. `block` = `block flow`; `inline` = `inline flow`; `flex` = `block flex`; `grid` = `block grid`; `inline-block` = `inline flow-root`. The outer type tells the *parent* how to place the box; the inner type tells the box how to lay out *its children*.\n- **Establishing a formatting context.** `block` participates in a Block Formatting Context (BFC) but doesn't necessarily create a new one; `flow-root` (and `flex`/`grid`/`inline-block`/`table-cell`) create a *new* BFC, which contains floats and stops margin collapsing.\n- **Value resolution / blockification.** The cascade computes `display`, but layout can *adjust* it. A child of a flex or grid container is \"blockified\": an inline child effectively becomes block-level (e.g. an inline `<span>` flex item behaves block-ish). An absolutely positioned or floated element is also blockified (`display: inline` + `position: absolute` computes to `block`).\n- **`display: none` vs `contents`.** `none` generates *no box* — the element and its subtree are skipped in layout, painting, and accessibility tree (it is not focusable, not announced). `contents` generates *no box for the element itself* but keeps boxes for its children, splicing them into the parent's layout.\n- **Layout pass.** Changing `display` forces the engine to rebuild boxes and re-run layout (reflow), because it changes which algorithm applies — it is one of the most expensive properties to animate or toggle.",
+  "syntax": [
+    {
+      "caption": "The classic single-keyword forms you will use 99% of the time",
+      "lang": "css",
+      "code": ".stack    { display: block; }        /* fills width, stacks vertically   */\n.tag      { display: inline; }       /* flows with text, ignores w/h     */\n.badge    { display: inline-block; } /* flows inline, but honors w/h     */\n.row      { display: flex; }         /* 1D layout for children           */\n.board    { display: grid; }         /* 2D layout for children           */\n.gone     { display: none; }         /* removed from layout + a11y tree  */\n.unwrap   { display: contents; }     /* box disappears, children remain  */"
+    },
+    {
+      "caption": "Modern two-value syntax: outer (flow placement) + inner (child layout)",
+      "lang": "css",
+      "code": "/* These pairs are equivalent to the legacy single keywords */\n.a { display: block flow; }       /* == display: block        */\n.b { display: inline flow; }      /* == display: inline       */\n.c { display: inline flow-root; } /* == display: inline-block */\n.d { display: block flex; }       /* == display: flex         */\n.e { display: inline grid; }      /* == display: inline-grid  */\n.f { display: block flow-root; }  /* == display: flow-root    */"
+    }
+  ],
+  "properties": [
+    { "name": "block", "values": "outer: block, inner: flow", "description": "Generates a block box that starts on a new line and fills the inline (horizontal) space of its container. Honors width/height/margins/padding on all sides." },
+    { "name": "inline", "values": "outer: inline, inner: flow", "description": "Flows within a line of text. Width/height are ignored; vertical margins/padding don't affect line height. Used for words, links, emphasis." },
+    { "name": "inline-block", "values": "inline flow-root", "description": "Flows inline like text but behaves like a block internally: respects width/height and all margins/padding, and establishes a new BFC." },
+    { "name": "flex / inline-flex", "values": "block flex / inline flex", "description": "Children become flex items laid out along one axis with powerful alignment and distribution. inline-flex makes the container itself flow inline." },
+    { "name": "grid / inline-grid", "values": "block grid / inline grid", "description": "Children are placed on a two-dimensional row/column grid you define with grid-template-* properties." },
+    { "name": "flow-root", "values": "block flow-root", "description": "A block box that establishes a new BFC — the modern, side-effect-free clearfix that contains floats and stops margin collapse." },
+    { "name": "none", "values": "keyword", "description": "Element generates no box: removed from layout, painting, and the accessibility tree. Not focusable, not announced by screen readers." },
+    { "name": "contents", "values": "keyword", "description": "The element's own box is not generated, but its children are — useful to flatten a wrapper into its parent's flex/grid layout." },
+    { "name": "list-item", "values": "keyword (+ optional flow)", "description": "Generates a block box plus a ::marker box. Default for <li>. Combine with list-style-* to control the marker." },
+    { "name": "table / table-cell / table-row", "values": "internal table modes", "description": "Recreate table layout behavior on non-table elements. Mostly legacy now; flex/grid usually replace these." }
+  ],
+  "visual": [
+    {
+      "caption": "block vs inline vs inline-block in normal flow",
+      "ascii": "BLOCK (each starts a new line, fills width)\n+--------------------------------------------+\n| .block A                                   |\n+--------------------------------------------+\n+--------------------------------------------+\n| .block B                                   |\n+--------------------------------------------+\n\nINLINE (flow within the line; w/h ignored)\n+--------------------------------------------+\n| text [inline A] text [inline B] more text  |\n+--------------------------------------------+\n\nINLINE-BLOCK (flows inline, but honors w/h)\n+--------------------------------------------+\n| text +-----+ +-----+ text                  |\n|      | IB1 | | IB2 |  <- have width/height  |\n|      +-----+ +-----+                        |\n+--------------------------------------------+"
+    },
+    {
+      "caption": "Outer type (placement) x Inner type (child layout)",
+      "ascii": "                 INNER (lays out children)\n               flow      flex      grid\n            +---------+---------+----------+\n  O  block  | block   | flex    | grid     |\n  U         | (div)   |         |          |\n  T         +---------+---------+----------+\n  E  inline | inline  | inline- | inline-  |\n  R         | (span)  | flex    | grid     |\n            +---------+---------+----------+\n\n display: <outer> <inner>;  e.g. inline flex"
+    }
+  ],
+  "interviewQuestions": [
+    {
+      "q": "What is the difference between block, inline, and inline-block?",
+      "a": "**block** boxes start on a new line and expand to fill the container's inline size; they honor `width`, `height`, and all four margins/paddings (vertical margins participate in margin collapsing). **inline** boxes flow within a line of text like words do; `width` and `height` are ignored, and although you *can* set horizontal padding/margin, vertical padding/border will visually overflow without affecting line box height. **inline-block** is the hybrid: it flows inline alongside text (so several sit side by side, and `text-align`/`white-space` on the parent affect them), but internally it's a block — it respects `width`/`height` and all box-model spacing, and it establishes its own formatting context. A classic gotcha with `inline-block` is that whitespace in the HTML between elements renders as a visible gap; today you'd usually reach for flex/grid instead.",
+      "level": "junior"
+    },
+    {
+      "q": "What does `display: none` do, and how is it different from `visibility: hidden` and `opacity: 0`?",
+      "a": "`display: none` removes the element entirely from the render tree — it takes up **no space**, isn't painted, and is removed from the **accessibility tree** (not focusable, not announced by screen readers). Toggling it forces a reflow and the element cannot be transitioned/animated (it has no box). `visibility: hidden` keeps the element's **box and space** in layout but makes it invisible and non-interactive; it *is* removed from the a11y tree by default but children can override with `visibility: visible`. `opacity: 0` keeps the element fully in layout **and** in the accessibility tree and still receives pointer events and focus — so a screen reader will read it and a mouse can click it even though it's invisible (a common accessibility bug). For show/hide that should be hidden from assistive tech and not occupy space, `display: none` (or the `hidden` attribute) is correct; for fade animations use `opacity` plus `visibility`/`@starting-style`, and consider `inert` to also block interaction.",
+      "level": "mid"
+    },
+    {
+      "q": "Explain the two-value syntax for `display` and the concept of outer vs inner display types.",
+      "a": "CSS Display Level 3 reframed `display` as two independent parts. The **outer** type — `block` or `inline` — describes how the box participates in its *parent's* formatting context (does it start a new line and fill width, or flow inline?). The **inner** type — `flow`, `flow-root`, `flex`, `grid`, `table`, `ruby` — describes the formatting context the box establishes for *its own children*. The familiar single keywords are just aliases: `flex` ⇒ `block flex`, `inline-flex` ⇒ `inline flex`, `inline-block` ⇒ `inline flow-root`, `block` ⇒ `block flow`. This model clarifies things that used to feel arbitrary — e.g. why `inline-block` contains floats (its inner type is `flow-root`, which establishes a BFC) and why a flex *container* can itself be inline-level via `inline-flex`. The explicit two-value syntax is Baseline-supported in modern browsers; the single-keyword aliases remain the safe, idiomatic choice for shipping code.",
+      "level": "senior"
+    },
+    {
+      "q": "What is `display: contents`, when is it genuinely useful, and what are its pitfalls?",
+      "a": "`display: contents` makes the element generate **no box of its own** while its children are promoted into the parent's layout as if the wrapper weren't there. The killer use case is a wrapper you can't remove (a component root, a `<form>`, a list item) that's blocking a flex/grid layout — `display: contents` lets the grandchildren become direct flex/grid items of the grandparent without restructuring the DOM. The pitfalls are real: (1) because the element has no box, it can't have **backgrounds, borders, padding, or size** — those simply don't render. (2) Historically there were **accessibility bugs** where `display: contents` removed the element's semantics from the a11y tree (e.g. a `<ul>` losing its list role); modern browsers have largely fixed this for generic and most semantic elements, but verify with a screen reader and prefer it on layout-only wrappers (`<div>`). (3) It doesn't work to flatten elements with intrinsic box behavior like replaced elements (`<img>`). Use it surgically, not as a default.",
+      "level": "senior"
+    }
+  ],
+  "examples": [
+    {
+      "title": "block vs inline vs inline-block side by side",
+      "html": "<p>Inline tags flow with text:\n  <span class=\"chip inline\">inline</span>\n  <span class=\"chip inline\">inline</span> — note width is ignored.\n</p>\n<p>Inline-block honors width/height:\n  <span class=\"chip ib\">IB&nbsp;1</span>\n  <span class=\"chip ib\">IB&nbsp;2</span>\n</p>\n<div class=\"chip block\">block 1 (fills width)</div>\n<div class=\"chip block\">block 2 (new line)</div>",
+      "css": ".chip { background: #4f7cff; color: #fff; padding: 6px 12px;\n        border-radius: 6px; font: 14px/1.4 system-ui; }\n.inline { width: 200px; }              /* ignored on inline boxes */\n.ib     { display: inline-block; width: 120px; text-align: center; }\n.block  { display: block; margin-top: 8px; }",
+      "explanation": "Notice the `.inline` `width: 200px` has **no effect** — inline boxes ignore width. The `.ib` elements respect the 120px width yet still sit side by side because they're inline-level. The `.block` divs each take a full line. The small gap between the two inline-block chips is the rendered HTML whitespace — a classic inline-block quirk."
+    },
+    {
+      "title": "Flatten a wrapper with display: contents",
+      "html": "<div class=\"toolbar\">\n  <button>New</button>\n  <div class=\"group\">\n    <button>Cut</button>\n    <button>Copy</button>\n    <button>Paste</button>\n  </div>\n  <button>Help</button>\n</div>",
+      "css": ".toolbar { display: flex; gap: 8px; align-items: center; }\n.toolbar button { padding: 8px 14px; border: 1px solid #ccc;\n                  border-radius: 6px; background: #fff; cursor: pointer; }\n/* Without this, .group is ONE flex item holding 3 buttons.\n   With it, the 3 inner buttons become direct flex items. */\n.group { display: contents; }",
+      "explanation": "Toggle `.group { display: contents }` on and off mentally: without it, the three middle buttons are clustered as a single flex item (so `gap` and alignment treat them as one unit). With `display: contents`, the `.group` box disappears and Cut/Copy/Paste become **direct flex items** of `.toolbar`, sharing the same gap and baseline as New/Help — no DOM surgery required."
+    }
+  ],
+  "mistakes": [
+    {
+      "mistake": "Setting `width`/`height` (or vertical padding/margin) on a plain `display: inline` element and expecting it to apply.",
+      "fix": "Inline boxes ignore `width`/`height` and vertical margins don't affect layout. Switch to `display: inline-block` if it must flow inline but honor box dimensions, or `display: block`/`flex` if it can be block-level."
+    },
+    {
+      "mistake": "Using `display: none` to hide content that should still be readable by screen readers, or to fade an element (then wondering why the transition does nothing).",
+      "fix": "`display: none` removes the element from the a11y tree and has no box to animate. Use `visibility: hidden` (keeps space, hides from AT), the `inert` attribute, or `opacity` + `visibility` transitions with `@starting-style` / `transition-behavior: allow-discrete` for fade-out."
+    },
+    {
+      "mistake": "Adding `display: contents` to an element that needs a background, border, padding, or size — and seeing those styles silently disappear.",
+      "fix": "`display: contents` removes the element's own box, so box-model styling can't render. Keep the element as a real box (e.g. `display: flex`/`block`) if it needs visual styling; only use `contents` on purely structural wrappers."
+    },
+    {
+      "mistake": "Mysterious gaps between `display: inline-block` items caused by HTML whitespace, then 'fixing' it with negative margins or font-size hacks.",
+      "fix": "Prefer `display: flex` with `gap` for spacing control. If you must keep inline-block, remove the whitespace (comments between tags) or set `font-size: 0` on the parent and reset it on children — but flex/grid is the modern answer."
+    }
+  ],
+  "performance": "`display` is one of the **layout-triggering** properties: changing it (or toggling `display: none`) invalidates the box tree and forces a full reflow of the affected subtree, followed by paint and composite. That makes it the *worst* property to animate — you cannot transition `display` between, say, `block` and `none` the way you transition `opacity` (and even the discrete-animation support via `transition-behavior: allow-discrete` only snaps at the keyframe boundary; the layout cost is still paid).\n\nPractical guidance: (1) Don't toggle `display` inside scroll/resize/`requestAnimationFrame` loops; batch DOM reads and writes to avoid layout thrashing. (2) For show/hide animations, animate `opacity`/`transform` (compositor-friendly) and use `visibility`/`@starting-style` for the discrete on/off, rather than animating `display` itself. (3) For long lists you're hiding, `content-visibility: hidden` can be cheaper than `display: none` because it preserves rendering state for faster re-show — see the `content-visibility` topic. (4) Measure with DevTools Performance panel: look for purple 'Layout' bars spiking after class changes that flip `display`. Switching layout *modes* (e.g. `block` to `grid`) is similarly a full relayout, so do it once at setup, not per frame.",
+  "browserCompat": "The core values (`block`, `inline`, `inline-block`, `none`, `table*`, `list-item`) are universally supported in every browser. `display: flex`/`inline-flex` and `display: grid`/`inline-grid` are **Baseline Widely available** and safe to use without prefixes in 2026 (legacy `-webkit-`/`-ms-` flex prefixes are only relevant for very old IE10/old Safari you almost never target now). `display: flow-root` is Baseline and well supported as the modern clearfix. `display: contents` is supported across all modern engines (Baseline), but be mindful of earlier accessibility regressions on *semantic* elements — recent Chromium, Firefox, and Safari fixed most a11y-tree issues, yet you should still test with a screen reader when applying it to elements that carry roles. The explicit **two-value syntax** (`display: inline flex`) is Baseline in current Chrome, Firefox, and Safari; for maximum reach you can still write the single-keyword aliases, which behave identically. As always, confirm specifics on caniuse / the Baseline status when targeting older mobile Safari versions.",
+  "bestPractices": [
+    "Reach for `display: flex` or `display: grid` for layout instead of floats, `display: table`, or absolute-positioning hacks — they express intent and avoid side effects.",
+    "Use `display: flow-root` (not the old `::after { clear: both }` clearfix) when you need to contain floats or stop margin collapsing.",
+    "Don't try to animate `display`; animate `opacity`/`transform` and switch visibility with `visibility`/`@starting-style` or the `hidden`/`inert` attributes.",
+    "Pick `inline-block` only when content must sit in the text flow yet honor width/height; otherwise prefer flex/grid which avoid the whitespace-gap quirk.",
+    "Use `display: contents` to flatten unavoidable wrapper elements into a flex/grid layout — but never on elements that need backgrounds, borders, or sizing.",
+    "Remember `display: none` removes content from the accessibility tree; reserve it for content that should be hidden from everyone, and prefer the semantic `hidden` attribute when toggling from JS.",
+    "Set the layout mode once on the container rather than re-flipping `display` per frame or per interaction to avoid reflow cost.",
+    "Lean on the user-agent defaults (a `<div>` is already block, a `<span>` already inline) — only declare `display` when you're actually changing behavior."
+  ],
+  "relatedConcepts": ["box-model", "flex-container", "grid-container", "positioning", "floats", "visibility", "content-visibility", "reflow"],
+  "exercises": [
+    "Build a row of three pill-shaped tags using `display: inline-block`, then rebuild the exact same visual with `display: flex` + `gap` and note which approach removes the whitespace gap and lets you center vertically more easily.",
+    "Take a `<div>` containing two floated children and a paragraph below them. Fix the collapsed-parent / wrapping problem first with the legacy clearfix, then again with a single line of `display: flow-root` — compare the CSS.",
+    "Create a toggle button (with JS) that hides a panel three ways — `display: none`, `visibility: hidden`, and `opacity: 0` — and use DevTools + a screen reader (or the Accessibility tab) to observe which ones still take up space, still receive focus, and are still announced.",
+    "Given a `<nav>` whose links are wrapped in an extra `<div>` you can't remove, use `display: contents` so the links become direct flex items of the `<nav>` and share its `gap`.",
+    "Rewrite three legacy `display: inline-block` / `display: table-cell` layouts (a button bar, an equal-width 3-column row, and a vertically-centered media object) using `display: flex` or `display: grid`, keeping the markup identical.",
+    "Experiment with the two-value syntax: convert `flex`, `inline-block`, and `inline-grid` to their explicit `<outer> <inner>` forms and verify in DevTools that the computed `display` matches."
+  ],
+  "miniChallenge": {
+    "prompt": "Build a responsive 'media object' card: a fixed-size avatar on the left and a flexible text column on the right, vertically centered, with consistent spacing — and make the whole card collapse to a stacked column on narrow screens. Use modern display modes only (no floats, no inline-block hacks).",
+    "starterHtml": "<article class=\"media\">\n  <img class=\"media-avatar\" src=\"https://placehold.co/64\" alt=\"avatar\" width=\"64\" height=\"64\">\n  <div class=\"media-body\">\n    <h3 class=\"media-title\">Ada Lovelace</h3>\n    <p class=\"media-text\">First programmer. Loves analytical engines and tidy CSS layouts.</p>\n  </div>\n</article>",
+    "starterCss": ".media {\n  /* TODO: lay out avatar + body in a row, vertically centered, with a gap */\n  max-width: 420px;\n  padding: 16px;\n  border: 1px solid #ddd;\n  border-radius: 12px;\n}\n.media-avatar { border-radius: 50%; }\n.media-title { margin: 0 0 4px; font: 600 16px system-ui; }\n.media-text  { margin: 0; color: #555; font: 14px/1.5 system-ui; }",
+    "solution": ".media {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  max-width: 420px;\n  padding: 16px;\n  border: 1px solid #ddd;\n  border-radius: 12px;\n}\n.media-avatar { border-radius: 50%; flex: 0 0 auto; }\n.media-body   { flex: 1 1 auto; min-width: 0; }\n.media-title  { margin: 0 0 4px; font: 600 16px system-ui; }\n.media-text   { margin: 0; color: #555; font: 14px/1.5 system-ui; }\n\n@media (max-width: 360px) {\n  .media { flex-direction: column; align-items: flex-start; text-align: left; }\n  .media-avatar { flex: 0 0 auto; }\n}",
+    "hint": "`display: flex` + `align-items: center` + `gap` handles the row. Give the avatar `flex: 0 0 auto` so it keeps its size, and let the body grow with `flex: 1 1 auto`. Add `min-width: 0` on the body so long text can wrap instead of overflowing."
+  },
+  "cheatSheet": [
+    { "item": "display: block", "note": "New line, fills width, honors w/h + all margins (div default)." },
+    { "item": "display: inline", "note": "Flows with text; ignores w/h and vertical margins (span default)." },
+    { "item": "display: inline-block", "note": "Inline placement + block internals (honors w/h, makes a BFC)." },
+    { "item": "display: flex / inline-flex", "note": "1D layout for children; inline-flex makes the container inline-level." },
+    { "item": "display: grid / inline-grid", "note": "2D row/column layout for children." },
+    { "item": "display: flow-root", "note": "Modern clearfix: contains floats, stops margin collapse." },
+    { "item": "display: none", "note": "No box at all; gone from layout AND accessibility tree." },
+    { "item": "display: contents", "note": "Box vanishes, children stay; flatten wrappers into flex/grid." },
+    { "item": "display: list-item", "note": "Block box + ::marker; default for <li>." },
+    { "item": "display: <outer> <inner>", "note": "Two-value syntax, e.g. `inline flex` == inline-flex." },
+    { "item": "none vs visibility:hidden vs opacity:0", "note": "no space/no a11y | keeps space/no a11y | keeps space + a11y + clicks." }
+  ],
+  "summary": "- `display` chooses an element's box type and the **layout algorithm** for its children — it's the foundation every other layout property builds on.\n- Think in **outer x inner**: outer (`block`/`inline`) is placement in the parent; inner (`flow`/`flex`/`grid`/`flow-root`) is how children are laid out. Keywords like `flex` are aliases (`block flex`).\n- `block` fills width and honors box-model; `inline` flows with text and ignores w/h; `inline-block` is the hybrid; prefer **flex/grid** for real layout.\n- `display: none` removes the element from layout *and* the a11y tree (no box, can't animate); contrast with `visibility: hidden` and `opacity: 0`.\n- `display: flow-root` is the side-effect-free clearfix; `display: contents` flattens wrapper boxes into flex/grid layouts (but kills the element's own box styling).\n- `display` triggers full reflow — set it once, don't animate it; use opacity/transform + visibility for transitions."
+  },
+  "demos": ["live-editor"]
+}

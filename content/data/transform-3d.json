@@ -1,0 +1,195 @@
+{
+  "id": "transform-3d",
+  "category": "animation",
+  "title": "3D Transform",
+  "icon": "🧊",
+  "level": "advanced",
+  "summary": "Position elements in 3D space with perspective, rotateX/Y/Z, translateZ and preserve-3d for real depth on the GPU.",
+  "tags": ["3d", "transform", "perspective", "rotate3d", "preserve-3d", "backface", "gpu"],
+  "sections": {
+    "definition": "A 3D transform moves, rotates, or scales an element in three-dimensional space instead of the flat 2D plane. On top of the usual X (horizontal) and Y (vertical) axes, you get a Z axis that points out of the screen toward you. Functions like `rotateX()`, `rotateY()`, `rotateZ()`, `translateZ()`, and `rotate3d()` operate on that depth, and `perspective` controls how strongly the depth is felt.\n\nIn plain terms: 2D transforms slide a sticker around on a table; 3D transforms let you tilt the sticker so part of it is closer to your eye and part is farther away. The browser then draws it with foreshortening so near edges look bigger and far edges look smaller.\n\nTechnically, every transformable element has a *local coordinate system*. A 3D transform builds a 4x4 transformation matrix and maps the element's box through it, then projects the result back onto the 2D screen using the active perspective. Because all of this is a matrix multiplication done per element, the browser can hand it to the compositor and run it on the GPU. 3D transforms also unlock real depth layering between sibling elements via `transform-style: preserve-3d`, which is impossible with 2D transforms alone."
+  ,
+    "whyItExists": "Before 3D transforms, faking depth in a browser meant hacks: stacked PNGs with hand-baked shadows, skew + scale tricks to imitate a tilt, or dropping into `<canvas>`/WebGL for anything genuinely three-dimensional. Those approaches were heavy, hard to make accessible, and didn't animate smoothly because they forced layout or paint work on the main thread.\n\nCSS 3D transforms (shipped broadly around 2012, now Baseline for years) gave the platform a declarative, hardware-accelerated way to express depth: flip cards, carousels, cubes, parallax tilts, and folding panels — all with plain CSS that the compositor can animate at 60fps without touching layout.\n\nThey exist as a distinct capability from 2D transforms because depth requires extra machinery the 2D model doesn't have: a projection (`perspective`), a notion of which way an element faces (`backface-visibility`), and the ability to keep children in a *shared* 3D scene (`transform-style: preserve-3d`). Those concepts only make sense once a Z axis is in play."
+  ,
+    "howItWorks": "The browser composes 3D transforms through a small, well-defined pipeline. Understanding the order is what separates people who guess from people who debug confidently.\n\n- **The Z axis & coordinate system.** Each element has a local origin (default the center, set by `transform-origin`). +X is right, +Y is *down* (screen coordinates, not math), +Z points toward the viewer. A larger `translateZ` moves the element closer to your eye.\n- **Perspective = projection distance.** `perspective: 800px` means the viewer's eye is 800px in front of the Z=0 plane. Smaller values exaggerate depth (fish-eye); larger values flatten it. With **no** perspective, 3D rotations still happen mathematically but the projection is orthographic, so a `rotateY(45deg)` just looks like a horizontal squash — no convincing depth.\n- **Two ways to set perspective.** The `perspective` *property* on a parent applies one shared vanishing point to all its 3D children (correct for scenes like a row of cards). The `perspective()` *transform function* applies a per-element projection inside that element's own transform list. Don't mix them by accident.\n- **Function order is matrix order, right to left-ish.** `transform: rotateY(45deg) translateZ(50px)` first translates 50px along the element's (already rotated) local Z, then you read it left to right as nested operations. Swapping the order changes the result because matrix multiplication is not commutative.\n- **`transform-style: preserve-3d`** tells an element to render its children in the *same* 3D space, so a child's `translateZ` actually puts it in front of or behind its siblings. The default, `flat`, flattens children onto the parent's plane first (this is what breaks most cube/card builds). Note: many properties (`overflow` other than visible, `opacity` < 1, `filter`, `clip-path`, `mask`) force a flattening that silently cancels `preserve-3d`.\n- **`backface-visibility: hidden`** hides an element when its back is turned to the viewer (i.e. when the surface normal points away). Essential for the two-faced flip-card pattern.\n- **Compositing.** A 3D transform promotes the element to its own compositor layer. Animating `transform`/`opacity` then runs on the GPU and skips layout and paint, which is why 3D transforms are the canonical \"animate this smoothly\" tool."
+  ,
+    "syntax": [
+      {
+        "caption": "The core 3D transform functions and the two perspective forms",
+        "lang": "css",
+        "code": ".el {\n  /* individual axis rotations (degrees) */\n  transform: rotateX(20deg) rotateY(-30deg) rotateZ(10deg);\n\n  /* arbitrary axis + angle: rotate3d(x, y, z, angle) */\n  transform: rotate3d(1, 1, 0, 45deg);\n\n  /* depth translation: positive Z moves toward the viewer */\n  transform: translateZ(60px);\n  transform: translate3d(10px, 20px, 60px);\n\n  /* per-axis or uniform 3D scale */\n  transform: scaleZ(2);\n  transform: scale3d(1, 1, 2);\n\n  /* per-element projection inside the transform list */\n  transform: perspective(800px) rotateY(45deg);\n}\n\n/* Shared scene projection on the PARENT (preferred for groups) */\n.scene {\n  perspective: 800px;\n  perspective-origin: 50% 30%; /* vanishing point */\n}"
+      },
+      {
+        "caption": "A correctly wired 3D scene: parent perspective + preserve-3d + backface",
+        "lang": "css",
+        "code": ".scene {\n  perspective: 1000px;            /* projection lives on the parent */\n}\n.card {\n  position: relative;\n  width: 200px;\n  height: 280px;\n  transform-style: preserve-3d;   /* keep faces in shared 3D space */\n  transition: transform 0.6s;\n}\n.card:hover {\n  transform: rotateY(180deg);\n}\n.card__face {\n  position: absolute;\n  inset: 0;\n  backface-visibility: hidden;    /* hide the side facing away */\n}\n.card__back {\n  transform: rotateY(180deg);     /* pre-flip the back face */\n}"
+      },
+      {
+        "caption": "Animating a continuous 3D rotation with @keyframes",
+        "lang": "css",
+        "code": ".cube {\n  transform-style: preserve-3d;\n  animation: spin 8s linear infinite;\n}\n@keyframes spin {\n  from { transform: rotateX(0deg) rotateY(0deg); }\n  to   { transform: rotateX(360deg) rotateY(360deg); }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .cube { animation: none; }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "perspective",
+        "values": "none | <length>",
+        "description": "Set on a PARENT. Distance from viewer to the Z=0 plane; smaller = more dramatic depth. Applies one shared vanishing point to all 3D children."
+      },
+      {
+        "name": "perspective-origin",
+        "values": "<position> (e.g. 50% 50%, left top, 30% 80%)",
+        "description": "Where the vanishing point sits relative to the perspective parent. Shifts the apparent eye position; default is center."
+      },
+      {
+        "name": "transform-style",
+        "values": "flat | preserve-3d",
+        "description": "flat (default) flattens children onto this element's plane. preserve-3d keeps children in the same 3D space so their Z values layer correctly."
+      },
+      {
+        "name": "backface-visibility",
+        "values": "visible | hidden",
+        "description": "hidden makes an element invisible when its back faces the viewer. Core of two-sided flip cards."
+      },
+      {
+        "name": "rotateX() / rotateY() / rotateZ()",
+        "values": "<angle> (deg, rad, turn)",
+        "description": "Rotate about a single axis. rotateX tips top/bottom toward/away; rotateY swings left/right; rotateZ is the same as a 2D rotate."
+      },
+      {
+        "name": "rotate3d()",
+        "values": "rotate3d(x, y, z, <angle>)",
+        "description": "Rotate <angle> around the vector (x, y, z). The first three numbers define the axis direction; only their ratio matters."
+      },
+      {
+        "name": "translateZ() / translate3d()",
+        "values": "translateZ(<length>) | translate3d(x, y, z)",
+        "description": "Move along Z (toward/away from viewer). Needs perspective to look 3D. translate3d does all three axes at once."
+      },
+      {
+        "name": "perspective() (function)",
+        "values": "perspective(<length>)",
+        "description": "Per-element projection used inside a transform list. Must come first to affect the functions after it. Different scope than the perspective property."
+      },
+      {
+        "name": "transform-origin",
+        "values": "<position> [<length>]? (third value = Z origin)",
+        "description": "Pivot point of the transform. Accepts a third Z value in 3D, e.g. transform-origin: center center -100px to orbit around a point behind the element."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The 3D axis convention (Y points DOWN in screen space; +Z toward you)",
+        "ascii": "                  -Y (up)\n                   |\n                   |\n                   |        +Z  (toward viewer)\n                   |       /\n                   |      /\n   -X  ------------+-----------------  +X (right)\n                  /|\n                 / |\n                /  |\n             -Z    |\n     (into screen) +Y (down)\n\n   rotateX -> tips around the X axis (nod)\n   rotateY -> swings around the Y axis (shake head)\n   rotateZ -> spins in the screen plane (2D rotate)"
+      },
+      {
+        "caption": "How perspective distance changes apparent depth",
+        "ascii": "  perspective: 300px        perspective: 1500px\n  (strong, fish-eye)        (subtle, near-flat)\n\n     ____                       ______\n    /    \\____                 |      |____\n   /          \\                |          |\n  |   front    |               |  front   |\n  |            |               |          |\n   \\          /                |          |\n    \\____    /                 |______    |\n         \\__/                         |__|\n\n  smaller value = eye closer = more extreme foreshortening\n  larger value  = eye farther = gentler, more realistic"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the difference between a 2D and a 3D CSS transform, and what does the Z axis represent?",
+        "a": "A 2D transform operates on the screen plane (X right, Y down) using functions like `translate`, `rotate`, `scale`, `skew`. A 3D transform adds the **Z axis**, which points out of the screen toward the viewer, plus functions like `rotateX/Y/Z`, `translateZ`/`translate3d`, `scaleZ`, and `rotate3d`. The Z axis represents depth — how near or far a point is from the viewer.\n\nThe practical difference is that 3D transforms can produce *foreshortening* (near things look bigger) when a `perspective` is set, and they can establish a shared 3D scene with `transform-style: preserve-3d`. 2D transforms cannot create depth ordering between siblings. A subtle point: `rotateZ(30deg)` and the 2D `rotate(30deg)` are identical — the screen-plane rotation is just rotation around Z.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the difference between the `perspective` property and the `perspective()` transform function. When do you use each?",
+        "a": "Both set the projection distance (eye-to-plane), but their **scope** differs.\n\n- The `perspective` **property** is set on a *parent* and applies **one shared vanishing point** to all of its 3D-transformed children. Use it when you have a group of elements that should share a consistent scene — e.g. a row of cards, a cube's six faces, a carousel. Each child is projected as if seen from the same eye position.\n- The `perspective()` **function** lives inside an element's own `transform` list and applies a projection to **just that element**. Each element gets its own independent vanishing point at its own center. Use it for a single isolated element (a one-off tilt) where you don't need a shared scene.\n\nOrder matters with the function form: `perspective()` must come **first** in the transform list to affect the rotations after it. A classic bug is `transform: rotateY(45deg) perspective(800px)` — the perspective is applied after the rotation and has no useful effect. Also: if a parent sets `perspective` *and* children use `perspective()`, you'll get doubled projection, usually unintended.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through building a flip card. Why are `preserve-3d` and `backface-visibility` both required, and what commonly breaks it?",
+        "a": "A flip card has a container with two absolutely-positioned faces stacked on top of each other; the back is pre-rotated `rotateY(180deg)`. On flip you rotate the *container* `rotateY(180deg)`.\n\nWhy each piece is needed:\n- **`transform-style: preserve-3d` on the container** keeps both faces in the same 3D space as the container rotates. Without it, the container flattens its children onto its own plane *before* rotating, so the back face never ends up behind/facing-away correctly — you just see the front mirror-flip.\n- **`backface-visibility: hidden` on each face** hides whichever face is currently turned away. Without it, both faces are always painted and the one on top (later in source / higher z-index) wins, so you never see the back, or you see it mirrored through the front.\n- **`perspective` on an ancestor** gives the flip real depth instead of a flat squash.\n\nWhat breaks it:\n- Putting `overflow: hidden`, `opacity < 1`, `filter`, `clip-path`, or `mask` on the `preserve-3d` element — any of these forces a flattening and silently cancels `preserve-3d`, collapsing the 3D.\n- Forgetting to pre-rotate the back face, so both faces face the same way.\n- Setting `perspective` on the rotating element itself rather than an ancestor; you usually want it on the parent so the projection is stable.\n- Mobile Safari historically needed explicit `-webkit-` prefixes and could glitch z-fighting; nudging faces with a tiny `translateZ` (e.g. `0.01px`) or `will-change: transform` resolves flicker.",
+        "level": "senior"
+      },
+      {
+        "q": "How do 3D transforms interact with stacking contexts, paint order, and performance? When would a 3D transform hurt you?",
+        "a": "Any element with a transform value other than `none` **establishes a new stacking context** and becomes a **containing block** for `position: fixed`/`absolute` descendants. This means a stray `transform` (including 3D) can change how `z-index` resolves, trap a `fixed` child inside the transformed element, and clip behavior — a frequent source of \"why is my fixed header scrolling away / my modal positioned wrong\" bugs.\n\nFor paint order within a `preserve-3d` scene, the browser sorts children by their computed Z position rather than by source order / `z-index` alone, so two overlapping 3D children may interleave in surprising ways (and can z-fight if coplanar).\n\nPerformance: 3D transforms promote the element to its own **compositor layer** and animate on the **GPU**, skipping layout and paint — ideal for smooth 60fps motion. The costs to watch:\n- **Layer explosion / memory.** Each promoted layer consumes GPU memory; thousands of layered cards can exhaust VRAM and actually slow things down. `will-change: transform` everywhere is an anti-pattern for exactly this reason — promote intentionally.\n- **Large layers are expensive to rasterize.** A full-screen `preserve-3d` element with big textures costs more memory than a small one.\n- **`preserve-3d` plus many children** means per-frame depth sorting; deep scenes get costly.\n- **Text crispness.** Composited layers may render text slightly blurry during animation (subpixel snapping is lost); it re-snaps when animation ends.\n\nMeasure with DevTools: the Layers panel to see promoted layers, the Performance/Rendering panel with 'Paint flashing' and 'Layer borders', and check that you're staying off the main thread during the animation. When in doubt, animate only `transform` and `opacity`, and remove `will-change` after the animation completes.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Hover flip card (front/back)",
+        "html": "<div class=\"scene\">\n  <div class=\"card\">\n    <div class=\"face front\">Hover me</div>\n    <div class=\"face back\">Hello 3D</div>\n  </div>\n</div>",
+        "css": ".scene {\n  perspective: 1000px;\n  width: 200px;\n  margin: 40px auto;\n}\n.card {\n  position: relative;\n  width: 200px;\n  height: 260px;\n  transform-style: preserve-3d;\n  transition: transform 0.6s cubic-bezier(.2,.7,.2,1);\n}\n.scene:hover .card {\n  transform: rotateY(180deg);\n}\n.face {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  border-radius: 14px;\n  font: 700 22px system-ui, sans-serif;\n  color: #fff;\n  backface-visibility: hidden;\n}\n.front { background: #2563eb; }\n.back {\n  background: #db2777;\n  transform: rotateY(180deg);\n}",
+        "explanation": "Notice the four required pieces working together: `perspective` on the **scene** (ancestor), `transform-style: preserve-3d` on the rotating **card**, both faces absolutely positioned with `backface-visibility: hidden`, and the **back pre-rotated** `rotateY(180deg)`. Remove any one and the flip breaks: drop `preserve-3d` and you get a flat mirror; drop `backface-visibility` and the back shows through the front."
+      },
+      {
+        "title": "Spinning 3D cube with six faces",
+        "html": "<div class=\"stage\">\n  <div class=\"cube\">\n    <div class=\"f front\">1</div>\n    <div class=\"f back\">2</div>\n    <div class=\"f right\">3</div>\n    <div class=\"f left\">4</div>\n    <div class=\"f top\">5</div>\n    <div class=\"f bottom\">6</div>\n  </div>\n</div>",
+        "css": ".stage {\n  perspective: 800px;\n  width: 160px;\n  height: 160px;\n  margin: 60px auto;\n}\n.cube {\n  position: relative;\n  width: 160px;\n  height: 160px;\n  transform-style: preserve-3d;\n  animation: spin 12s linear infinite;\n}\n@keyframes spin {\n  from { transform: rotateX(-20deg) rotateY(0deg); }\n  to   { transform: rotateX(-20deg) rotateY(360deg); }\n}\n.f {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  font: 700 40px system-ui, sans-serif;\n  color: #fff;\n  background: rgba(37, 99, 235, 0.85);\n  border: 2px solid #fff;\n}\n.front  { transform: translateZ(80px); }\n.back   { transform: rotateY(180deg) translateZ(80px); }\n.right  { transform: rotateY(90deg)  translateZ(80px); }\n.left   { transform: rotateY(-90deg) translateZ(80px); }\n.top    { transform: rotateX(90deg)  translateZ(80px); }\n.bottom { transform: rotateX(-90deg) translateZ(80px); }\n@media (prefers-reduced-motion: reduce) {\n  .cube { animation: none; }\n}",
+        "explanation": "Each face is the same 160px square pushed outward by `translateZ(80px)` (half the cube size) along its own *local* Z after being rotated into place. The pattern is always `rotate... translateZ(half)`. Order matters: rotate first to aim the face, then push it out. The `preserve-3d` on `.cube` is what lets the faces occupy real depth instead of collapsing onto the front plane. The reduced-motion query disables the infinite spin for users who opt out."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Applying 3D rotations but seeing no depth — just a flat horizontal/vertical squash.",
+        "fix": "There's no perspective. Add `perspective: 800px` on the parent (preferred for groups) or `perspective(800px)` as the FIRST function in the element's own transform list. Without a projection, 3D rotation is orthographic and looks flat."
+      },
+      {
+        "mistake": "A cube or flip card collapses to a flat shape; child Z values do nothing.",
+        "fix": "The parent is flattening its children. Add `transform-style: preserve-3d` to the element whose children need shared depth. Also remove `overflow:hidden`, `opacity<1`, `filter`, `clip-path`, or `mask` on that element — any of them force flattening and silently cancel preserve-3d."
+      },
+      {
+        "mistake": "Flip card shows the back mirrored through the front, or both faces at once.",
+        "fix": "Add `backface-visibility: hidden` to BOTH faces and pre-rotate the back with `rotateY(180deg)`. Put `perspective` on an ancestor, and `preserve-3d` on the rotating container, not on the faces."
+      },
+      {
+        "mistake": "`transform: perspective(800px)` placed after the rotation, e.g. `rotateY(45deg) perspective(800px)`.",
+        "fix": "In a single transform list, `perspective()` must come FIRST to affect later functions: `transform: perspective(800px) rotateY(45deg)`. Better yet, move perspective to the parent as the `perspective` property so the whole scene shares one vanishing point."
+      },
+      {
+        "mistake": "A stray `transform` on a wrapper breaks a `position: fixed` child or scrambles z-index.",
+        "fix": "Remember any non-none transform creates a new stacking context AND becomes the containing block for fixed/absolute descendants. Don't put transforms on ancestors of fixed modals/headers; isolate the 3D element or restructure so the fixed element isn't inside a transformed ancestor."
+      }
+    ],
+    "performance": "3D transforms are the platform's fast-path for motion. Animating `transform` (and `opacity`) runs on the **compositor thread / GPU**, skipping the layout and paint stages entirely, so it can hold 60fps even while JS is busy. That's why 'animate transform, not top/left' is the perennial advice.\n\nCost model:\n- A 3D transform **promotes the element to its own compositor layer**. One layer is cheap; thousands are not. Each layer holds a rasterized texture in GPU memory, so a grid of hundreds of promoted cards can exhaust VRAM and *degrade* performance. Promote deliberately.\n- `will-change: transform` hints the browser to pre-promote, which avoids a one-frame hitch at animation start — but leaving it on permanently keeps the layer (and its memory) alive forever. Add it just before animating and remove it after, or scope it tightly.\n- `transform-style: preserve-3d` with many children forces **per-frame depth sorting**; deep or large 3D scenes get expensive.\n- Large layers cost more than small ones to rasterize and store; a full-viewport `preserve-3d` stage is heavier than a 200px card.\n- During composited animation, text and edges may look slightly soft (subpixel snapping is dropped) and re-sharpen when it ends.\n\nHow to measure: Chrome DevTools **Rendering** panel → enable 'Layer borders' and 'Paint flashing' to confirm you're not repainting each frame; the **Layers** panel shows promoted layers and their memory; the **Performance** panel should show the work on the Compositor/GPU rows, not Layout/Paint, during the animation. If you see Layout in the flame chart while animating, you're animating the wrong property."
+  ,
+    "browserCompat": "3D transforms are **Baseline / widely available** — supported in every modern evergreen browser (Chrome, Edge, Firefox, Safari) and have been for many years; you can use them unprefixed in production today. Verify edge cases on caniuse.com if you target very old engines.\n\nNotable points:\n- **Unprefixed everywhere now.** The old `-webkit-` prefixes for `transform`, `perspective`, `transform-style`, and `backface-visibility` are no longer required for current browsers. Keep `-webkit-backface-visibility` only if you still support legacy iOS Safari.\n- **`transform-style: preserve-3d` is the historically fragile bit.** Various properties (`overflow` ≠ visible, `opacity` < 1, `filter`, `clip-path`, `mask`, `mix-blend-mode`, `contain: paint`) force a flattening that cancels preserve-3d. This is per spec, not a bug, but it surprises people across all browsers.\n- **Mobile Safari quirks.** Older iOS could z-fight or flicker in deep 3D scenes; a tiny `translateZ(0.01px)` nudge, `will-change: transform`, or explicit `-webkit-backface-visibility: hidden` are common fixes. Test flip cards on a real iOS device.\n- **`prefers-reduced-motion`** is well supported — always gate continuous 3D animations behind it for accessibility.\n- Nested `preserve-3d` chains can render slightly differently across engines for coplanar/z-fighting faces; avoid relying on exact tie-break ordering."
+  ,
+    "bestPractices": [
+      "Put `perspective` on the parent scene (one shared vanishing point) rather than `perspective()` on each child, unless you genuinely want independent projections.",
+      "Always pair a rotating container with `transform-style: preserve-3d`, and never put `overflow:hidden`/`opacity`<1/`filter`/`clip-path` on that same element — they cancel it.",
+      "Animate only `transform` and `opacity` for 3D motion so the work stays on the GPU; avoid animating geometry/layout properties.",
+      "Use `will-change: transform` sparingly and temporarily; add it right before an animation and remove it after to avoid permanent layer/memory cost.",
+      "Gate continuous 3D animations behind `@media (prefers-reduced-motion: reduce)` and provide a static fallback.",
+      "Be deliberate about stacking: any transform creates a stacking context and a containing block for fixed/absolute descendants — keep transforms off ancestors of fixed modals/headers.",
+      "For the cube pattern, derive `translateZ` from half the face size and keep it in a custom property (e.g. `--half`) so the geometry stays consistent.",
+      "Keep `perspective` values realistic (≈800–1500px for UI); very small values produce distorted, dizzying foreshortening."
+    ],
+    "relatedConcepts": ["transform-2d", "transitions", "keyframe-animations", "will-change", "stacking-context", "transform-origin"],
+    "exercises": [
+      "Tilt a single image with `transform: perspective(700px) rotateY(20deg)` and observe the foreshortening. Then move `perspective` to the parent as a property and confirm the visual matches.",
+      "Build a hover flip card from scratch: container with two faces, `preserve-3d`, `backface-visibility: hidden`, back pre-rotated, perspective on the ancestor.",
+      "Construct a 3D cube with six faces using the `rotate... translateZ(half)` pattern, then make it slowly rotate with `@keyframes` and a linear timing function.",
+      "Take a working `preserve-3d` cube and add `overflow: hidden` to the cube element. Observe it collapse to flat, then explain why and remove the offending property.",
+      "Create a 3-card row that shares a single `perspective` on the parent and a shifted `perspective-origin` (e.g. 20% 50%); compare to giving each card its own `perspective()`.",
+      "Add `prefers-reduced-motion` handling and `will-change` management (add before, remove after) to your cube, then verify in DevTools Layers that the layer is released."
+    ],
+    "miniChallenge": {
+      "prompt": "Finish the flip card so that hovering the scene flips it to reveal the back. The starter has the structure and a perspective, but the 3D is not wired up — the back currently shows through. Add the missing transform-style, backface handling, the hover rotation, and the back pre-rotation.",
+      "starterHtml": "<div class=\"scene\">\n  <div class=\"card\">\n    <div class=\"face front\">FRONT</div>\n    <div class=\"face back\">BACK</div>\n  </div>\n</div>",
+      "starterCss": ".scene {\n  perspective: 1000px;\n  width: 200px;\n  margin: 40px auto;\n}\n.card {\n  position: relative;\n  width: 200px;\n  height: 260px;\n  transition: transform 0.6s;\n  /* TODO: keep faces in shared 3D space */\n}\n.face {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  border-radius: 14px;\n  color: #fff;\n  font: 700 20px system-ui, sans-serif;\n  /* TODO: hide the side that faces away */\n}\n.front { background: #2563eb; }\n.back  { background: #db2777; /* TODO: pre-rotate */ }\n/* TODO: flip on hover */",
+      "solution": ".scene {\n  perspective: 1000px;\n  width: 200px;\n  margin: 40px auto;\n}\n.card {\n  position: relative;\n  width: 200px;\n  height: 260px;\n  transition: transform 0.6s;\n  transform-style: preserve-3d;\n}\n.scene:hover .card {\n  transform: rotateY(180deg);\n}\n.face {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n  border-radius: 14px;\n  color: #fff;\n  font: 700 20px system-ui, sans-serif;\n  backface-visibility: hidden;\n}\n.front { background: #2563eb; }\n.back  { background: #db2777; transform: rotateY(180deg); }",
+      "hint": "Four pieces: preserve-3d on .card, backface-visibility: hidden on .face, rotateY(180deg) on the back face to pre-flip it, and rotateY(180deg) on .card when the scene is hovered."
+    },
+    "cheatSheet": [
+      {"item": "perspective: 1000px; (on parent)", "note": "Shared vanishing point for all 3D children — the usual choice for scenes."},
+      {"item": "transform: perspective(1000px) rotateY(45deg);", "note": "Per-element projection; perspective() must be FIRST in the list."},
+      {"item": "transform-style: preserve-3d;", "note": "Keep children in shared 3D space; required for cubes/flip cards."},
+      {"item": "backface-visibility: hidden;", "note": "Hide a face when it's turned away; core of two-sided cards."},
+      {"item": "rotateX / rotateY / rotateZ(angle)", "note": "Tip (X), swing (Y), screen-plane spin (Z). rotateZ == 2D rotate."},
+      {"item": "rotate3d(x, y, z, angle)", "note": "Rotate around an arbitrary axis vector; only the ratio of x:y:z matters."},
+      {"item": "translateZ(60px) / translate3d(x,y,z)", "note": "Move along depth; needs perspective to look 3D. +Z is toward you."},
+      {"item": "face: rotate...() translateZ(half-size)", "note": "Cube face recipe: aim the face, then push it out by half the cube."},
+      {"item": "perspective-origin: 30% 50%;", "note": "Shift the vanishing point / apparent eye position."},
+      {"item": "Avoid overflow/opacity<1/filter on preserve-3d", "note": "They force flattening and silently cancel preserve-3d."},
+      {"item": "will-change: transform; (add, then remove)", "note": "Pre-promote a layer to avoid start hitch; don't leave it on forever."},
+      {"item": "@media (prefers-reduced-motion: reduce){ animation:none }", "note": "Always provide a calm fallback for continuous 3D motion."}
+    ],
+    "summary": "- **Add depth with the Z axis:** `rotateX/Y/Z`, `translateZ`/`translate3d`, `scaleZ`, and `rotate3d` move elements in 3D; +Z points toward the viewer.\n- **Perspective makes it look 3D:** without `perspective` (property on the parent) or `perspective()` (first in the transform list) you only get a flat squash. Smaller value = stronger depth.\n- **`preserve-3d` builds real scenes:** it keeps children in shared depth (cubes, flip cards). `overflow`/`opacity`<1/`filter`/`clip-path` silently cancel it.\n- **`backface-visibility: hidden`** powers two-sided flip cards; pre-rotate the back face `rotateY(180deg)`.\n- **It's the GPU fast path:** animating `transform`/`opacity` skips layout & paint, but each 3D element gets its own layer — promote deliberately and manage `will-change`.\n- **Mind the side effects:** any transform creates a stacking context and a containing block for fixed/absolute descendants; gate motion behind `prefers-reduced-motion`."
+  },
+  "demos": ["transform-playground"]
+}

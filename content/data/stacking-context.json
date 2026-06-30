@@ -1,0 +1,196 @@
+{
+  "id": "stacking-context",
+  "category": "stacking",
+  "title": "Stacking Context",
+  "icon": "🗂️",
+  "level": "advanced",
+  "summary": "The invisible 3D grouping that decides what paints on top of what — and why your z-index: 9999 sometimes does nothing.",
+  "tags": ["stacking-context", "z-index", "painting-order", "compositing", "isolation", "positioning"],
+  "sections": {
+    "definition": "A **stacking context** is a self-contained group of elements that the browser paints as one unit along the imaginary z-axis (toward/away from you). Inside a context, children are painted in a fixed order; the *whole context* is then placed, as a single sealed package, relative to its siblings in the parent context.\n\nThe key mental model: stacking contexts **nest like boxes inside boxes**. A `z-index` only competes with siblings in the *same* context. Once an ancestor forms its own context, nothing inside it can ever paint above or below something outside it — no matter how large the child's `z-index` is. That is why `z-index: 999999` on a modal can still render *behind* a header: an ancestor trapped it in a lower-painting context.\n\nEvery page has one **root stacking context** created by the `<html>` element. Beyond that, contexts are created by specific property combinations — most famously a positioned element (`position` other than `static`) with a `z-index` other than `auto`, but also `opacity < 1`, `transform`, `filter`, `will-change`, `isolation: isolate`, and more.\n\nUnderstanding stacking contexts is what separates guessing-at-`z-index` from *knowing* exactly which element wins. The `z-index` value is just one input; the **tree of contexts** is the real machine."
+  ,
+    "whyItExists": "Early CSS painted elements in a simple, mostly source-order way, which falls apart the moment you overlap things: dropdowns, tooltips, modals, sticky headers, drag handles. Authors needed a deterministic way to say 'this should be on top of that.' `z-index` was introduced for exactly this — but a single flat z-axis across the entire page would be unmanageable, because every component author's numbers would compete globally.\n\nThe stacking-context concept solves that scaling problem by making z-ordering **hierarchical and local**. A component can manage the layering of its own children with small, private `z-index` values, and as a group it slots cleanly into its parent. This is the same isolation idea behind scopes in programming: local ordering doesn't leak out, and outside ordering doesn't reach in.\n\nThe catch — and the reason this topic is an interview favorite — is that many *visual* features (opacity, transforms, filters, blend modes) silently create stacking contexts as a side effect, because the browser must render those elements into isolated buffers to composite them correctly. So developers constantly create contexts without meaning to, then are baffled when `z-index` 'stops working.' The feature isn't broken; an invisible context boundary is doing its job."
+  ,
+    "howItWorks": "Painting happens in a precise, specified order. Within a single stacking context, the browser paints from **back to front** in roughly these layers (CSS 2.1 §9.9 / CSS Positioned Layout):\n\n1. The **background and borders** of the element that forms the context.\n2. **Negative-z-index** child stacking contexts (`z-index < 0`), most-negative first.\n3. **In-flow, non-positioned block-level** descendants.\n4. **Non-positioned floats**.\n5. **In-flow, non-positioned inline-level** content (text, inline boxes).\n6. **Positioned descendants with `z-index: auto` or `z-index: 0`**, plus any element that forms a stacking context with z-index 0, in tree (source) order.\n7. **Positive-z-index** child stacking contexts, least-positive first; ties broken by source order.\n\nCrucial mechanics to internalize:\n\n- **Contexts are atomic.** A descendant's paint position is resolved *only against its siblings inside the same context*. The entire context is then painted at its own slot in the parent. You cannot interleave elements across context boundaries.\n- **`z-index` is meaningless without a stacking context.** A `z-index` on an element only takes effect if that element participates in stacking — i.e., it's positioned, or a grid/flex item, or otherwise eligible — and it only competes locally.\n- **A context is created by triggers, not by `z-index` alone.** `z-index` on a positioned element *also* creates a context, but many other properties create one with no `z-index` at all (see the properties list).\n- **Source order is the final tiebreaker.** When two siblings have equal effective stacking level, the one **later in the DOM** paints on top.\n- **The root context** is the `<html>` element; everything ultimately resolves within it."
+  ,
+    "syntax": [
+      {
+        "caption": "The classic way to deliberately create a stacking context",
+        "lang": "css",
+        "code": "/* Positioned + an explicit z-index (even 0) => new context */\n.layer {\n  position: relative; /* or absolute / fixed / sticky */\n  z-index: 0;         /* any integer, including 0, triggers it */\n}\n\n/* z-index alone does NOTHING without positioning (or flex/grid) */\n.no-context {\n  z-index: 5; /* ignored: element is position: static */\n}"
+      },
+      {
+        "caption": "The modern, intent-revealing way: isolation",
+        "lang": "css",
+        "code": "/* Creates a stacking context with NO side effects, NO z-index,\n   NO positioning required. Use this to 'seal' a component. */\n.component {\n  isolation: isolate;\n}\n\n/* Now any z-index used by descendants stays private to .component\n   and can't fight with z-index values elsewhere on the page. */"
+      },
+      {
+        "caption": "Properties that create a stacking context as a side effect",
+        "lang": "css",
+        "code": ".a { opacity: 0.99; }            /* any value < 1 */\n.b { transform: translateZ(0); } /* any non-none transform */\n.c { filter: blur(0); }          /* any non-none filter */\n.d { backdrop-filter: blur(4px); }\n.e { mix-blend-mode: multiply; } /* any value other than normal */\n.f { will-change: transform; }   /* if it lists a context-creating prop */\n.g { clip-path: inset(0); }\n.h { mask: url(#m); }\n.i { contain: paint; }           /* also layout/strict/content */\n.j { perspective: 800px; }\n/* Plus: position: fixed / sticky (always), and a positioned\n   element with z-index != auto. */"
+      },
+      {
+        "caption": "Diagnosing a context in the browser (DevTools / JS check)",
+        "lang": "js",
+        "code": "// Quick heuristic: walk up the tree and flag context-creating styles.\nfunction stackingAncestors(el) {\n  const hits = [];\n  for (let n = el; n && n !== document.documentElement; n = n.parentElement) {\n    const s = getComputedStyle(n);\n    const triggers = [];\n    if (s.position !== 'static' && s.zIndex !== 'auto') triggers.push('positioned+z-index');\n    if (parseFloat(s.opacity) < 1) triggers.push('opacity<1');\n    if (s.transform !== 'none') triggers.push('transform');\n    if (s.filter !== 'none') triggers.push('filter');\n    if (s.mixBlendMode !== 'normal') triggers.push('mix-blend-mode');\n    if (s.isolation === 'isolate') triggers.push('isolation');\n    if (s.position === 'fixed' || s.position === 'sticky') triggers.push(s.position);\n    if (triggers.length) hits.push({ el: n, triggers });\n  }\n  return hits;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "position + z-index",
+        "values": "position: relative|absolute|fixed|sticky AND z-index: <integer>",
+        "description": "The classic trigger. A positioned element whose z-index is anything other than auto (including 0) establishes a new stacking context."
+      },
+      {
+        "name": "position: fixed | sticky",
+        "values": "fixed | sticky",
+        "description": "Always create a stacking context, even with z-index: auto. (relative/absolute only do so when z-index is set.)"
+      },
+      {
+        "name": "opacity",
+        "values": "<number < 1>",
+        "description": "Any value below 1 creates a context (the subtree must be rendered to a buffer before fading). opacity: 1 does not."
+      },
+      {
+        "name": "transform / filter / backdrop-filter",
+        "values": "any value other than none",
+        "description": "Each creates a stacking context (and transform/filter also create a containing block for fixed/absolute descendants — opacity does not)."
+      },
+      {
+        "name": "mix-blend-mode",
+        "values": "any value other than normal",
+        "description": "Creates a stacking context so the element's pixels can be isolated and blended against what's behind it."
+      },
+      {
+        "name": "isolation",
+        "values": "isolate | auto",
+        "description": "isolation: isolate creates a stacking context deliberately, with no other visual side effect. The cleanest, intent-revealing trigger."
+      },
+      {
+        "name": "will-change",
+        "values": "<property> that itself creates a context (e.g. transform, opacity, filter)",
+        "description": "Pre-emptively creates a context if it names a context-creating property. Useful for promotion; don't leave on permanently."
+      },
+      {
+        "name": "contain",
+        "values": "layout | paint | strict | content (and combos)",
+        "description": "contain: paint (and the stronger strict/content) creates a stacking context as part of isolating the element's rendering."
+      },
+      {
+        "name": "z-index",
+        "values": "auto | <integer> | inherit",
+        "description": "Sets the stacking LEVEL within the current context. By itself it neither creates a context nor works on a static element."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Contexts nest; z-index only competes within one context",
+        "ascii": "ROOT stacking context (html)\n+-----------------------------------------------+\n|  HEADER  (position: relative; z-index: 2)     |\n|  +-----------------------------------------+  |\n|  | its own context: children fight HERE    |  |\n|  +-----------------------------------------+  |\n|                                               |\n|  MAIN  (position: relative; z-index: 1)       |\n|  +-----------------------------------------+  |\n|  | .modal  z-index: 99999  <-- TRAPPED     |  |\n|  +-----------------------------------------+  |\n+-----------------------------------------------+\nHEADER(2) > MAIN(1) at the ROOT level, so the modal\n(99999) STILL paints under the header. The big number\nonly wins inside MAIN's context, not against HEADER."
+      },
+      {
+        "caption": "Paint order back-to-front inside ONE stacking context",
+        "ascii": "front (closest to viewer)\n  ^   7. positive z-index child contexts (1,2,3...)\n  |   6. positioned z-index:auto / 0  (source order)\n  |   5. inline content (text)\n  |   4. floats\n  |   3. in-flow block descendants\n  |   2. negative z-index child contexts (-1,-2...)\n  |   1. background + border of the context root\nback (farthest)\nTie at same level? Later in DOM source = on top."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is a stacking context, in one or two sentences?",
+        "a": "A stacking context is a group of elements painted together as a single unit along the z-axis. `z-index` only orders elements **within the same stacking context**, and a context, once created by an ancestor, is painted atomically at its own slot in the parent context — so descendants can never escape it to interleave with elements outside.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `z-index: 9999` on my modal sometimes have no effect?",
+        "a": "Because `z-index` is **local to a stacking context**, not global. If an ancestor of the modal forms its own stacking context (e.g., it's a positioned element with a lower `z-index`, or it has `opacity < 1`, a `transform`, a `filter`, etc.), then the whole modal subtree is **trapped** inside that ancestor's context. The modal's `9999` only competes with *siblings inside that trapped context*; it cannot beat an element that lives in a higher-painting context elsewhere.\n\nTwo other reasons `z-index` 'does nothing': (1) the element isn't positioned (and isn't a flex/grid item), so `z-index` is simply ignored; or (2) two competing elements are in the same context and you set `z-index` on the wrong one.\n\nThe fix is almost never a bigger number. It's structural: move the modal out to a **top-level container** (e.g., render it as a direct child of `<body>` via a portal), and/or remove the accidental context-creating property from the ancestor, and/or use a deliberate `isolation: isolate` boundary so component-local z-indexes don't leak.",
+        "level": "mid"
+      },
+      {
+        "q": "List the main ways a stacking context gets created, and explain why visual properties like opacity and transform are in that list.",
+        "a": "**Always / common triggers:** the root `<html>`; a positioned element (`relative`/`absolute`) with `z-index` ≠ `auto`; `position: fixed` or `sticky` (always); `opacity < 1`; any non-`none` `transform`, `filter`, `backdrop-filter`, `clip-path`, `mask`, or `perspective`; `mix-blend-mode` ≠ `normal`; `isolation: isolate`; `will-change` naming a context-creating property; `contain: paint` (and `strict`/`content`); and flex/grid **items** with `z-index` ≠ `auto`.\n\n**Why the visual ones?** Properties like `opacity`, `filter`, and `mix-blend-mode` require the browser to render the element's entire subtree into an **isolated offscreen buffer** first, then apply the effect to that buffer as a whole. To do that correctly, the subtree must be a self-contained painting unit — which is exactly what a stacking context is. You can't fade 'half' an element relative to something painted between its children, so the spec mandates isolation. `transform` similarly needs the subtree composited as a unit before it's mapped through the matrix.\n\nThe senior-level nuance: `transform`, `filter`, `perspective`, and `will-change: transform` *also* establish a **containing block** for `position: fixed`/`absolute` descendants, whereas `opacity` and `isolation` create a stacking context **without** changing the containing block. Mixing these up causes 'my `position: fixed` element is stuck inside a card' bugs.",
+        "level": "senior"
+      },
+      {
+        "q": "Walk me through the exact paint order inside a stacking context, then resolve a tricky overlap: a `z-index: -1` child of a context root with a background.",
+        "a": "Back-to-front within one context: (1) the context root's **background/border**; (2) **negative** z-index child contexts (most negative first); (3) in-flow **block** descendants; (4) **floats**; (5) in-flow **inline** content; (6) positioned descendants with `z-index: auto`/`0` in source order; (7) **positive** z-index child contexts (least positive first), ties broken by DOM order.\n\nNow the tricky case: a child with `z-index: -1` inside a parent that **establishes the stacking context** and has its own background. The negative-z child paints at layer (2) — *above* the parent's background (layer 1) but *below* the parent's normal in-flow content (layer 3+). So the child can sit behind the text/content of the parent yet still be visible against the page. This is the classic 'decorative element behind my content but in front of my card background' trick.\n\nBut the gotcha: if the parent does **not** itself form a stacking context, a `z-index: -1` child can punch *behind the parent's background entirely* and even behind the page, because there's no local floor to stop it. That's why people are surprised when a `::before` with `z-index: -1` disappears under the body — the fix is to give the parent its own context (e.g., `position: relative; z-index: 0` or `isolation: isolate`) so the negative child has a floor to sit on.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "The trapped z-index (and the fix)",
+        "html": "<div class=\"page\">\n  <header class=\"bar\">HEADER (z-index: 2)</header>\n  <section class=\"panel\">\n    <p>MAIN panel (z-index: 1)</p>\n    <div class=\"modal\">modal z-index: 99999<br>still BEHIND the header</div>\n  </section>\n</div>",
+        "css": ".page { font: 14px/1.4 system-ui, sans-serif; }\n.bar {\n  position: relative;\n  z-index: 2;            /* creates context at level 2 in root */\n  background: #1e3a8a;\n  color: #fff;\n  padding: 14px;\n  height: 40px;\n  margin-bottom: -30px;  /* overlap so layering is visible */\n}\n.panel {\n  position: relative;\n  z-index: 1;            /* creates context at level 1 in root */\n  background: #e2e8f0;\n  padding: 30px 14px 40px;\n}\n.modal {\n  position: absolute;\n  top: 0; left: 20px; right: 20px;\n  z-index: 99999;        /* HUGE, but trapped inside .panel */\n  background: #f59e0b;\n  color: #111;\n  padding: 16px;\n  border-radius: 8px;\n}\n/* FIX (uncomment to see it win): hoist out of .panel's context.\n.panel { z-index: auto; }  // panel no longer outranks header\n*/",
+        "explanation": "`.modal` has `z-index: 99999` but paints **under** the header. Reason: `.panel` (z-index 1) and `.bar` (z-index 2) each create a stacking context **in the root**, and at the root level the header's 2 beats the panel's 1. The modal lives *inside* the panel's context, so its giant number only competes with the panel's own children. The real fix isn't a bigger number — it's removing the panel's context (set `.panel { z-index: auto }`) or portaling the modal to `<body>`."
+      },
+      {
+        "title": "isolation: isolate to seal a component",
+        "html": "<div class=\"widget\">\n  <div class=\"art\">art</div>\n  <div class=\"label\">label on top</div>\n</div>\n<div class=\"page-overlay\">page overlay (z-index: 50)</div>",
+        "css": ".widget {\n  position: relative;\n  isolation: isolate;   /* new context, no positioning hacks */\n  width: 260px; height: 120px;\n  margin: 20px;\n  font: 14px system-ui, sans-serif;\n}\n.art {\n  position: absolute; inset: 0;\n  z-index: 1;                /* private to .widget */\n  background: linear-gradient(135deg, #f97316, #db2777);\n}\n.label {\n  position: absolute; left: 12px; bottom: 12px;\n  z-index: 2;                /* private to .widget */\n  color: #fff; font-weight: 700;\n}\n.page-overlay {\n  position: relative;\n  z-index: 50;               /* high, but in the ROOT context */\n  margin: -60px 20px 0;\n  background: rgb(0 0 0 / 0.75);\n  color: #fff; padding: 16px;\n}",
+        "explanation": "`.widget` uses `isolation: isolate` to form its own stacking context **without** needing a `z-index` on the widget itself or any side-effect property. Its internal `z-index: 1` and `2` are now **private** — they can't fight with the page's `z-index: 50` overlay, which correctly paints on top of the whole widget. This is the clean way to keep a component's internal layering from leaking into the global z-index soup."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Escalating `z-index` (9999 → 999999) to force something on top when an ancestor's context is the real cause.",
+        "fix": "Stop bumping numbers. Find the context-creating ancestor (positioned+z-index, opacity<1, transform, filter…). Either remove that property, give the right ancestor a higher z-index, or portal the element to the top of the DOM."
+      },
+      {
+        "mistake": "Setting `z-index` on a `position: static` element and expecting it to layer.",
+        "fix": "`z-index` is ignored on static elements. Add `position: relative` (or absolute/fixed/sticky), or — if it's a flex/grid item — note z-index works there too. Or use `isolation: isolate` if you just need a context."
+      },
+      {
+        "mistake": "Adding `opacity: 0.99`, a `transform`, or a `filter` for a visual tweak and accidentally creating a context that breaks layering elsewhere.",
+        "fix": "Be aware these silently create stacking contexts (and transform/filter also change the containing block for fixed/absolute children). If layering breaks after a visual change, check whether that property introduced a context boundary."
+      },
+      {
+        "mistake": "Using a negative-z `::before`/`::after` that disappears behind the page background.",
+        "fix": "Give the parent its own stacking context (`position: relative; z-index: 0` or `isolation: isolate`). The negative child then sits above the parent's background floor instead of sinking behind the body."
+      }
+    ],
+    "performance": "Stacking contexts are primarily a **correctness** mechanism, but they have real rendering-cost implications. Many context triggers (`opacity < 1`, `transform`, `filter`, `mix-blend-mode`, `backdrop-filter`) force the browser to render the subtree into an **isolated buffer** before compositing, which costs memory and rasterization work — especially for large or deeply nested subtrees. So creating dozens of unnecessary contexts (e.g., blanket `will-change`, gratuitous `filter`/`opacity`) can fragment the page into many compositing layers and increase GPU memory and overdraw.\n\nThe upside: a well-placed context can **scope invalidation**. `contain: paint` (which also creates a context) tells the browser the element's painting is self-contained, so changes inside it don't force repainting of the rest of the page — a genuine performance win for independent widgets, lists, and off-screen panels. Similarly, promoting an animated element to its own layer (via `transform`/`opacity` + `will-change`) keeps animation on the compositor thread.\n\nWhen to worry: pages with hundreds of translucent/filtered/transformed nodes, or sticky/fixed-heavy UIs, can become **fill-rate** or **layer-count** bound, particularly on low-end mobile GPUs. To measure: in Chrome DevTools use the **Layers** panel to count and inspect compositing layers, enable **Layer borders** and **Paint flashing** in the Rendering tab to see what's promoted and repainting, and check the **Performance** trace for excessive 'Composite Layers' / 'Update Layer Tree' time. Remove `will-change` after animations and avoid creating contexts you don't need.",
+    "browserCompat": "The stacking-context model itself (paint order, `z-index`, the classic positioned+`z-index` trigger) is part of CSS 2.1 and has been **universally supported forever** across all browsers. You can rely on it everywhere without prefixes.\n\nThe side-effect triggers are equally mature: `opacity`, `transform`, `filter`, `mix-blend-mode`, `will-change`, `clip-path`, and `mask` are all **Baseline / widely available** in current evergreen browsers. `isolation` is **Baseline** and works in all modern browsers — the cleanest way to create a context on purpose. `backdrop-filter` is Baseline now but historically needed `-webkit-` on Safari and still benefits from a fallback for very old versions. `contain` (`paint`/`strict`/`content`) is Baseline in modern browsers as well.\n\nMobile Safari quirks to know: historically `position: fixed`/`sticky` inside scrolling or `transform`ed/`-webkit-overflow-scrolling` containers had layering and containing-block oddities; modern iOS Safari is much better but still treats `transform`ed ancestors as the containing block for fixed descendants (per spec), which surprises people. When using `backdrop-filter` on iOS, test on-device — it has historically been the most finicky. As always, verify any specific feature on caniuse rather than assuming exact version support.",
+    "bestPractices": [
+      "Manage layering **structurally**, not with ever-bigger `z-index` numbers — understand which contexts each element lives in.",
+      "Use `isolation: isolate` to deliberately scope a component's internal `z-index` values so they never leak into the global stack.",
+      "Keep a small, documented **z-index scale** (e.g., tokens like `--z-dropdown: 1000`, `--z-modal: 2000`) instead of magic numbers scattered everywhere.",
+      "Render modals, tooltips, and popovers at the **top level of the DOM** (a portal / `<body>` child, or the native top layer via `<dialog>`/`popover`) so no ancestor can trap them.",
+      "Remember that `opacity < 1`, `transform`, `filter`, `mix-blend-mode`, and `will-change` **silently create contexts** — audit them when layering breaks after a visual change.",
+      "Distinguish **stacking context** from **containing block**: `transform`/`filter`/`perspective` change the containing block for fixed/absolute children; `opacity`/`isolation` do not.",
+      "For a negative-`z-index` decorative pseudo-element, give the parent its own context (`position: relative; z-index: 0` or `isolation: isolate`) so it doesn't sink behind the page.",
+      "Don't create stacking contexts gratuitously (blanket `will-change`, needless `filter`/`opacity`) — each can add a compositing layer and GPU cost."
+    ],
+    "relatedConcepts": ["positioning", "opacity", "filters", "blend-modes", "overflow", "display"],
+    "exercises": [
+      "Reproduce the 'trapped modal' bug: a header and a panel each with their own `position: relative; z-index`, and a modal inside the panel with `z-index: 99999` that still renders under the header. Then fix it three different ways (remove the panel's z-index, portal the modal, raise the panel's z-index).",
+      "Create a card with a decorative `::before` at `z-index: -1`. First make it disappear behind the page, then give the card its own stacking context so the decoration sits behind the card's content but above the page.",
+      "Build two identical widgets whose internal elements use the same `z-index` values, place them near a page-level overlay, and use `isolation: isolate` so neither widget's internal layering fights the overlay.",
+      "Take a working `z-index` layout and add `transform: translateZ(0)` to a middle ancestor; observe how it traps descendants in a new context, then explain (and document) the breakage.",
+      "Demonstrate the containing-block difference: a `position: fixed` child under a `transform`ed ancestor (stuck to the ancestor) vs. under an `opacity`/`isolation` ancestor (still fixed to the viewport). Write down which property created which behavior.",
+      "Use DevTools' Layers panel and 'Paint flashing' to find every accidental stacking context on a real page you build, and remove the ones you didn't intend."
+    ],
+    "miniChallenge": {
+      "prompt": "You have a sticky site header and a product card. The card has a 'NEW' ribbon that must overlap the header when you scroll the card up under it — but right now the ribbon hides behind the header no matter how big its z-index. Make the ribbon win, WITHOUT just inflating numbers and without breaking the header's own layering. Then add a deliberate context so the card's internal layers (image vs. caption) stay private.",
+      "starterHtml": "<header class=\"site-header\">Sticky Header (z-index: 100)</header>\n<main>\n  <article class=\"card\">\n    <span class=\"ribbon\">NEW</span>\n    <div class=\"img\">image</div>\n    <div class=\"caption\">caption on top</div>\n  </article>\n</main>",
+      "starterCss": ".site-header {\n  position: sticky; top: 0;\n  z-index: 100;\n  background: #0f172a; color: #fff; padding: 14px;\n}\nmain { height: 400px; }\n.card {\n  position: relative;\n  /* TODO: should this create a context? what happens if it does? */\n  margin: 20px; width: 240px;\n  border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;\n}\n.ribbon {\n  position: absolute; top: -10px; left: -10px;\n  z-index: 999999;            /* huge but still loses?! */\n  background: #ef4444; color: #fff; padding: 4px 10px;\n  font-weight: 700; border-radius: 6px;\n}\n.img { height: 120px; background: #38bdf8; z-index: 1; }\n.caption { padding: 10px; z-index: 2; }",
+      "solution": ".site-header {\n  position: sticky; top: 0;\n  z-index: 100;\n  background: #0f172a; color: #fff; padding: 14px;\n}\nmain { height: 400px; }\n/* Card forms its OWN context for internal layers (img vs caption)\n   so those z-indexes stay private. */\n.card {\n  position: relative;\n  isolation: isolate;          /* private internal stacking */\n  margin: 20px; width: 240px;\n  border: 1px solid #cbd5e1; border-radius: 10px;\n  /* NOTE: overflow:hidden would clip the ribbon; drop it or\n     let the ribbon escape. Here we remove it. */\n}\n/* The ribbon must beat the header at the ROOT level. The card's\n   context is sealed, so the ribbon can't escape it from inside.\n   Solution: take the ribbon OUT of the card's context by NOT\n   nesting its stacking under the isolated card — promote the\n   ribbon's effective level at root by giving the CARD a root-\n   level z-index higher than the header. */\n.card { z-index: 101; }        /* card group now outranks header(100) */\n.ribbon {\n  position: absolute; top: -10px; left: -10px;\n  z-index: 5;                  /* small number is fine now */\n  background: #ef4444; color: #fff; padding: 4px 10px;\n  font-weight: 700; border-radius: 6px;\n}\n.img {\n  position: relative; z-index: 1;\n  height: 120px; background: #38bdf8;\n}\n.caption {\n  position: relative; z-index: 2;\n  padding: 10px;\n}",
+      "hint": "The ribbon's giant z-index is trapped inside the card. To beat the sticky header (which lives in the ROOT context), you must raise the *card group's* level at the root — give the card a z-index higher than the header — and keep internal layers private with isolation. Watch out: overflow:hidden on the card would clip the ribbon."
+    },
+    "cheatSheet": [
+      {"item": "position: relative + z-index: 0", "note": "Classic deliberate context. z-index 0 still triggers it."},
+      {"item": "isolation: isolate", "note": "Cleanest way to make a context — no positioning, no side effects."},
+      {"item": "opacity < 1", "note": "Silently creates a context. opacity:1 does not."},
+      {"item": "transform / filter / perspective != none", "note": "Creates a context AND a containing block for fixed/absolute kids."},
+      {"item": "position: fixed | sticky", "note": "Always a context, even with z-index: auto."},
+      {"item": "mix-blend-mode != normal", "note": "Creates a context so pixels isolate for blending."},
+      {"item": "will-change: transform|opacity|filter", "note": "Pre-creates a context; remove after animating."},
+      {"item": "contain: paint | strict | content", "note": "Context + scoped paint invalidation (perf win)."},
+      {"item": "z-index only fights within ONE context", "note": "Big numbers can't escape an ancestor's context."},
+      {"item": "z-index on static element = ignored", "note": "Needs positioning (or flex/grid item)."},
+      {"item": "paint order", "note": "bg/border < neg-z < block < float < inline < z:auto/0 < pos-z."},
+      {"item": "tie-breaker = DOM source order", "note": "Equal level? Later element paints on top."},
+      {"item": "stacking context != containing block", "note": "opacity/isolation: context only; transform/filter: both."},
+      {"item": "fix trapped z-index", "note": "Portal to <body>, drop the ancestor's context, or raise the right ancestor."}
+    ],
+    "summary": "- A **stacking context** is a group painted as one unit on the z-axis; `z-index` only orders elements **within the same context**.\n- Contexts **nest**: a huge `z-index` can't escape an ancestor's context — that's why `z-index: 9999` sometimes does nothing.\n- Created by positioned+`z-index`, `fixed`/`sticky`, and **side-effect** props: `opacity<1`, `transform`, `filter`, `mix-blend-mode`, `will-change`, `contain`, and the intent-revealing `isolation: isolate`.\n- Paint order back-to-front: context bg/border → negative-z → block → floats → inline → `z:auto/0` → positive-z; ties broken by **DOM order**.\n- `transform`/`filter`/`perspective` also change the **containing block** for fixed/absolute children; `opacity`/`isolation` do **not** — don't confuse the two.\n- Fix layering **structurally**: portal overlays to the top, seal components with `isolation`, keep a documented z-index scale, and avoid creating contexts you don't need."
+  },
+  "demos": ["stacking-demo"]
+}

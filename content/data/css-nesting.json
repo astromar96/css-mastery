@@ -1,0 +1,175 @@
+{
+  "id": "css-nesting",
+  "category": "advanced",
+  "title": "CSS Nesting",
+  "icon": "🪆",
+  "level": "intermediate",
+  "summary": "Native, build-tool-free nesting — write child, state, and media rules inside a parent block using & and bare selectors.",
+  "tags": ["css-nesting", "nesting", "ampersand", "is", "specificity", "sass", "at-rules"],
+  "sections": {
+    "definition": "CSS Nesting lets you write a rule **inside** another rule, so styles for a component's children, states, and variants live in one block instead of being scattered across the stylesheet with repeated parent selectors. It is now part of the native CSS language — no Sass, no Less, no PostCSS required.\n\nThe core tool is the **nesting selector `&`**, which stands in for the enclosing rule's selector. Inside `.card { ... }`, an `&` means `.card`, so `.card { &:hover { ... } }` compiles to `.card:hover`. You can also write a **bare** nested selector (one that doesn't start with `&`) like `.card { .title { ... } }`, and the browser implicitly prepends the parent, producing a **descendant** combinator: `.card .title`.\n\nDeeper: native nesting is **not** a textual macro the way Sass nesting is. The browser models a nested rule by relating it to its parent through the equivalent of `:is(<parent selector list>)`. That single design decision drives the two things engineers most often get wrong — how a comma-separated parent affects descendants, and how nesting changes **specificity** — so understanding the `:is()` model is the whole game."
+  ,
+    "whyItExists": "Before native nesting, the only way to co-locate a component's rules was a preprocessor. Sass/Less let you nest, but they run at **build time** and disappear before the browser sees them; you needed a toolchain, a watch process, and source maps just to write `.card { &:hover {} }`. Plain CSS forced you to repeat the parent selector over and over (`.card`, `.card:hover`, `.card .title`, `.card.is-open .title`), which is verbose, error-prone to rename, and scatters one component's intent across many disconnected blocks.\n\nNative CSS Nesting (shipped across browsers in 2023, with the relaxed bare-selector parsing landing in 2023–2024) brings that ergonomic, co-located authoring style into the platform itself. You get the readability and locality of Sass nesting with zero build step, real cascade/specificity semantics you can reason about, and full interop with other native features (custom properties, container queries, `@layer`).\n\nIt isn't only sugar, either: because `&` resolves through `:is()`, native nesting composes cleanly with selector lists and can express relationships (like 'this element when any of these ancestors match') that were awkward before. The trade-off is that the specificity rules differ subtly from Sass, which is exactly what senior interviews probe."
+  ,
+    "howItWorks": "Nesting is resolved by the **selector engine** during style computation; there is no separate layout or paint cost. The mechanics:\n\n1. **The `&` nesting selector.** `&` represents the parent rule's selector list. The engine substitutes it wherever it appears: `.btn { &.primary {} }` => `.btn.primary`; `.btn { & + & {} }` => `.btn + .btn`. `&` can appear multiple times and in any position.\n2. **Bare (relative) nested selectors.** A nested selector that does **not** contain `&` is treated as if it began with a descendant combinator and an implicit `&`. So `.card { p {} }` is exactly `.card { & p {} }` => `.card p`. Combinator-leading selectors work too: `.card { > .title {} }` => `.card > .title`. (Early 2023 Chrome required a leading symbol; modern browsers accept type selectors like `p` directly.)\n3. **The `:is()` wrapping rule — the key mechanic.** When the parent selector is a **list** (has commas), the implicit/explicit parent is wrapped in `:is(...)`. So `h1, h2, h3 { & span {} }` becomes `:is(h1, h2, h3) span {}`. This matters for two reasons: (a) it changes what matches, and (b) `:is()` takes **the specificity of its most specific argument**, so nesting under a list can raise specificity more than you expect.\n4. **Specificity.** The specificity of `&` equals the specificity of the **most specific** selector in the parent list (the `:is()` rule), regardless of which branch actually matched. `#id, .cls { & a {} }` gives the `a` rule an id-level specificity, even when matching the `.cls` branch.\n5. **Nested at-rules.** `@media`, `@container`, `@supports`, `@layer` can be nested directly inside a rule. The declarations inside them apply to the enclosing selector under that condition — `.card { @media (width > 40rem) { padding: 2rem; } }` is equivalent to `@media (width > 40rem) { .card { padding: 2rem; } }`.\n6. **What can't be nested.** You cannot nest *bare declarations after* a nested rule in a way that's ambiguous in older engines; modern spec allows declarations and nested rules to interleave, but the convention is to list declarations first. Element/type selectors that look like a property (e.g. `color { }`) are fine because the parser disambiguates via the block.\n\nResolution order is just the cascade as usual: nesting is purely an authoring transform into ordinary compound/complex selectors before matching, so cascade, inheritance, and `@layer` behave identically to the un-nested equivalent."
+  ,
+    "syntax": [
+      {
+        "caption": "Core nesting: &, bare selectors, states, and combinators",
+        "lang": "css",
+        "code": "/* The & nesting selector = the parent's selector */\n.card {\n  padding: 1rem;\n  border: 1px solid #e2e8f0;\n\n  /* &:hover => .card:hover (attach to the same element) */\n  &:hover { border-color: #94a3b8; }\n\n  /* &.is-active => .card.is-active (compound on same element) */\n  &.is-active { border-color: #6d28d9; }\n\n  /* Bare selector => implicit descendant: .card .title */\n  .title { font-weight: 700; }\n\n  /* Child combinator: .card > .body */\n  > .body { color: #334155; }\n\n  /* & in non-leading position: .sidebar .card */\n  .sidebar & { box-shadow: none; }\n}"
+      },
+      {
+        "caption": "Nested at-rules: media, container, supports, and @layer",
+        "lang": "css",
+        "code": ".grid {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 1rem;\n\n  /* Nested media query — applies to .grid above the breakpoint */\n  @media (width >= 48rem) {\n    grid-template-columns: repeat(3, 1fr);\n  }\n\n  /* Nested container query */\n  @container (width >= 30rem) {\n    gap: 2rem;\n  }\n\n  /* Feature query nested inside the rule */\n  @supports (grid-template-columns: subgrid) {\n    & > .row { grid-template-columns: subgrid; }\n  }\n}\n\n/* Nesting also works inside @layer */\n@layer components {\n  .btn {\n    &:focus-visible { outline: 2px solid #6d28d9; }\n  }\n}"
+      },
+      {
+        "caption": "The :is() model — why a parent list changes meaning",
+        "lang": "css",
+        "code": "/* Parent is a LIST, so the parent is wrapped in :is(...) */\nh1, h2, h3 {\n  & + p { margin-top: 0; }\n}\n/* Equivalent to: :is(h1, h2, h3) + p { margin-top: 0; } */\n\n/* Specificity warning: :is() takes its MOST specific arg.\n   Here #hero raises the link rule to id-level specificity. */\n#hero, .promo {\n  & a { color: crimson; }\n}\n/* Equivalent to: :is(#hero, .promo) a { ... }  => specificity (1,0,1) */"
+      }
+    ],
+    "properties": [
+      {
+        "name": "&",
+        "values": "the nesting selector (no arguments)",
+        "description": "Represents the parent rule's full selector list. Can appear anywhere and multiple times. Specificity equals the most specific selector in the parent list (the :is() rule)."
+      },
+      {
+        "name": "bare nested selector",
+        "values": "any selector not starting with &, e.g. `.title`, `p`, `> .body`",
+        "description": "Browser implicitly prepends `& ` (descendant). `.card { p {} }` === `.card p`. A leading combinator (`>`, `+`, `~`) attaches that combinator to the implicit parent."
+      },
+      {
+        "name": "& in compound position",
+        "values": "`&:hover`, `&.active`, `&[aria-current]`",
+        "description": "No space before & means same element: pseudo-class, state class, or attribute on the parent element itself (no descendant combinator)."
+      },
+      {
+        "name": "& in trailing position",
+        "values": "`.theme-dark &`, `.sidebar &`",
+        "description": "Puts the parent at the end: 'this element when inside .theme-dark'. Equivalent to `.theme-dark .card`. The way to express ancestor/context styling."
+      },
+      {
+        "name": "nested @media / @container / @supports",
+        "values": "@media <query> { ... }, @container <query> { ... }, @supports <test> { ... }",
+        "description": "At-rule nested inside a style rule. Its declarations apply to the enclosing selector under the condition; equivalent to wrapping the selector in that at-rule."
+      },
+      {
+        "name": "nested @layer",
+        "values": "rules inside @layer name { .sel { & ... } }",
+        "description": "Nesting works inside cascade layers; the nested selector keeps the layer's priority. Combine to co-locate component rules within a layer."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How a nested block expands into flat selectors",
+        "ascii": "Authored (nested)            Resolved (flat)\n-----------------            ----------------------------\n.card {                      .card            { ... }\n  color: #333;\n  &:hover  { ... }   ----->  .card:hover      { ... }\n  &.active { ... }   ----->  .card.active     { ... }\n  .title   { ... }   ----->  .card .title     { ... }\n  > .body  { ... }   ----->  .card > .body    { ... }\n  .dark &  { ... }   ----->  .dark .card      { ... }\n}\n\n  no space before & = SAME element (compound)\n  space / bare      = DESCENDANT (.card .title)\n  & at the end      = ANCESTOR context (.dark .card)"
+      },
+      {
+        "caption": "The :is() wrapping rule and its specificity trap",
+        "ascii": "Parent is a LIST  =>  wrapped in :is(...)\n\n  h1, h2, h3 {           :is(h1, h2, h3) span\n    span { ... }   --->  spec = (0,0,2)\n  }                      (1 for :is arg h1..h3 + 1 for span)\n\n  #hero, .promo {        :is(#hero, .promo) a\n    a { ... }      --->  spec = (1,0,1)  <-- id leaks in!\n  }                      :is() takes its MOST specific arg\n                         even when .promo is the branch hit"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does the `&` selector mean, and what is the difference between `.card { &:hover {} }` and `.card { .title {} }`?",
+        "a": "`&` is the **nesting selector** — it stands in for the parent rule's selector. In `.card { &:hover {} }` the `&` is directly adjacent to `:hover` (no whitespace), so it compiles to `.card:hover` — the **same element** when hovered.\n\nIn `.card { .title {} }` the nested selector is **bare** (doesn't contain `&`). The browser implicitly inserts a descendant combinator, so it compiles to `.card .title` — a `.title` element **inside** `.card`. The bare form is shorthand for `.card { & .title {} }`.\n\nRule of thumb: **no space before `&` = same element; a bare/space-separated selector = descendant.** To target an ancestor context instead, put `&` last: `.theme-dark & {}` => `.theme-dark .card`.",
+        "level": "junior"
+      },
+      {
+        "q": "How does native CSS nesting differ from Sass nesting? Name a behavior that breaks if you migrate naively.",
+        "a": "The biggest conceptual difference: native nesting resolves the parent through **`:is()`**, while Sass does plain **textual concatenation**.\n\nConsequences:\n- **Specificity of a list parent.** In Sass, `#id, .cls { a {} }` produces two separate selectors (`#id a` and `.cls a`) with their own specificities. Native produces `:is(#id, .cls) a`, and `:is()` takes the **most specific** argument — so the `.cls` branch *also* gets id-level specificity. A naive migration can suddenly make rules harder to override.\n- **No string interpolation / no concatenating identifiers.** Sass lets you do `.icon-#{$name}` or `&__title` (BEM-style suffixing). Native `&` cannot build a new identifier — `&__title` is invalid because there's no space and `__title` isn't a valid trailing selector against `&`. You must write the full class.\n- **Build-time vs runtime.** Sass nesting is gone before the browser runs; native nesting is real CSS the browser parses, so it interacts live with the cascade, `@layer`, and custom properties.\n\nThe classic gotcha to call out in an interview is the `&__element` BEM pattern: it works in Sass and silently breaks (or is invalid) in native nesting.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the specificity of a nested rule. Why can nesting unexpectedly increase specificity, and how do you keep it flat?",
+        "a": "A nested rule's specificity is computed on its **resolved** selector, and `&` contributes the specificity of the **most specific** selector in the parent list — because `&` is defined in terms of `:is(<parent list>)`, and `:is()` adopts its most specific argument.\n\nSo:\n- `.menu { a {} }` => `.menu a` => (0,2,0) — fine.\n- `#nav, .menu { a {} }` => `:is(#nav, .menu) a` => the `:is()` counts as **one id** (0,1,0 for the wrapper... precisely (1,0,0)) so the whole thing is **(1,0,1)** even when matching `.menu`. That id-level weight makes the rule hard to override and is a common surprise.\n\nKeeping specificity flat:\n- Avoid mixing id selectors and class selectors in the **same parent list** when you'll nest under it.\n- Wrap the low-priority intent in **`:where()`** (specificity 0) instead of relying on the parent: `:where(.menu) a {}` or author the parent itself with `:where()`.\n- Use **`@layer`** so override order doesn't depend on specificity at all — later layers win regardless of selector weight.\n- Prefer a single-class parent for nested component rules so `&` stays at (0,1,0).\n\nThe staff-level point: with native nesting, specificity is an **emergent property of `:is()`**, so audit your parent selector lists, not just the nested ones.",
+        "level": "senior"
+      },
+      {
+        "q": "How do nested at-rules and `@layer` interact with nesting, and how would you architect a component file using both?",
+        "a": "Nested at-rules (`@media`, `@container`, `@supports`) are **conditional groups placed inside a style rule**. `.card { @media (width >= 48rem) { padding: 2rem } }` is equivalent to `@media (width >= 48rem) { .card { padding: 2rem } }`. The win is **locality**: every responsive tweak for `.card` lives next to its base rule instead of in a far-away breakpoint block. `@container` nesting is especially natural because the component and its container query travel together.\n\n`@layer` composes with nesting two ways: you can **nest inside a layer** (`@layer components { .btn { &:hover {} } }`) and the nested rules inherit the layer's priority, and you can keep nesting your at-rules within that. Because layer order — not specificity — decides who wins, putting components in a layer **neutralizes the `:is()` specificity inflation** described above: even if a nested rule resolves to id-level specificity, a later layer still overrides it.\n\nArchitecture I'd use for a component file:\n1. Wrap everything in `@layer components`.\n2. One top-level block per component (`.card { ... }`).\n3. Declarations first, then state rules (`&:hover`, `&.is-open`), then structural children (`> .header`, `.title`), then nested `@media`/`@container` for responsive overrides, all inside that block.\n4. Keep the parent a single class so specificity stays (0,1,0); rely on layer order for cross-component overrides.\n\nThis gives co-located, scannable component code with predictable, specificity-independent overriding.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Self-contained card component with nested states and children",
+        "html": "<article class=\"card\">\n  <h3 class=\"card__title\">Native Nesting</h3>\n  <p class=\"card__body\">Hover me, then click the badge.</p>\n  <span class=\"card__badge\">new</span>\n</article>\n\n<article class=\"card card--featured\">\n  <h3 class=\"card__title\">Featured</h3>\n  <p class=\"card__body\">Same component, variant theme.</p>\n  <span class=\"card__badge\">hot</span>\n</article>",
+        "css": ".card {\n  --accent: #6d28d9;\n  position: relative;\n  max-width: 280px;\n  margin: 0 0 1rem;\n  padding: 1rem 1.1rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 12px;\n  background: #fff;\n  font: 14px/1.5 system-ui, sans-serif;\n  transition: border-color .2s, transform .2s;\n\n  /* state: same element */\n  &:hover { border-color: var(--accent); transform: translateY(-2px); }\n\n  /* children via bare selectors */\n  .card__title { margin: 0 0 .25rem; color: var(--accent); font-size: 1.05rem; }\n  .card__body  { margin: 0; color: #475569; }\n\n  /* compound: badge positioned in the corner */\n  .card__badge {\n    position: absolute;\n    top: .6rem; right: .6rem;\n    padding: 2px 8px;\n    border-radius: 999px;\n    background: var(--accent);\n    color: #fff;\n    font-size: 11px;\n    font-weight: 700;\n    text-transform: uppercase;\n  }\n\n  /* variant: re-theme by overriding ONE variable */\n  &.card--featured { --accent: #db2777; background: #fdf2f8; }\n}",
+        "explanation": "Notice everything about `.card` lives in one block: its base styles, the `:hover` state (`&:hover`, same element), the child selectors (`.card__title` is bare, so it resolves to `.card .card__title`), the absolutely-positioned badge, and the `--featured` variant. The variant re-themes purely by overriding the `--accent` custom property, so no child rules are duplicated. The bare child selectors are full class names (`.card__title`), not `&__title` — that BEM-style suffixing is a Sass-only trick and is invalid in native nesting."
+      },
+      {
+        "title": "Responsive + context with nested @media and trailing &",
+        "html": "<div class=\"page\">\n  <nav class=\"nav\">\n    <a href=\"#\" class=\"nav__link\">Home</a>\n    <a href=\"#\" class=\"nav__link nav__link--active\">Docs</a>\n    <a href=\"#\" class=\"nav__link\">About</a>\n  </nav>\n</div>\n\n<div class=\"page page--dark\">\n  <nav class=\"nav\">\n    <a href=\"#\" class=\"nav__link\">Home</a>\n    <a href=\"#\" class=\"nav__link nav__link--active\">Docs</a>\n    <a href=\"#\" class=\"nav__link\">About</a>\n  </nav>\n</div>",
+        "css": ".nav {\n  display: flex;\n  flex-direction: column;\n  gap: .25rem;\n  padding: .5rem;\n  background: #f1f5f9;\n  border-radius: 10px;\n  font: 14px system-ui, sans-serif;\n\n  /* child link */\n  .nav__link {\n    padding: .4rem .7rem;\n    border-radius: 6px;\n    color: #334155;\n    text-decoration: none;\n\n    &:hover { background: #e2e8f0; }\n    &.nav__link--active { background: #6d28d9; color: #fff; }\n  }\n\n  /* nested media query: row layout on wider viewports */\n  @media (width >= 30rem) {\n    flex-direction: row;\n  }\n\n  /* trailing & : style .nav WHEN inside .page--dark */\n  .page--dark & {\n    background: #1e293b;\n    .nav__link { color: #cbd5e1; }\n    .nav__link:hover { background: #334155; }\n  }\n}",
+        "explanation": "Two senior patterns in one block. The nested `@media` keeps the responsive override (`flex-direction: row` above 30rem) right next to the base layout instead of in a separate breakpoint file. The **trailing `&`** in `.page--dark &` expresses *context*: it resolves to `.page--dark .nav`, i.e. style the nav only when it sits inside a dark page — and nesting child overrides under it keeps the dark theme self-contained. Try widening the preview to see the nav switch from column to row, and compare the light vs dark page."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using Sass-style identifier suffixing like `.block { &__title {} }` or `&--active {}` and expecting `.block__title` / `.block--active`.",
+        "fix": "Native `&` cannot concatenate to build a new identifier — it represents the whole parent selector, not a string prefix. Write the full class as a bare nested selector (`.block { .block__title {} }`) for descendants, or a compound for the same element (`.block { &.block--active {} }`)."
+      },
+      {
+        "mistake": "Forgetting the implicit descendant combinator: writing `.card { p {} }` and being surprised it doesn't style a `<p>` that *is* `.card`.",
+        "fix": "A bare nested selector always implies `& <selector>` (descendant). `.card { p {} }` === `.card p`. To target the parent element itself, use a compound with no space: `.card { &p {} }` (=> `.card` that is also a `<p>`) or `&.modifier {}`."
+      },
+      {
+        "mistake": "Nesting under a parent **list** that mixes ids and classes and then wondering why the rule is impossible to override: `#app, .app { .btn {} }`.",
+        "fix": "Because the parent becomes `:is(#app, .app)` and `:is()` takes its most specific argument, the whole rule inherits **id-level** specificity. Split the list, drop the id, wrap the low-priority part in `:where()`, or move the component into an `@layer` so layer order — not specificity — decides the winner."
+      },
+      {
+        "mistake": "Assuming custom properties or values can be built from `&` (e.g. trying to interpolate or use `&` inside a property value) like Sass `#{...}` interpolation.",
+        "fix": "Native nesting is selector-only; there is no value interpolation. `&` is valid only in selector position. For dynamic values use **custom properties** (`var(--x)`) and override them per variant/state, which is the native idiom for theming inside a nested block."
+      }
+    ],
+    "performance": "Nesting is an **authoring-time / parse-time** feature — by the time the browser matches selectors against the DOM, a nested rule is just an ordinary complex selector (`.card .title`, `.card:hover`, etc.). There is **no extra layout, paint, or composite cost** attributable to nesting itself; the cost is identical to writing the equivalent flat selectors by hand.\n\nThe one thing worth understanding is **selector-matching cost via `:is()`**. Because nested rules resolve through `:is()`, a deeply nested or list-heavy parent can produce broad, expensive selectors (e.g. `:is(.a, .b, .c) :is(.d, .e) span`). Selector matching runs right-to-left, and large `:is()` argument lists multiply the work the engine does per candidate element. On normal-sized DOMs this is negligible; on very large trees with thousands of nodes and heavy `:is()` fan-out, Style Recalc time can climb.\n\nPractical guidance: don't nest more than 2–3 levels deep (it bloats specificity and matching, and hurts readability), keep parent selector lists small, and prefer a single-class component root. To measure, use Chrome DevTools → Performance and look at **Recalculate Style** durations, or the Selector Stats panel (it reports slow selectors and match attempts). If a selector is hot, the fix is the same as for any selector — make it shorter and more specific on the rightmost (key) selector — not 'remove nesting'.",
+    "browserCompat": "Native CSS Nesting is **Baseline (widely available)** as of 2026. It shipped in Chrome/Edge 112 (April 2023), Safari 16.5 (May 2023), and Firefox 117 (August 2023). The **relaxed parsing** that lets a nested rule start with a bare type selector (`.card { p {} }` instead of requiring a leading symbol) landed slightly later — Chrome 120 / Safari 17.2 / Firefox 117 — so in early-2023 engines you sometimes had to write `& p {}` explicitly. By 2026 the bare form works everywhere current.\n\nIf you must support browsers older than mid-2023, run nesting through a build step: **PostCSS with `postcss-nesting`** (or Lightning CSS / `@parcel/css`) will flatten native nesting to plain selectors, giving you the authoring ergonomics with a safe fallback. There is no progressive-enhancement trick for nesting at runtime — a browser that doesn't understand it will simply **drop the nested rules** (it can't parse the block), so the fallback must be a compile step, not a polyfill.\n\nMobile Safari follows desktop Safari versions (iOS 16.5+ has nesting; iOS 17.2+ has the relaxed parser). No iOS-specific nesting bugs are notable in 2026. As always, if you target legacy/enterprise webviews, verify the exact versions on caniuse rather than assuming.",
+    "bestPractices": [
+      "Keep nesting shallow — 2 to 3 levels max. Deep nesting inflates specificity, slows selector matching, and is hard to read; flatten anything deeper.",
+      "Use `&` adjacency deliberately: no space before `&` for same-element states (`&:hover`, `&.is-open`), and a trailing `&` (`.theme-dark &`) for ancestor/context styling.",
+      "Avoid mixing id and class selectors in a parent list you intend to nest under — `:is()` adopts the id's specificity. Split the list or drop the id.",
+      "Reach for `:where()` (specificity 0) on the parent when you want nested rules to stay easily overridable, e.g. for base/library styles.",
+      "Put component styles in an `@layer` so override order is decided by layers, not by the specificity that nesting can quietly raise.",
+      "Don't try Sass tricks: no `&__suffix` concatenation, no value interpolation. Write full class names and use custom properties for dynamic values.",
+      "Co-locate responsive overrides with nested `@media`/`@container` so each component's breakpoints live in its own block, not a distant media file.",
+      "If you must support pre-2023 browsers, flatten with PostCSS/Lightning CSS at build time — there's no runtime polyfill since unparseable rules are dropped."
+    ],
+    "relatedConcepts": ["specificity", "cascade", "selectors", "pc-is", "pc-where", "pc-hover", "css-variables", "media-queries", "inheritance"],
+    "exercises": [
+      "Take a flat stylesheet for a button (`.btn`, `.btn:hover`, `.btn:focus-visible`, `.btn .icon`, `.btn.btn--primary`) and rewrite it as a single nested `.btn { ... }` block. Verify the compiled selectors are identical.",
+      "Write `.card { p {} }` and `.card { &p {} }` and explain in a comment what each matches and why one needs the bare form and the other the compound form.",
+      "Create a `.menu` with links, then add a dark theme by nesting a trailing `&` rule (`.theme-dark & { ... }`) instead of writing a separate `.theme-dark .menu` block. Confirm it resolves to `.theme-dark .menu`.",
+      "Demonstrate the specificity trap: write `#hero, .promo { a { color: red } }` and a competing `.promo a { color: blue }`. Predict which wins, then confirm in DevTools that red wins because of the `:is(#hero, .promo)` id specificity.",
+      "Nest a `@media (width >= 40rem)` and a `@container (width >= 25rem)` inside one component block and confirm both override the base rule under their conditions.",
+      "Wrap a component in `@layer components` with nested rules, then add a later `@layer overrides` rule with lower specificity that still wins — proving layer order beats the specificity nesting introduced."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a self-contained 'pricing card' component using ONLY native nesting inside a single `.price-card { ... }` block. Requirements: (1) a `:hover` lift using `&:hover`; (2) child styles for `.price-card__plan`, `.price-card__amount`, and `.price-card__cta` via bare selectors; (3) a `.price-card--popular` variant that re-themes using a custom property override (no duplicated child rules); (4) a nested `@media (width >= 24rem)` that increases padding; (5) a trailing-& context rule so the card gets a subtle border when inside `.dark`. Keep the parent a single class so specificity stays (0,1,0).",
+      "starterHtml": "<div class=\"price-card\">\n  <p class=\"price-card__plan\">Starter</p>\n  <p class=\"price-card__amount\">$9</p>\n  <button class=\"price-card__cta\">Choose</button>\n</div>\n\n<div class=\"price-card price-card--popular\">\n  <p class=\"price-card__plan\">Pro</p>\n  <p class=\"price-card__amount\">$29</p>\n  <button class=\"price-card__cta\">Choose</button>\n</div>",
+      "starterCss": ".price-card {\n  --accent: #6d28d9;\n  width: 180px;\n  padding: 1rem;\n  border-radius: 14px;\n  background: #fff;\n  border: 1px solid #e2e8f0;\n  font: 14px system-ui, sans-serif;\n  text-align: center;\n\n  /* TODO: &:hover lift */\n  /* TODO: child styles for __plan, __amount, __cta (bare selectors) */\n  /* TODO: &.price-card--popular re-theme via --accent */\n  /* TODO: nested @media (width >= 24rem) -> more padding */\n  /* TODO: trailing & inside .dark -> accent border */\n}",
+      "solution": ".price-card {\n  --accent: #6d28d9;\n  width: 180px;\n  padding: 1rem;\n  border-radius: 14px;\n  background: #fff;\n  border: 1px solid #e2e8f0;\n  font: 14px system-ui, sans-serif;\n  text-align: center;\n  transition: transform .2s, box-shadow .2s;\n\n  &:hover {\n    transform: translateY(-4px);\n    box-shadow: 0 10px 24px rgba(15, 23, 42, .12);\n  }\n\n  .price-card__plan {\n    margin: 0 0 .25rem;\n    color: #64748b;\n    text-transform: uppercase;\n    letter-spacing: .05em;\n    font-size: 12px;\n  }\n  .price-card__amount {\n    margin: 0 0 .75rem;\n    color: var(--accent);\n    font-size: 2rem;\n    font-weight: 800;\n  }\n  .price-card__cta {\n    width: 100%;\n    padding: .5rem;\n    border: none;\n    border-radius: 8px;\n    background: var(--accent);\n    color: #fff;\n    font-weight: 700;\n    cursor: pointer;\n  }\n\n  &.price-card--popular {\n    --accent: #db2777;\n    background: #fdf2f8;\n  }\n\n  @media (width >= 24rem) {\n    padding: 1.5rem;\n  }\n\n  .dark & {\n    border-color: var(--accent);\n  }\n}",
+      "hint": "Put all three color decisions behind `--accent` so the `--popular` variant only overrides that one variable. Remember bare selectors (`.price-card__cta`) are descendants, `&.modifier` is the same element, and a trailing `&` (`.dark &`) targets the card by ancestor context."
+    },
+    "cheatSheet": [
+      { "item": "& { ... }", "note": "Nesting selector = the parent's selector list." },
+      { "item": "&:hover / &.active", "note": "No space before & = SAME element (state/modifier)." },
+      { "item": ".card { .title {} }", "note": "Bare selector = implicit descendant => .card .title." },
+      { "item": ".card { > .body {} }", "note": "Leading combinator attaches to parent => .card > .body." },
+      { "item": ".theme-dark & {}", "note": "Trailing & = ancestor context => .theme-dark .card." },
+      { "item": "a, b { & x {} }", "note": "List parent wraps in :is(a, b) — changes specificity!" },
+      { "item": ":is() specificity", "note": "Takes the MOST specific argument; id in a list leaks in." },
+      { "item": ".card { @media (...) {} }", "note": "Nested media query; applies to .card under condition." },
+      { "item": ".card { @container (...) {} }", "note": "Nested container query travels with the component." },
+      { "item": "@layer comp { .btn { &:hover {} } }", "note": "Nesting works in layers; layer order beats specificity." },
+      { "item": "no &__suffix", "note": "Sass-only; native & can't build identifiers. Use full class." },
+      { "item": ":where(.card) a {}", "note": "Zero-specificity parent to keep nested rules overridable." },
+      { "item": "PostCSS / Lightning CSS", "note": "Flatten nesting at build time for pre-2023 browsers." }
+    ],
+    "summary": "- **CSS Nesting** lets you write child, state, variant, and at-rule blocks inside a parent rule with the **`&` nesting selector**, natively — no Sass or build step required (Baseline since 2023).\n- **No space before `&`** = same element (`&:hover`, `&.active`); a **bare selector** implies a descendant (`.card { .title }` === `.card .title`); a **trailing `&`** styles by ancestor context (`.dark & `).\n- Native nesting resolves the parent through **`:is()`**, which differs from Sass's textual concatenation — this is the source of the **specificity trap**: a parent list with an id makes the whole nested rule id-level.\n- **`&` can't build identifiers** (no `&__title`) and there's no value interpolation; use full class names and **custom properties** for dynamic/variant values.\n- Nest **`@media`/`@container`/`@supports`** to co-locate responsive logic, and put components in **`@layer`** so override order — not specificity — decides winners.\n- Nesting is free at runtime (it's just parse-time expansion); keep it **2–3 levels deep**, keep parent lists small, and reach for **`:where()`** when you want low, overridable specificity."
+  },
+  "demos": ["live-editor"]
+}

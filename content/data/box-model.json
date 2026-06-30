@@ -1,0 +1,183 @@
+{
+  "id": "box-model",
+  "category": "layout",
+  "title": "Box Model",
+  "icon": "📦",
+  "level": "beginner",
+  "summary": "Every element is a nested set of boxes — content, padding, border, margin — and box-sizing decides how width is measured.",
+  "tags": ["box-model", "box-sizing", "padding", "margin", "border", "layout"],
+  "sections": {
+    "definition": "Every element the browser renders is a rectangular box made of four nested layers, from the inside out: the **content box** (where your text/images live), the **padding** (clear space inside the border), the **border**, and the **margin** (clear space outside the border). Together these are *the box model*, and they determine how much space an element takes and where its neighbours sit.\n\nThe single most important detail is how an element's declared `width`/`height` maps onto those layers. Under the default `box-sizing: content-box`, `width` sizes **only the content box** — padding and border are added *on top*, so a `width: 200px` element with `20px` padding and a `5px` border is actually `250px` wide on screen. Under `box-sizing: border-box`, `width` sizes the **content + padding + border** together, so the element renders at exactly `200px` and padding/border eat into the content area.\n\nBecause border-box matches how humans actually reason about size (\"this card is 200px wide, full stop\"), virtually every modern codebase resets to it globally. Content-box is the historical default that CSS is stuck with for backward compatibility."
+  ,
+    "whyItExists": "The box model exists because layout needs a precise, predictable spec for *how big a thing is* and *how far it sits from other things*. Without separate padding and margin layers you could not distinguish \"space inside my background\" from \"space between me and my neighbour\", and without a border layer you could not draw a frame that participates in sizing. The four-layer model gives each of those a dedicated, independently-controllable region.\n\nThe `box-sizing` property exists to fix a genuine design wart. In the original CSS spec, `width` meant content width, so any time you added padding or a border the element grew — making fluid/percentage layouts maddening (a `width: 50%` column with padding overflowed its 50%). Internet Explorer 5's \"quirks mode\" actually used border-box and many developers preferred it. CSS3 standardized `box-sizing` so you could opt into border-box everywhere; today the community-standard reset `*, *::before, *::after { box-sizing: border-box }` is so universal that border-box is effectively the modern default."
+  ,
+    "howItWorks": "During layout, the browser computes the *used* values for each box region in a defined order:\n\n1. **Resolve `box-sizing`.** This determines what the specified `width`/`height` refer to. With `content-box`, `width` = content width. With `border-box`, content width = `width − padding-left − padding-right − border-left − border-right` (clamped to ≥ 0; padding/border never shrink below themselves, content just goes to 0).\n2. **Compute padding and border.** Percentage padding/margin resolve against the **inline size (width) of the containing block** — even vertical padding (`padding-top: 10%` is 10% of the *width*, a classic gotcha used for aspect-ratio hacks before `aspect-ratio` existed).\n3. **Resolve margins.** In normal (block) flow, adjacent vertical margins **collapse** into a single margin equal to the larger of the two. Horizontal margins never collapse. `auto` margins absorb leftover space (the basis of `margin: 0 auto` centering).\n4. **Paint order per box:** background/border paint area is the **border box**; `background-clip` can restrict the background to padding-box or content-box. Margins are always transparent and never paint.\n\nThe total *outer* size an element occupies in flow is always `margin + border + padding + content`, regardless of `box-sizing` — `box-sizing` only changes whether that content piece is derived or specified. `box-sizing` does **not** apply to margins; margins are always outside the sized box."
+  ,
+    "syntax": [
+      {
+        "caption": "The longhand box properties and the global border-box reset",
+        "lang": "css",
+        "code": "/* The universal modern reset: make width/height predictable */\n*,\n*::before,\n*::after {\n  box-sizing: border-box;\n}\n\n.card {\n  width: 300px;          /* under border-box: total visible width = 300px */\n  padding: 16px 24px;     /* top/bottom 16px, left/right 24px */\n  border: 2px solid #333;\n  margin: 24px auto;      /* 24px vertical, auto horizontal => centered */\n}"
+      },
+      {
+        "caption": "content-box vs border-box: the same declared width, different rendered size",
+        "lang": "css",
+        "code": "/* content-box (the CSS default): rendered width = 200 + 40 + 10 = 250px */\n.legacy {\n  box-sizing: content-box;\n  width: 200px;\n  padding: 0 20px;   /* +40 */\n  border: 5px solid; /* +10 */\n}\n\n/* border-box: rendered width = exactly 200px; content shrinks to 150px */\n.modern {\n  box-sizing: border-box;\n  width: 200px;\n  padding: 0 20px;\n  border: 5px solid;\n}"
+      },
+      {
+        "caption": "Logical (writing-mode-aware) box properties — preferred for i18n",
+        "lang": "css",
+        "code": ".panel {\n  /* Replaces top/right/bottom/left with flow-relative axes */\n  padding-block: 1rem;      /* top + bottom in horizontal writing modes */\n  padding-inline: 1.5rem;   /* left + right in horizontal writing modes */\n  margin-block-end: 2rem;   /* was margin-bottom; flips correctly in RTL */\n  border-inline-start: 4px solid teal; /* leading edge, RTL-aware */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "box-sizing",
+        "values": "content-box | border-box",
+        "description": "Whether width/height size just the content (default) or content+padding+border. Reset to border-box globally in modern code."
+      },
+      {
+        "name": "padding / padding-*",
+        "values": "<length> | <percentage> (no negatives)",
+        "description": "Space inside the border. Percentages resolve against the containing block's WIDTH, including padding-top/bottom. Painted with the background."
+      },
+      {
+        "name": "margin / margin-*",
+        "values": "<length> | <percentage> | auto (negatives allowed)",
+        "description": "Space outside the border, always transparent. Vertical margins collapse in block flow; auto absorbs free space (centering)."
+      },
+      {
+        "name": "border / border-*",
+        "values": "<width> <style> <color> (style required to show)",
+        "description": "Drawn between padding and margin. A border with no border-style is invisible even with width/color set. Adds to size under content-box."
+      },
+      {
+        "name": "padding-inline / padding-block",
+        "values": "<length>{1,2} | <percentage>{1,2}",
+        "description": "Logical shorthands for the inline (line) axis and block (stacking) axis. Adapt automatically to writing-mode/direction."
+      },
+      {
+        "name": "outline",
+        "values": "<width> <style> <color>; plus outline-offset",
+        "description": "Like border but does NOT take up space and is NOT part of the box model — it paints over the layout. Ideal for focus rings."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The four nested layers of every element box",
+        "ascii": "  margin (transparent, outside everything)\n +---------------------------------------------+\n |               margin                        |\n |   +-------------------------------------+   |\n |   |            border                   |   |\n |   |   +-----------------------------+   |   |\n |   |   |        padding              |   |   |\n |   |   |   +---------------------+   |   |   |\n |   |   |   |                     |   |   |   |\n |   |   |   |     CONTENT box     |   |   |   |\n |   |   |   |   (width x height)  |   |   |   |\n |   |   |   |                     |   |   |   |\n |   |   |   +---------------------+   |   |   |\n |   |   |        padding              |   |   |\n |   |   +-----------------------------+   |   |\n |   |            border                   |   |\n |   +-------------------------------------+   |\n |               margin                        |\n +---------------------------------------------+"
+      },
+      {
+        "caption": "Same width: 200px, padding: 20px, border: 5px under each box-sizing",
+        "ascii": "content-box (width sizes CONTENT only):\n  <----------- 250px rendered ----------->\n  | bd | pad |   200px content    | pad | bd |\n   5px  20px       (width)         20px  5px\n\nborder-box (width sizes the WHOLE box):\n  <----------- 200px rendered ----------->\n  | bd | pad |   150px content    | pad | bd |\n   5px  20px    (width minus chrome) 20px  5px"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What are the four parts of the CSS box model, from inside out?",
+        "a": "Content, padding, border, and margin. **Content** holds the actual text/image and is what `width`/`height` size under the default `content-box`. **Padding** is transparent-but-background-painted space inside the border. **Border** sits between padding and margin and only renders if `border-style` is set. **Margin** is always-transparent space outside the border that separates the element from its neighbours and can collapse vertically in block flow.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the difference between content-box and border-box. Why do most teams reset to border-box?",
+        "a": "With `content-box` (the CSS default), the `width` you declare applies to the **content area only**; padding and border are added on top, so the element renders *larger* than its declared width. With `border-box`, `width` includes padding and border, so the rendered width equals the declared width and the content area shrinks to absorb them.\n\nTeams reset to `border-box` because it matches the mental model designers and developers use (\"this is 300px wide\"), and it makes mixing percentages with fixed padding sane — a `width: 50%` column with `1rem` padding stays at 50% instead of overflowing. The standard reset is `*, *::before, *::after { box-sizing: border-box }`. Content-box is still occasionally useful when you specifically want padding to *grow* a box, but that's rare.",
+        "level": "mid"
+      },
+      {
+        "q": "What is margin collapsing, when does it happen, and how do you prevent it?",
+        "a": "**Margin collapsing** is when two or more vertical margins in normal block flow combine into a single margin equal to the *largest* of them (not the sum). It happens in three cases: (1) adjacent siblings — the bottom margin of one and top margin of the next collapse; (2) parent and first/last child — a child's top margin can \"escape\" through a parent that has no top border/padding; (3) empty blocks — a block's own top and bottom margins collapse through it.\n\nIt only affects **vertical** (block-axis) margins in block flow, never horizontal margins, and never inside flex or grid containers. To prevent it, separate the margins with a border, padding, a small gap, set `overflow` to anything but `visible` on the parent (establishes a BFC), or — the modern fix — use `display: flow-root` to create a block formatting context, or simply switch to flex/grid + `gap`, which don't collapse at all. Negative margins participate too: the result is `largest_positive − largest_absolute_negative`.",
+        "level": "mid"
+      },
+      {
+        "q": "A child has `width: 100%` and `padding: 20px`. Under content-box it overflows its parent. Walk through why, and three ways to fix it without changing the markup.",
+        "a": "Under `content-box`, `width: 100%` makes the **content box** exactly as wide as the parent's content area, then `20px` padding is added on each side — so the element's rendered width is `parent + 40px` and it overflows.\n\nFixes: **(1)** Set `box-sizing: border-box` on the child so `100%` includes the padding (the canonical fix). **(2)** Keep content-box but drop the explicit width and let the block default to `width: auto`, which sizes the *margin box* to fit the parent so padding/border are absorbed automatically — this is why you rarely need `width: 100%` on block elements at all. **(3)** Use `width: calc(100% - 40px)` to subtract the padding manually (brittle; avoid in favour of border-box). The deeper senior point: a block-level element in normal flow already fills its container's inline size, so explicitly writing `width: 100%` is usually an anti-pattern that *creates* the overflow you're now trying to fix.",
+        "level": "senior"
+      },
+      {
+        "q": "Percentage padding and margins resolve against what? Give a practical consequence.",
+        "a": "Both horizontal **and vertical** percentage padding/margin resolve against the **inline size (width) of the containing block** — never against height. So `padding-top: 50%` is 50% of the *width*. The practical consequence is the classic intrinsic-aspect-ratio hack: a box with `width: 100%; padding-top: 56.25%` gets a height that's 56.25% of its width, i.e. a 16:9 ratio, useful for responsive iframes/embeds before `aspect-ratio` shipped. In 2026 you should reach for the `aspect-ratio` property instead, but understanding the resolution rule explains both the old trick and why a tall parent doesn't make percentage padding grow.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "content-box vs border-box, side by side",
+        "html": "<div class=\"row\">\n  <div class=\"box content\">content-box<br>width:200 + pad + border</div>\n  <div class=\"box border\">border-box<br>width:200 total</div>\n</div>",
+        "css": ".row { display: flex; gap: 24px; align-items: flex-start; font: 14px/1.4 system-ui; }\n.box {\n  width: 200px;\n  padding: 20px;\n  border: 5px solid #2563eb;\n  background: #dbeafe;\n  color: #1e3a8a;\n}\n.content { box-sizing: content-box; }  /* renders 250px wide */\n.border  { box-sizing: border-box;  }  /* renders 200px wide */",
+        "explanation": "Both boxes declare `width: 200px`, `padding: 20px`, `border: 5px`. Measure them: the **content-box** one is 250px wide on screen (200 + 40 padding + 10 border) while the **border-box** one is exactly 200px (content shrinks to 150px). This is the entire reason for the global border-box reset."
+      },
+      {
+        "title": "Margin collapsing and the flow-root fix",
+        "html": "<section class=\"collapsing\">\n  <p>Sibling A (margin-bottom: 40px)</p>\n  <p>Sibling B (margin-top: 40px)</p>\n</section>\n<section class=\"fixed\">\n  <p>Sibling A (margin-bottom: 40px)</p>\n  <p>Sibling B (margin-top: 40px)</p>\n</section>",
+        "css": "section { background: #f1f5f9; outline: 2px dashed #94a3b8; font: 14px system-ui; margin-bottom: 16px; }\nsection p { margin: 40px 0; background: #fde68a; padding: 4px 8px; }\n/* Default block flow: the 40px margins COLLAPSE -> only 40px gap, not 80px */\n.collapsing { display: block; }\n/* flow-root creates a BFC; margins still collapse between siblings inside,\n   but the parent no longer lets the first child's top margin escape it */\n.fixed { display: flow-root; }",
+        "explanation": "In `.collapsing`, the 40px bottom margin of A and 40px top margin of B collapse into a single 40px gap (largest wins, not 80px sum). Notice also how, without `flow-root`, the first `<p>`'s top margin can push the whole `section` down because it escapes the parent. `display: flow-root` (or flex/grid + `gap`) gives you predictable spacing — `gap` never collapses at all."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming `width: 300px` is the element's rendered width without checking box-sizing — then fighting overflow when padding/border push it wider.",
+        "fix": "Apply the global reset `*, *::before, *::after { box-sizing: border-box }`. Then declared `width` is the rendered width and padding/border live inside it."
+      },
+      {
+        "mistake": "Setting `width: 100%` on a block element and adding padding under content-box, causing it to overflow its parent.",
+        "fix": "Drop the `width: 100%` entirely (block elements already fill their container), or switch to border-box. Reserve `width: 100%` for replaced/inline-block elements that need it."
+      },
+      {
+        "mistake": "Expecting vertical margins to add up (e.g. 30px + 20px = 50px gap) and being surprised by a smaller gap.",
+        "fix": "Remember vertical margins collapse to the larger value in block flow. Use one-directional margins (margin-bottom only), or use flex/grid `gap`, which never collapses."
+      },
+      {
+        "mistake": "Writing `border: 2px red;` and seeing no border because `border-style` defaults to `none`.",
+        "fix": "Always include a style: `border: 2px solid red;`. Width and color alone render nothing without a style keyword."
+      },
+      {
+        "mistake": "Using margins (or `border`/`outline`) to create a focus ring that shifts layout when it appears.",
+        "fix": "Use `outline` with `outline-offset` for focus — it paints outside the box without affecting layout, so nothing jumps."
+      }
+    ],
+    "performance": "The box model itself is cheap, but the properties that drive it have very different costs. Changing **geometric** properties — `width`, `height`, `padding`, `margin`, `border-width`, or `box-sizing` — invalidates layout and triggers a **reflow** (layout pass) of the element and often its siblings/ancestors, followed by paint and composite. This is the expensive path, especially in loops or during animation.\n\n`border-color` and `background` changes (no size change) skip layout and only **repaint**. Properties that the compositor can handle — `transform` and `opacity` — skip layout *and* paint entirely, which is why you animate position/scale with `transform: translate()/scale()` instead of animating `margin`/`width`/`top`. **Never animate `width`, `height`, `padding`, or `margin`** in a 60fps animation; use `transform` and let the box stay geometrically fixed.\n\nMeasure with Chrome DevTools: the Performance panel's flame chart shows purple \"Layout\" and green \"Paint\" bars; \"Layout Shift\" entries in the Performance/CLS overlay catch box-size changes that move content. Watch for forced synchronous layout (reading `offsetWidth`/`getBoundingClientRect` right after a style write) — that flushes layout mid-frame. Batch reads then writes."
+  ,
+    "browserCompat": "The box model is foundational and **universally supported** across every browser; there is nothing to polyfill. `box-sizing: border-box` is Baseline and safe everywhere (it needed `-webkit-`/`-moz-` prefixes only in very old pre-2015 builds you will never target today).\n\nLogical box properties (`padding-inline`, `margin-block`, `border-inline-start`, etc.) are Baseline since ~2021 and supported in all current evergreen browsers and modern Safari — use them freely for internationalized UIs; check caniuse only if you must support ancient WebViews. `aspect-ratio`, the modern replacement for the padding-percentage ratio hack, is also Baseline and widely available.\n\nMobile Safari quirks: iOS Safari historically added unexpected default padding/borders on form controls (`input`, `button`) — normalize with `-webkit-appearance: none` (alongside `appearance: none`) plus an explicit `box-sizing: border-box` so your declared sizes hold. There are no meaningful gaps in core box-model behavior in 2026; differences live in form-control defaults, not the model."
+  ,
+    "bestPractices": [
+      "Apply `*, *::before, *::after { box-sizing: border-box }` once at the top of your stylesheet and forget about width math forever.",
+      "Prefer logical properties (`padding-inline`, `margin-block`) so spacing flips correctly for RTL and vertical writing modes.",
+      "Don't put `width: 100%` on block elements — they already fill their container; it only invites overflow.",
+      "Pick one direction for margins (e.g. margin-bottom on stacked items, or `margin-block-end`) to dodge collapsing surprises, or use flex/grid `gap`.",
+      "Use `gap` instead of margins for spacing between flex/grid children — it never collapses and is self-documenting.",
+      "Use `outline` (not border/margin) for focus rings so they don't shift layout; pair with `outline-offset`.",
+      "Animate `transform`/`opacity`, never `width`/`height`/`margin`/`padding`, to keep animations off the layout thread.",
+      "Reach for the `aspect-ratio` property instead of the `padding-top: %` ratio hack in new code."
+    ],
+    "relatedConcepts": ["box-sizing", "margin-collapsing", "block-formatting-context", "flex-container", "grid-container", "aspect-ratio", "overflow", "logical-properties"],
+    "exercises": [
+      "Create two 200px-wide boxes with 20px padding and a 5px border; set one to content-box and one to border-box, then measure both with DevTools and confirm 250px vs 200px.",
+      "Build a 3-column responsive card row using `width: 33.333%` plus padding. First make it overflow with content-box, then fix it cleanly by switching to border-box.",
+      "Reproduce vertical margin collapsing between two stacked paragraphs, then eliminate it three different ways: a border on the parent, `overflow: hidden`, and `display: flow-root`.",
+      "Convert a component that uses `margin-top`/`margin-left`/`padding-right` into logical properties and verify it mirrors correctly under `direction: rtl`.",
+      "Recreate a responsive 16:9 video embed twice: once with the `padding-top: 56.25%` hack and once with `aspect-ratio: 16 / 9`, and compare the CSS.",
+      "Add a keyboard focus style to a button using `outline` + `outline-offset` and confirm that surrounding content does not shift when the button is focused (then break it by using `border` instead and observe the jump)."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a centered 'pricing card' that is exactly 320px wide on screen (no matter the padding/border), has 24px of internal spacing, a 1px border, sits centered horizontally with 32px of space above and below, and shows a focus ring that does NOT shift layout when the card's button is focused.",
+      "starterHtml": "<div class=\"card\">\n  <h3>Pro</h3>\n  <p>$29 / month</p>\n  <button>Choose plan</button>\n</div>",
+      "starterCss": ".card {\n  width: 320px;        /* must render as 320px total */\n  padding: 24px;\n  border: 1px solid #cbd5e1;\n  /* TODO: make width include padding+border */\n  /* TODO: center horizontally with 32px vertical spacing */\n  font: 16px/1.5 system-ui;\n  border-radius: 12px;\n}\n.card button {\n  /* TODO: layout-safe focus ring */\n}",
+      "solution": ".card {\n  box-sizing: border-box;     /* 320px now INCLUDES padding + border */\n  width: 320px;\n  padding: 24px;\n  border: 1px solid #cbd5e1;\n  margin: 32px auto;          /* 32px top/bottom, auto = horizontal center */\n  font: 16px/1.5 system-ui;\n  border-radius: 12px;\n}\n.card button {\n  padding-block: 8px;\n  padding-inline: 16px;\n}\n.card button:focus-visible {\n  outline: 2px solid #2563eb; /* outline is OUTSIDE the box model */\n  outline-offset: 2px;        /* no reflow, nothing shifts */\n}",
+      "hint": "border-box makes `width` the final rendered width; `margin: <v> auto` centers a fixed-width block; and `outline` (not border) gives you a focus ring that never affects layout."
+    },
+    "cheatSheet": [
+      {"item": "*, *::before, *::after { box-sizing: border-box; }", "note": "The reset. Put it first; width becomes predictable."},
+      {"item": "content-box: rendered = width + padding + border", "note": "CSS default; size grows with padding/border."},
+      {"item": "border-box: rendered = width (content shrinks)", "note": "Modern standard; what you almost always want."},
+      {"item": "margin: 0 auto;", "note": "Center a block that has an explicit width."},
+      {"item": "% padding/margin → resolves against parent WIDTH", "note": "Even padding-top/bottom use width, not height."},
+      {"item": "Vertical margins collapse (largest wins)", "note": "Block flow only; never in flex/grid; gap never collapses."},
+      {"item": "padding-inline / padding-block / margin-block", "note": "Logical, RTL/vertical-writing-mode safe."},
+      {"item": "outline + outline-offset", "note": "Focus rings: paints outside the box, no layout shift."},
+      {"item": "border needs a style: 1px solid red", "note": "Width+color alone render nothing (style defaults to none)."},
+      {"item": "Animate transform/opacity, not width/margin", "note": "Keeps animation off the layout thread for 60fps."}
+    ],
+    "summary": "- Every element is four nested boxes: **content → padding → border → margin**; the outer size is always the sum of all four.\n- `box-sizing` decides what `width`/`height` measure: `content-box` (content only, default) vs `border-box` (content + padding + border). Reset everything to **border-box**.\n- Block elements already fill their container — `width: 100%` plus padding under content-box is the classic overflow bug.\n- Vertical margins **collapse** to the largest value in block flow (never horizontal, never in flex/grid). Use `gap` to sidestep it.\n- Percentage padding/margin (including vertical) resolve against the containing block's **width**.\n- Use **logical properties** for i18n, **outline** for focus rings, and **transform/opacity** (not box geometry) for smooth animation."
+  },
+  "demos": ["box-model"]
+}

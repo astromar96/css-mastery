@@ -1,0 +1,205 @@
+{
+  "id": "cascade",
+  "category": "core",
+  "title": "Cascade",
+  "icon": "🌊",
+  "level": "intermediate",
+  "summary": "The algorithm that decides which competing CSS declaration wins for each element-property pair.",
+  "tags": ["cascade", "specificity", "important", "origin", "layers", "order"],
+  "sections": {
+    "definition": "The **cascade** is the algorithm CSS uses to resolve conflicts. Whenever two or more declarations try to set the *same property* on the *same element*, the cascade picks exactly one winner. \"Cascade\" is literally the C in CSS — it is the core idea of the whole language.\n\nIn plain English: many rules can match an element, and many of those rules can touch the same property. The cascade sorts all those competing declarations by a fixed set of criteria and the top one becomes the *cascaded value* for that property.\n\nDeeper: the cascade does **not** operate on rules or selectors — it operates per **property, per element**. For one `<button>`, `color` might be decided by your stylesheet while `padding` is decided by a utility class and `font-family` is inherited from `<body>`. Each property runs through the cascade independently. The criteria, in order of priority, are: **origin & importance**, then **cascade layers** (`@layer`), then **specificity**, then **source order**. Inheritance and initial/default values only kick in *after* the cascade finds (or fails to find) a winner.",
+    "whyItExists": "Stylesheets come from multiple places that don't know about each other: the browser's built-in defaults (user-agent styles), the user's accessibility preferences, your author stylesheets, a component library, a utility framework, and inline `style` attributes. Without a deterministic resolution algorithm, the result of loading several stylesheets would be ambiguous or order-dependent in unpredictable ways.\n\nBefore the cascade was formalized (and before tools like cascade layers), developers fought conflicts with brute force: ever-increasing specificity (`#main .card .title.title`), `!important` wars, and load-order hacks. These \"specificity arms races\" made large codebases brittle — a tiny change could lose a battle it didn't know it was in.\n\nThe cascade exists to make conflict resolution *predictable and layered*: the browser can ship sensible defaults, users can override for accessibility, authors can override the defaults, and authors retain fine-grained control via layers, specificity, and order — all without one source silently corrupting another.",
+    "howItWorks": "The cascade sorts every declaration that applies to a given element/property through these steps, **highest priority first**. The first step that produces a single winner decides it.\n\n1. **Origin and importance.** Each declaration belongs to an origin (user-agent, user, author) and is either normal or `!important`. The combined precedence order (highest → lowest) is:\n   - Transition declarations (active CSS transitions)\n   - `!important` user-agent\n   - `!important` user\n   - `!important` author\n   - Animation declarations (active `@keyframes`)\n   - normal author\n   - normal user\n   - normal user-agent\n   Note `!important` **reverses** the author↔user↔UA order — this is what makes user `!important` styles unbeatable for accessibility.\n2. **Cascade layers (`@layer`).** Within the same origin+importance bucket, declarations in layers are sorted by layer order. For **normal** declarations, *later* layers win and unlayered styles beat all layers. For `!important` declarations the layer order is **reversed** (earlier layers win, and unlayered `!important` is weakest). See `cascade-layers`.\n3. **Specificity.** Within the same layer, the higher specificity selector wins. Inline `style` attributes act as a higher tier than any selector-based author rule. See `specificity`.\n4. **Source order.** If everything above ties, the declaration that appears **last** in the source wins.\n\nIf no declaration wins (none matched), the property falls back to **inheritance** (for inherited properties like `color`) or its **initial value**. The output of the entire process is one *cascaded value* per property, which then becomes the *specified → computed → used → actual* value down the value-processing pipeline.",
+    "syntax": [
+      {
+        "caption": "Source order tie-break: identical specificity, last wins",
+        "lang": "css",
+        "code": "/* Both selectors have specificity (0,1,0). The later rule wins. */\n.btn { color: blue; }\n.btn { color: red; }\n/* Computed color: red */"
+      },
+      {
+        "caption": "!important and how it cuts across the normal cascade",
+        "lang": "css",
+        "code": "/* Normally specificity would let #id win, but !important on a\n   lower-specificity rule beats a normal higher-specificity rule. */\n#sidebar { color: black; }      /* specificity (1,0,0), normal */\n.note    { color: green !important; } /* (0,1,0) but important */\n/* Computed color: green — importance outranks specificity */"
+      },
+      {
+        "caption": "Cascade layers control order independent of source position",
+        "lang": "css",
+        "code": "@layer reset, base, components, utilities;\n\n@layer components {\n  .card { padding: 16px; }   /* loses to utilities even if written first */\n}\n@layer utilities {\n  .p-0 { padding: 0; }       /* later layer wins for normal declarations */\n}\n/* <div class=\"card p-0\"> → padding: 0 */"
+      },
+      {
+        "caption": "Resetting a property back to the cascade/inheritance",
+        "lang": "css",
+        "code": ".widget { color: revert; }   /* roll back to the previous origin (UA/user) */\n.box    { margin: unset; }   /* inherit if inherited prop, else initial */\n.icon   { fill: initial; }   /* spec's initial value, ignore cascade */\n.label  { color: inherit; }  /* take parent's computed value */"
+      }
+    ],
+    "properties": [
+      {
+        "name": "!important",
+        "values": "declaration suffix: prop: value !important;",
+        "description": "Promotes a declaration into the important tier of its origin, flipping origin precedence. Beats specificity and source order within the same origin. Use sparingly; prefer layers."
+      },
+      {
+        "name": "inherit",
+        "values": "any property",
+        "description": "Cascade keyword: forces the property to take the parent's computed value, even for non-inherited properties like border."
+      },
+      {
+        "name": "initial",
+        "values": "any property",
+        "description": "Cascade keyword: sets the property to its spec-defined initial value, ignoring any cascaded/inherited value (initial of color is not black — it is canvastext)."
+      },
+      {
+        "name": "unset",
+        "values": "any property",
+        "description": "Cascade keyword: acts like inherit for inherited properties and like initial for non-inherited ones. The neutral 'undo my own author value' keyword."
+      },
+      {
+        "name": "revert",
+        "values": "any property",
+        "description": "Cascade keyword: rolls the value back to what the previous origin (user, then user-agent) would have produced — undoes author styles but keeps UA defaults."
+      },
+      {
+        "name": "revert-layer",
+        "values": "any property",
+        "description": "Cascade keyword: rolls back to the value from previous cascade layers (or the previous origin if unlayered). Scoped sibling of revert for @layer workflows."
+      },
+      {
+        "name": "@layer",
+        "values": "@layer name; / @layer name { ... } / @import url layer(name);",
+        "description": "Declares and orders cascade layers. Layer order (not source order) breaks ties before specificity for normal declarations; reversed for !important."
+      },
+      {
+        "name": "all",
+        "values": "all: initial | inherit | unset | revert | revert-layer",
+        "description": "Shorthand that applies a cascade keyword to (almost) every property at once — a powerful, blunt reset. Does not affect custom properties, direction, or unicode-bidi."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Cascade decision pipeline for one element/property pair",
+        "ascii": "All matching declarations for (element, property)\n        |\n        v\n+--------------------------+\n| 1. Origin & Importance   |  UA / user / author x normal/!important\n+--------------------------+\n        | tie?\n        v\n+--------------------------+\n| 2. Cascade Layers        |  @layer order (reversed for !important)\n+--------------------------+\n        | tie?\n        v\n+--------------------------+\n| 3. Specificity           |  inline > (a,b,c) selector weight\n+--------------------------+\n        | tie?\n        v\n+--------------------------+\n| 4. Source Order          |  last declaration wins\n+--------------------------+\n        |\n        v\n   CASCADED VALUE  --(if none)--> inherit / initial"
+      },
+      {
+        "caption": "Origin + importance precedence ladder (top = wins)",
+        "ascii": "HIGH  +-------------------------------+\n  ^   | CSS transitions               |\n  |   | !important  user-agent        |\n  |   | !important  user              |\n  |   | !important  author            |\n  |   | CSS animations                |\n  |   | normal      author            |\n  |   | normal      user              |\n  v   | normal      user-agent        |\nLOW   +-------------------------------+\nNote: !important REVERSES the author/user/UA order."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is the CSS cascade, and what does it actually operate on?",
+        "a": "The cascade is the conflict-resolution algorithm that decides which declaration wins when multiple declarations set the **same property** on the **same element**. The key insight many people miss: it operates **per property, per element**, not per rule or per selector. So a single button can get its `color` from one stylesheet, `padding` from a utility class, and `font-family` via inheritance — each property is resolved independently. The cascade sorts competing declarations by origin & importance, then cascade layers, then specificity, then source order, and the top one becomes the *cascaded value*.",
+        "level": "junior"
+      },
+      {
+        "q": "Two rules target the same element with the same specificity but different colors. Which wins, and why?",
+        "a": "The one declared **last in source order** wins. Source order is the final tie-breaker in the cascade — it only matters after origin/importance, layer, and specificity have all tied. With `@import` and multiple files, 'source order' means the order the browser *parses* the declarations (an `@import`ed sheet's rules are positioned where the `@import` sits). In a senior answer I'd add: relying on source order for important overrides is fragile in bundled/code-split apps because bundlers can reorder chunks — prefer explicit cascade layers so order is intentional rather than incidental.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through the full precedence order, including !important, layers, animations, and transitions.",
+        "a": "From highest to lowest priority:\n\n1. **Active CSS transitions** — they always win while running so the interpolated value isn't fought over.\n2. **`!important` user-agent**\n3. **`!important` user**\n4. **`!important` author**\n5. **Active CSS animations** (`@keyframes`) — they sit *above* normal author rules but *below* important ones.\n6. **Normal author**\n7. **Normal user**\n8. **Normal user-agent**\n\nWithin the author normal/important buckets, **cascade layers** are sorted next: for normal declarations later layers win and unlayered beats all layers; for `!important` the layer order is **reversed**. Then **specificity**, then **source order**. The two non-obvious facts interviewers probe for are (a) `!important` *reverses* the origin order so user `!important` beats author `!important` (accessibility guarantee), and (b) running transitions outrank even `!important`.",
+        "level": "senior"
+      },
+      {
+        "q": "How do cascade layers change a senior engineer's approach to specificity, and what are the tradeoffs?",
+        "a": "Layers let you decouple **conflict resolution from specificity**. Traditionally you'd escalate specificity (or `!important`) to make framework overrides stick, starting an arms race. With `@layer reset, base, components, utilities` you guarantee that *any* utility-layer rule beats *any* component-layer rule regardless of selector weight — even a single class beats an ID in an earlier layer. This lets you keep selectors flat and low-specificity.\n\nTradeoffs and gotchas: (1) **Unlayered styles always beat layered ones** for normal declarations, so a stray unlayered rule silently outranks your whole layer stack — establish a discipline that *everything* is layered. (2) `!important` **inverts** layer order, which surprises people; it makes important-in-an-early-layer the strongest, the opposite of normal. (3) Third-party CSS can be imported straight into a layer via `@import url(...) layer(vendor)` to cage its specificity. (4) Layers are now Baseline (broadly supported since ~2022), so for new design systems they're the preferred override mechanism over `!important` or `:where()` specificity-zeroing — though `:where()` is still great for making low-priority defaults *inside* a layer.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Source order vs specificity vs !important",
+        "html": "<p class=\"text highlight\" id=\"intro\">Which color am I?</p>\n<p class=\"text\">And me?</p>",
+        "css": ".text { color: gray; }\n.highlight { color: orange; }  /* same specificity as .text, comes later */\n#intro { color: navy; }        /* higher specificity beats both classes */\n.highlight { color: crimson !important; } /* important beats the ID */\n\np { font-weight: bold; }",
+        "explanation": "The first paragraph resolves to **crimson**: `!important` (importance tier) outranks the `#intro` ID rule (specificity tier), which itself outranks the `.highlight` orange rule (source order over `.text`). The second paragraph has no ID and no important rule, so it gets **gray** from `.text`. Both are bold because `p { font-weight: bold }` is the only declaration touching `font-weight` — no conflict, no cascade battle. Try deleting `!important` and watch the first paragraph flip to navy."
+      },
+      {
+        "title": "Cascade layers tame specificity",
+        "html": "<button class=\"btn primary\">Save</button>",
+        "css": "@layer base, theme;\n\n@layer base {\n  /* high specificity, but it's in an EARLIER layer */\n  button.btn#nope, .btn { background: #888; color: #fff; }\n  .btn { background: #888; }\n}\n\n@layer theme {\n  /* low specificity, but LATER layer wins for normal declarations */\n  .primary { background: rebeccapurple; }\n}\n\n.btn { padding: 10px 18px; border: 0; border-radius: 8px;\n       font: inherit; cursor: pointer; }",
+        "explanation": "The button's background is **rebeccapurple**. The `.primary` selector is a single class (specificity 0,1,0), far weaker than `button.btn#nope` in the `base` layer — yet it wins because `theme` is declared *after* `base` and layer order is checked **before** specificity. This is the superpower of `@layer`: you stop escalating selectors and instead express priority through layer order. The unlayered `.btn` padding rule applies cleanly because nothing else sets `padding`."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Thinking the last-written rule always wins.",
+        "fix": "Source order is the *last* tie-breaker, not the first. A later rule only wins if origin/importance, layer, and specificity all tie. A `#id` rule earlier in the file still beats a `.class` rule written below it. Check specificity before blaming order."
+      },
+      {
+        "mistake": "Reaching for !important to win a specificity fight.",
+        "fix": "`!important` works but starts an arms race — the next override needs `!important` too, and importance reverses origin/layer order in confusing ways. Prefer increasing specificity slightly, fixing selector structure, or using cascade layers so utilities beat components without importance."
+      },
+      {
+        "mistake": "Assuming unlayered styles are 'neutral' and lose to layers.",
+        "fix": "For normal declarations, unlayered author styles have the **highest** author priority — they beat every `@layer`. A stray unlayered rule will silently override your carefully ordered layers. Put *all* author CSS in layers (or keep unlayered overrides intentional and minimal)."
+      },
+      {
+        "mistake": "Confusing the cascade with inheritance.",
+        "fix": "The cascade picks a winner among declarations that *target* an element. Inheritance only supplies a value when **no** declaration targeted that property at all (and the property is inheritable). `color: inherit` is you explicitly invoking inheritance as a cascaded value — a different thing from natural inheritance."
+      }
+    ],
+    "performance": "The cascade itself is rarely a runtime bottleneck — style resolution happens during the browser's **style recalc** phase, which is generally fast and well-optimized. It is *not* a layout/paint/composite cost in the way geometry changes are; see `reflow`, `paint`, and `composite` for where the expensive work lives.\n\nWhere the cascade can hurt performance: (1) **Huge stylesheets with many matching rules** increase the number of declarations the engine must sort per element during style recalc, especially on large DOMs — measurable in DevTools Performance under 'Recalculate Style'. (2) **Deeply expensive selectors** (long descendant chains, `:has()` on hot subtrees) increase matching cost that feeds the cascade. (3) Frequent **JS-driven class toggles** force repeated style recalc across affected subtrees.\n\nPractical guidance: keep selectors shallow and flat, prefer classes over deep descendant chains, scope `:has()` carefully, and batch class changes. To measure, open DevTools Performance, record an interaction, and inspect 'Recalculate Style' durations; the Performance Monitor shows live style-recalc counts. Cascade layers and low specificity make CSS easier to reason about but have **no meaningful runtime cost** versus equivalent flat CSS — choose them for maintainability, not speed.",
+    "browserCompat": "The core cascade (origin, importance, specificity, source order) is universal and has worked identically since the earliest browsers — it is fundamental CSS with no compat concerns. The cascade **keywords** are widely supported: `inherit`/`initial` are ancient; `unset` and `all` are Baseline; `revert` is Baseline (supported across modern Chrome, Firefox, Safari, and Edge). `revert-layer` ships alongside cascade layers.\n\n**Cascade layers (`@layer`)** reached Baseline 'widely available' status (Chrome/Edge 99, Firefox 97, Safari 15.4, all around early 2022), so they're safe for production today; only very old browsers lack them. Importantly, a browser that doesn't understand `@layer` will **drop** the at-rule and its contents, so a naive fallback can mean *missing* styles, not just unlayered ones — gate behind support if you must serve ancient browsers, or duplicate critical rules outside the layer.\n\nNo notable mobile-Safari-specific cascade quirks exist; iOS Safari follows the spec. As always for exact version data, check caniuse.com / the Baseline widget rather than trusting memory.",
+    "bestPractices": [
+      "Resolve conflicts by **structure first** — fix the selector or layer — and treat `!important` as a last resort, reserved for utilities/overrides you explicitly intend to be unbeatable.",
+      "Adopt **cascade layers** for design systems: declare `@layer reset, base, tokens, components, utilities;` once at the top so priority is explicit and selectors can stay flat.",
+      "Keep specificity **low and uniform** so source order and layers — the things you control intentionally — do the deciding. Use `:where()` to zero out specificity for low-priority defaults.",
+      "Put **all author CSS in layers** (or keep unlayered rules to a tiny, deliberate set) so an accidental unlayered rule never silently outranks your layer stack.",
+      "Use `revert` / `revert-layer` to undo styles cleanly instead of guessing initial values; reach for `all: revert` to reset a third-party widget back to UA defaults.",
+      "Never use `!important` to fight user-origin `!important` (accessibility) — author important can't beat user important, and trying to is hostile to users who need it.",
+      "When integrating third-party CSS, import it into a dedicated layer: `@import url(vendor.css) layer(vendor);` to cage its specificity below your own.",
+      "Document layer order in one place; layer order is global and order-dependent, so scattering `@layer` statements makes the cascade hard to reason about."
+    ],
+    "relatedConcepts": ["specificity", "inheritance", "selectors", "cascade-layers", "css-syntax", "pc-where", "css-variables"],
+    "exercises": [
+      "Given three rules `.a { color:red }`, `.b { color:green }`, `#x { color:blue }` on `<p class='a b' id='x'>`, predict the color, then verify in DevTools 'Computed' tab (strikethrough shows losers).",
+      "Take a rule that currently relies on `!important` and rewrite the stylesheet to remove it using cascade layers, keeping the same visual result.",
+      "Create `@layer base, theme;` then prove that a single-class rule in `theme` beats an ID-plus-class rule in `base`. Then add `!important` to both and observe the order reverse.",
+      "Use `all: revert` on a `<button>` to strip every author style and confirm it returns to the user-agent default look; then selectively re-apply three properties.",
+      "Write a `:where(.card) .title` selector and a `.card .title` selector with conflicting colors; explain via specificity which wins and why `:where()` made the first one lose."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a button system where utility classes ALWAYS override component styles without using !important and without raising selector specificity. Make `.btn` blue by default, but `.btn.is-muted` gray and `.btn.is-danger` red must win even though the component sets a more specific selector.",
+      "starterHtml": "<button class=\"btn\">Default</button>\n<button class=\"btn is-muted\">Muted</button>\n<button class=\"btn is-danger\">Danger</button>",
+      "starterCss": "/* component layer sets a deliberately strong selector */\nbutton.btn { background: royalblue; color: #fff;\n  padding: 10px 16px; border: 0; border-radius: 8px;\n  font: inherit; cursor: pointer; }\n\n/* TODO: make these win without !important and without\n   stronger selectors than button.btn */\n.is-muted { background: #6b7280; }\n.is-danger { background: crimson; }",
+      "solution": "@layer components, utilities;\n\n@layer components {\n  button.btn { background: royalblue; color: #fff;\n    padding: 10px 16px; border: 0; border-radius: 8px;\n    font: inherit; cursor: pointer; }\n}\n\n@layer utilities {\n  .is-muted { background: #6b7280; }\n  .is-danger { background: crimson; }\n}",
+      "hint": "Layer order is checked BEFORE specificity for normal declarations — put the utilities in a later layer and the single-class selectors will beat `button.btn`."
+    },
+    "cheatSheet": [
+      {
+        "item": "Cascade order: origin/importance → layers → specificity → source order",
+        "note": "Memorize the sequence; each step only matters when the prior one ties."
+      },
+      {
+        "item": "!important reverses origin AND layer order",
+        "note": "User !important beats author !important; earliest layer's !important wins."
+      },
+      {
+        "item": "Running transitions > !important; animations sit above normal author",
+        "note": "Why a transitioning value can't be overridden mid-flight."
+      },
+      {
+        "item": "Unlayered normal author styles beat ALL @layers",
+        "note": "Keep every author rule layered or unlayered overrides bite you."
+      },
+      {
+        "item": "inherit / initial / unset / revert / revert-layer",
+        "note": "Cascade keywords: take parent / spec default / context-default / undo origin / undo layer."
+      },
+      {
+        "item": "all: revert",
+        "note": "Nuke all author styles on an element back to user-agent defaults."
+      },
+      {
+        "item": "@import url(x.css) layer(vendor);",
+        "note": "Cage third-party CSS specificity inside a layer in one line."
+      },
+      {
+        "item": "Inheritance fills gaps the cascade left empty",
+        "note": "Cascade picks among matches; inheritance/initial only run when nothing matched."
+      }
+    ],
+    "summary": "- The cascade resolves conflicts **per property, per element** by sorting all matching declarations.\n- Priority order: **origin & importance → cascade layers → specificity → source order**; the first non-tie decides.\n- `!important` **reverses** origin and layer order — user important is unbeatable (accessibility), and running transitions outrank even important.\n- **Cascade layers** let you control priority without escalating specificity or using `!important`; just remember unlayered normal styles beat all layers, and `!important` flips layer order.\n- Inheritance and initial values are **fallbacks** that only apply when the cascade found no matching declaration."
+  },
+  "demos": ["live-editor"]
+}

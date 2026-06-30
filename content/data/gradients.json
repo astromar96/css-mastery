@@ -1,0 +1,180 @@
+{
+  "id": "gradients",
+  "category": "styling",
+  "title": "Gradients",
+  "icon": "🎨",
+  "level": "intermediate",
+  "summary": "Generate color transitions as images — linear, radial, conic, repeating — with full control over stops, hints, and color space.",
+  "tags": ["gradient", "linear-gradient", "radial-gradient", "conic-gradient", "color-stops", "background"],
+  "sections": {
+    "definition": "A CSS gradient is an image that the browser computes on the fly from a set of colors instead of loading from a file. You write a function like `linear-gradient(red, blue)` and the browser paints a smooth transition from red to blue. Because the result is an `<image>`, gradients go anywhere an image can: `background-image`, `border-image`, `mask-image`, `list-style-image`, even `content`.\n\nThere are three primary shapes. **Linear** gradients transition colors along a straight line at any angle. **Radial** gradients radiate outward from a center point in a circle or ellipse. **Conic** gradients sweep colors around a center point like a clock hand, which is what makes pie charts and color wheels possible in pure CSS. Each shape also has a `repeating-*` variant that tiles the gradient pattern.\n\nThe heart of every gradient is its list of **color stops** — colors pinned to positions along the gradient line. Between two stops the browser interpolates; the position, count, and color space of those stops give you everything from a soft two-color fade to crisp stripes to a sunburst.\n\nUnderstanding gradients as generated *images* (not a special background mode) is the key insight: they layer, tile, resize with `background-size`, and stack with real images in a single `background` shorthand — and a senior engineer leans on that to build textures, indicators, and effects with zero extra HTTP requests."
+,
+    "whyItExists": "Before CSS gradients (shipped around 2010, prefixed earlier), the only way to get a smooth color fade was a sliced image: a designer exported a 1px-wide or 1px-tall PNG/JPEG and you tiled it with `background-repeat`. That meant an extra HTTP request, a non-resolution-independent asset, no easy theming, and re-exporting the image every time a color changed. Rounded buttons and 'web 2.0' glossy bars were built entirely from these gradient sprites.\n\nCSS gradients solved all of that at once: they are vector-like (crisp at any size and DPI), zero-asset (no request, fully cacheable as part of the stylesheet), and programmable (swap a custom property and the gradient retheme instantly). They also unlocked effects that were impractical with images — angle changes on the fly, conic sweeps for charts, and combining multiple gradients into textures and patterns.\n\nThe modern era added two big improvements. **Interpolation hints** (a bare percentage between two color stops) let you bias where the midpoint of a transition lands without inserting a fake third color. And **color-space interpolation** (`linear-gradient(in oklch, ...)`) fixes the classic problem where fading red→green through sRGB passes through muddy gray-brown; specifying a perceptual space keeps the transition vivid and even."
+,
+    "howItWorks": "A gradient produces an *image with intrinsic-less dimensions* that fills its concrete box (the background painting area, the mask box, etc.). The browser resolves it at paint time, per the CSS Images module, in roughly these steps:\n\n- **Establish the gradient line / shape.** For `linear-gradient`, the browser computes a *gradient line* through the box center at the given angle. Its length is chosen so the line's perpendicular *starting* and *ending* lines pass through the nearest corners — this is why `45deg` reaches corner-to-corner regardless of box aspect ratio. For `radial-gradient`, it computes an ending shape (circle/ellipse) from the size keyword (`closest-side`, `farthest-corner`, etc.) centered at `at <position>`. For `conic-gradient`, it sets a center and a starting angle, then sweeps 0→360deg.\n- **Place color stops.** Each stop gets a concrete position on the line (0% = start, 100% = end). Stops without explicit positions are distributed evenly; positions that go backwards are clamped to the previous stop (which is how you create *hard* color bands — two stops at the same position = an instant transition with no blend).\n- **Interpolate between stops.** For each pixel, the browser finds its projection on the gradient line, locates the surrounding pair of stops, and interpolates the color. By default interpolation happens in the specified color space (sRGB historically; you can request `in oklch`, `in hsl longer hue`, etc.). An *interpolation hint* (a lone percentage between two stops) moves the 50% color point to that position using an exponential easing, without adding a color.\n- **Tile or clamp.** Non-repeating gradients extend the first/last stop colors outward to the box edges. `repeating-*` variants instead tile the stop list end-to-end across the whole line, producing stripes/rings/wedges.\n- **Composite as a background layer.** The finished image is then subject to `background-size`, `background-position`, `background-repeat`, and blending — it behaves exactly like any other background image, including layering several gradients in one `background` declaration (first listed = top-most layer)."
+,
+    "syntax": [
+      {
+        "caption": "The three gradient shapes with explicit stops and positions",
+        "lang": "css",
+        "code": ".linear {\n  /* angle, then color stops along the line */\n  background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);\n}\n\n.radial {\n  /* shape + size + center, then stops radiating out */\n  background: radial-gradient(circle farthest-side at 30% 30%,\n                              #fff, #ffd200 40%, #f7971e);\n}\n\n.conic {\n  /* starting angle + center, stops sweep around */\n  background: conic-gradient(from 0deg at 50% 50%,\n                            red, yellow, lime, aqua, blue, magenta, red);\n}"
+      },
+      {
+        "caption": "Hard stops (stripes), interpolation hints, color-space, and layering",
+        "lang": "css",
+        "code": ".stripes {\n  /* two stops at the SAME position = a crisp edge, no blend */\n  background: linear-gradient(90deg,\n    #111 0 50%,   /* black from 0% to 50% */\n    #eee 50% 100% /* white from 50% to 100% */\n  );\n}\n\n.hinted {\n  /* the lone 30% is an interpolation HINT: it moves the\n     midpoint of the blue->cyan blend to the 30% mark */\n  background: linear-gradient(90deg, blue, 30%, cyan);\n}\n\n.perceptual {\n  /* interpolate in oklch so red->green stays vivid */\n  background: linear-gradient(in oklch, red, green);\n}\n\n.layered {\n  /* first gradient is on TOP; needs alpha to see below it */\n  background:\n    linear-gradient(rgb(0 0 0 / .45), rgb(0 0 0 / .45)),\n    radial-gradient(circle at top, #2b5876, #4e4376);\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "linear-gradient()",
+        "values": "linear-gradient([ <angle> | to <side-or-corner> | in <color-space> ]?, <color-stop-list>)",
+        "description": "Colors transition along a straight line. Default direction is `to bottom` (0deg points up; angles go clockwise). `to top right` etc. aim at a corner."
+      },
+      {
+        "name": "radial-gradient()",
+        "values": "radial-gradient([ <shape> || <size> ]? [ at <position> ]? [ in <space> ]?, <color-stop-list>)",
+        "description": "Colors radiate from a center. Shape is `circle` or `ellipse`; size keywords: `closest-side`, `closest-corner`, `farthest-side`, `farthest-corner` (default)."
+      },
+      {
+        "name": "conic-gradient()",
+        "values": "conic-gradient([ from <angle> ]? [ at <position> ]? [ in <space> ]?, <angular-color-stop-list>)",
+        "description": "Colors sweep around a center (stops use angles/percentages of the turn). Powers pie charts, color wheels, and angular progress rings."
+      },
+      {
+        "name": "repeating-* variants",
+        "values": "repeating-linear-gradient(...) / repeating-radial-gradient(...) / repeating-conic-gradient(...)",
+        "description": "Tile the color-stop list across the whole gradient line/shape instead of clamping the edges — for stripes, rings, and wedge patterns."
+      },
+      {
+        "name": "<color-stop>",
+        "values": "<color> [ <length-percentage> <length-percentage>? ]?   (two positions = a span)",
+        "description": "A color pinned to one or two positions. Two stops at the same position create a hard edge; a double position is shorthand for repeating the color across a range."
+      },
+      {
+        "name": "<interpolation-hint>",
+        "values": "<length-percentage>  (a lone value between two color stops)",
+        "description": "Moves the 50% color midpoint between the surrounding stops via an exponential easing — biases a fade without adding a color."
+      },
+      {
+        "name": "in <color-space>",
+        "values": "in srgb | srgb-linear | oklab | oklch | hsl | hwb | lab | lch [ shorter|longer|increasing|decreasing hue ]",
+        "description": "Color space (and hue path for cylindrical spaces) used to interpolate between stops. Defaults to sRGB. `in oklch` avoids muddy midpoints."
+      },
+      {
+        "name": "background-size / -position",
+        "values": "applies to the generated gradient image like any background image",
+        "description": "Gradients have no intrinsic size, so `background-size` sets the tile; combine with `repeat` for seamless patterns (e.g. a tiled checkerboard or grid)."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Linear gradient angle convention (0deg points up, clockwise)",
+        "ascii": "        0deg (to top)\n             ^\n             |\n  270deg <---- ----> 90deg (to right)\n  (to left)  |\n             v\n       180deg (to bottom)  <-- the DEFAULT\n\n  linear-gradient(90deg, a, b)  == linear-gradient(to right, a, b)\n  linear-gradient(45deg, ...)   aims toward the TOP-RIGHT corner\n\n  +-------------------------------+\n  | a............................ |  the gradient LINE runs\n  | .........................   b |  at the angle; its length\n  +-------------------------------+  reaches both far corners"
+      },
+      {
+        "caption": "Color stops vs hard stops vs an interpolation hint",
+        "ascii": "  Smooth (default, even blend):\n  linear-gradient(90deg, A, B)\n  A################=================########B\n  |<----- continuous A->B fade across box ->|\n\n  Hard stop (two stops share a position = stripe):\n  linear-gradient(90deg, A 0 50%, B 50% 100%)\n  AAAAAAAAAAAAAAAAA|BBBBBBBBBBBBBBBBBBBBBBBBB\n  0%             50%|50%                  100%\n\n  Interpolation hint (lone 25% shifts the midpoint):\n  linear-gradient(90deg, A, 25%, B)\n  A####============================B\n  0% ^25% = the A/B 50% color now sits here, not at 50%"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is a CSS gradient, and which property accepts it?",
+        "a": "A gradient is a *generated image* — the browser computes it from a function (`linear-gradient`, `radial-gradient`, `conic-gradient`, or their `repeating-*` forms) rather than fetching a file. Because the result is a CSS `<image>` value, it can be used anywhere an image is valid: most commonly `background-image` (or the `background` shorthand), but also `border-image`, `mask-image`/`-webkit-mask-image`, `list-style-image`, and even `content` on a pseudo-element. A frequent junior mistake is writing `background-color: linear-gradient(...)` — that fails because `background-color` only accepts a solid `<color>`; you need `background-image` (or `background`). The mental model 'a gradient is just an image you describe instead of upload' explains why it tiles, resizes with `background-size`, and stacks with real images.",
+        "level": "junior"
+      },
+      {
+        "q": "How do you create crisp stripes (hard color bands) with no blending using a single gradient?",
+        "a": "Put two adjacent color stops at the *same position*. The browser interpolates only *between* stops, so when two stops share a position there is zero distance to blend across and you get an instant edge. For example `linear-gradient(90deg, #111 0 50%, #eee 50% 100%)` paints solid `#111` from 0–50% and solid `#eee` from 50–100%, splitting the box down the middle with a razor edge. The `#111 0 50%` syntax is the double-position shorthand (a color spanning two positions). For evenly repeating stripes, use `repeating-linear-gradient(45deg, #111 0 10px, #eee 10px 20px)` — that tiles a 20px black/white unit across the whole box. The same 'two stops at one position' trick makes pie slices in `conic-gradient` and concentric rings in `radial-gradient`. The senior nuance: edges can look slightly soft due to antialiasing on non-integer pixel boundaries — align hard stops to whole pixels (or accept a 1px feather) when you need surgical crispness.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain how the gradient line length is determined for `linear-gradient`, and why `45deg` is not the same as `to top right` on a non-square box.",
+        "a": "The gradient line passes through the box's center at the specified angle. Its length is defined so that the two lines perpendicular to it, drawn through the *nearest corners* on each side, touch the gradient line's endpoints — i.e. the 0% and 100% stops are positioned so the gradient fully covers the box, reaching the far corners. This is why a corner-to-corner gradient looks 'complete' regardless of aspect ratio.\n\nThe difference between `45deg` and `to top right`: a fixed `<angle>` always means exactly that geometric angle (45deg points toward the top-right *direction* at literally 45°). But `to top right` is *adaptive* — the browser aims the line precisely at the top-right corner, so on a wide rectangle that direction might be, say, 63deg, and on a tall one 27deg. They coincide only on a perfect square. So `45deg` keeps the angle fixed and lets the corners fall where they may; `to top right` keeps the *corner* fixed and lets the angle adapt. Use the keyword when you want the gradient anchored to a corner across varying box sizes (responsive cards); use the explicit angle when the visual slope itself must stay constant.",
+        "level": "senior"
+      },
+      {
+        "q": "Why does `linear-gradient(red, green)` look muddy in the middle, and how do you fix it? Cover interpolation hints and color spaces.",
+        "a": "By default gradients interpolate in **sRGB**, channel-by-channel. Halfway between `red` (255,0,0) and `green` (0,128,0) is roughly (128,64,0) — a dark olive/brown — because averaging RGB channels does not preserve perceived brightness or saturation; the transition dips through a desaturated, dark midpoint. This is the same perceptual non-uniformity that makes HSL lightness unreliable.\n\nTwo fixes, often combined:\n\n1. **Choose a better interpolation space.** `linear-gradient(in oklch, red, green)` interpolates in the perceptual Oklch space, so the midpoint stays bright and the path moves through clean hues rather than gray. For cylindrical spaces you can also pick the hue path: `in hsl longer hue` goes the long way around the wheel (red→…→green through blues), `shorter hue` the short way. This is the modern, correct default for any vivid multi-hue gradient.\n\n2. **Reshape the blend with an interpolation hint.** A lone percentage between two stops — `linear-gradient(red, 30%, green)` — moves the *50% color* to the 30% mark using an exponential easing, without inserting a third color. It doesn't fix muddiness on its own, but it lets you control *where* the transition's energy sits (useful for image fade-outs and vignettes).\n\nA staff-level answer also notes: interpolating to `transparent` compounds the problem because `transparent` is transparent *black*, so `linear-gradient(red, transparent)` fades through dark reddish-gray. Fix by fading to a zero-alpha version of the same color: `linear-gradient(red, rgb(255 0 0 / 0))`, or interpolate `in oklab`/`oklch` which handles premultiplied alpha more gracefully.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Readable hero overlay (gradient stacked over an image)",
+        "html": "<section class=\"hero\">\n  <div class=\"hero__content\">\n    <h1>Ship faster.</h1>\n    <p>Gradients layer over images with zero extra requests.</p>\n  </div>\n</section>",
+        "css": ".hero {\n  min-height: 220px;\n  display: flex;\n  align-items: flex-end;\n  padding: 1.5rem;\n  color: white;\n  border-radius: 12px;\n  /* top layer = darkening gradient; bottom layer = the 'photo'.\n     The gradient must use alpha so the image shows through. */\n  background:\n    linear-gradient(to top,\n      rgb(0 0 0 / 0.75) 0%,\n      rgb(0 0 0 / 0.1) 60%,\n      rgb(0 0 0 / 0) 100%),\n    radial-gradient(circle at 70% 20%, #4e9af1, #143a66);\n  background-size: cover;\n}\n.hero__content h1 { margin: 0 0 .25rem; font: 700 28px system-ui; }\n.hero__content p  { margin: 0; font: 400 15px system-ui; opacity: .9; }",
+        "explanation": "The first gradient in the list paints *on top*. It fades from a strong dark at the bottom (where the text sits) to fully transparent at the top, so the headline stays readable while the colorful 'photo' (here a second gradient standing in for an image) still shows through. Swap the `radial-gradient` for `url(photo.jpg)` and this is a production hero pattern — note the overlay needs alpha, not a solid color, or it would hide the image entirely."
+      },
+      {
+        "title": "Pure-CSS conic donut progress ring",
+        "html": "<div class=\"ring\" style=\"--p: 68\">\n  <span class=\"ring__label\">68%</span>\n</div>",
+        "css": ".ring {\n  --p: 50;            /* percent complete */\n  --size: 120px;\n  --track: #e6e8eb;\n  --fill: #3b82f6;\n  width: var(--size);\n  height: var(--size);\n  display: grid;\n  place-items: center;\n  border-radius: 50%;\n  /* conic fill up to --p%, gray track after it */\n  background:\n    conic-gradient(var(--fill) calc(var(--p) * 1%), var(--track) 0);\n  /* punch a hole in the middle to make a donut */\n  -webkit-mask: radial-gradient(farthest-side, transparent 60%, #000 61%);\n          mask: radial-gradient(farthest-side, transparent 60%, #000 61%);\n}\n.ring__label {\n  font: 700 20px system-ui, sans-serif;\n  color: #1f2937;\n}",
+        "explanation": "The conic gradient fills from 12 o'clock clockwise to `--p%`, then jumps to the gray track (the `0` after the track color clamps backward, creating a hard stop). A radial-gradient *mask* cuts a transparent hole in the center, turning the disc into a ring. Drive the whole thing by changing one custom property `--p` — no SVG, no canvas, no images. This is a go-to senior trick for progress UI."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `background-color: linear-gradient(...)` and seeing nothing render.",
+        "fix": "Gradients are images, not colors. Use `background-image: linear-gradient(...)` or the `background` shorthand. `background-color` only accepts a solid `<color>` (it's still useful as a fallback under a gradient)."
+      },
+      {
+        "mistake": "Fading to `transparent` and getting an unexpected gray/dark dirty edge.",
+        "fix": "`transparent` equals `rgb(0 0 0 / 0)` — transparent *black* — so the blend passes through dark tones. Fade to a zero-alpha version of the *same* color instead: `linear-gradient(white, rgb(255 255 255 / 0))`, or interpolate `in oklab`."
+      },
+      {
+        "mistake": "Expecting `45deg` to point exactly at the box corner on every screen size.",
+        "fix": "A fixed angle is geometric, not corner-aware. Use the keyword `to top right` (or `to bottom left`, etc.) when you want the gradient anchored to a corner regardless of the box's aspect ratio."
+      },
+      {
+        "mistake": "Animating a gradient with `transition: background 0.3s` and getting no smooth animation.",
+        "fix": "Most browsers can't interpolate gradient *images*, so the transition snaps. Animate a custom property registered with `@property` (e.g. an angle or stop position) via `@property --angle { syntax:'<angle>'; ... }`, or animate `background-position`/`opacity` on a layered gradient instead."
+      }
+    ],
+    "performance": "A gradient is rasterized on the GPU/CPU during the **paint** stage; it never affects layout, so changing one triggers a repaint, not a reflow. For a static gradient that paints once, the cost is negligible — and crucially it saves a network request and decode versus an image file, so it's usually a *win* for page load.\n\nThe cost shows up when gradients **change every frame**. Animating a gradient's stops, angle, or `background-position` re-rasterizes the layer each frame on the CPU/raster thread, which can be expensive over a large area or on low-end GPUs — unlike `transform`/`opacity`, gradient animation is not a cheap compositor-only operation. Large full-viewport conic/radial gradients are the most expensive to paint because of the per-pixel angular/distance math. `repeating-*` gradients with very small tiles, and stacks of many translucent gradient layers (especially with `background-blend-mode` or `mix-blend-mode`), multiply paint work too.\n\nMitigations: prefer animating an `@property`-registered variable so only the gradient repaints (not the whole subtree); keep animated gradients to small or `will-change: background`-promoted elements; consider a pre-rendered image for huge static decorative gradients on weak devices; and measure in the DevTools Performance panel — watch for tall green 'Paint' bars and enable 'Paint flashing' to see the repainting region. Treat conic/radial over the full viewport as the things to profile first."
+,
+    "browserCompat": "Linear, radial, and their `repeating-*` variants are universally supported and have been Baseline for over a decade — no prefixes needed in any current browser. `conic-gradient` and `repeating-conic-gradient` reached Baseline across Chrome, Firefox, and Safari around 2020–2021, so as of 2026 they are safe in all evergreen browsers; only ancient versions lack them (a solid-color or radial fallback covers those).\n\nThe **`in <color-space>` interpolation syntax** (e.g. `linear-gradient(in oklch, ...)`, plus hue interpolation methods like `longer hue`) is newer — it became interoperable across the major engines around 2023–2024 and is widely available by 2026, but it's the part most likely to need a fallback for older installs; the cascade simply ignores a gradient it can't parse, so list a plain-space gradient first or a `background-color` fallback. **Interpolation hints** (the lone-percentage form) and **double-position color stops** are broadly supported in modern browsers.\n\nMobile Safari notes: gradients render well, but historically iOS needed `transparent` written as a same-hue zero-alpha color to avoid gray fades, and gradient *masks* still commonly require the `-webkit-mask` prefix alongside `mask` on Safari. Wide-gamut gradients (`in oklch` producing P3 colors) render expanded on P3 displays and gamut-map down on sRGB. As always, confirm specifics on caniuse and provide a fallback declaration when supporting legacy engines."
+,
+    "bestPractices": [
+      "Reach for gradients instead of sliced image assets — they're resolution-independent, themeable via custom properties, and cost zero requests.",
+      "Specify `in oklch` (or `in oklab`) for any vivid multi-hue gradient to avoid muddy gray midpoints; sRGB is fine for tints of one hue.",
+      "When fading to nothing, fade to a zero-alpha version of the SAME color, not the `transparent` keyword (which is transparent black).",
+      "Build stripes/rings/wedges with two stops at one position (hard stops); use `repeating-*` for periodic patterns and align stops to whole pixels.",
+      "Layer a darkening/lightening gradient over photos for text contrast — list the overlay first and give it alpha so the image shows through.",
+      "Provide a `background-color` (or simpler gradient) fallback before advanced syntax, since the cascade drops gradients it can't parse.",
+      "To animate gradients, register the changing value with `@property` and transition that variable — don't `transition: background` (it snaps).",
+      "Keep large animated conic/radial gradients off the critical render path; profile paint cost and promote with `will-change` only when needed."
+    ],
+    "relatedConcepts": ["colors", "custom-properties", "opacity-blending", "background", "masking"],
+    "exercises": [
+      "Recreate a two-color brand button background with `linear-gradient(135deg, ...)`, then add a `background-color` fallback line above it and confirm the cascade picks the gradient.",
+      "Build a 45deg barber-pole stripe pattern with `repeating-linear-gradient` using hard stops, then make the stripes seamlessly tileable and animate them by transitioning `background-position`.",
+      "Make a sunburst with `radial-gradient(circle, ...)` and experiment with all four size keywords (`closest-side`→`farthest-corner`) to feel how each changes the ending shape.",
+      "Create a 6-slice pie chart with a single `conic-gradient` using hard stops at the right percentages, then add labels.",
+      "Take `linear-gradient(red, blue)` and produce `in srgb`, `in oklch`, and `in hsl longer hue` versions side by side; describe how each path differs.",
+      "Use `@property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }` to animate a rotating conic-gradient border and explain why this works when `transition: background` does not."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 'spinning gradient border' card: a rounded card whose 2px border is a conic-gradient that continuously rotates, while the card's inner content area stays a solid surface color. Use the conic gradient + a mask (or a layered background) so only the border ring shows the moving gradient.",
+      "starterHtml": "<div class=\"glow-card\">\n  <div class=\"glow-card__inner\">Animated border</div>\n</div>",
+      "starterCss": "@property --angle {\n  /* TODO: register the angle so it can animate */\n}\n.glow-card {\n  width: 240px;\n  padding: 2px;            /* this padding becomes the border width */\n  border-radius: 14px;\n  /* TODO: rotating conic-gradient background */\n}\n.glow-card__inner {\n  border-radius: 12px;\n  padding: 1.5rem;\n  background: #11131a;\n  color: #e7e9ee;\n  font: 600 16px system-ui, sans-serif;\n  text-align: center;\n}\n/* TODO: keyframes to spin --angle */",
+      "solution": "@property --angle {\n  syntax: '<angle>';\n  inherits: false;\n  initial-value: 0deg;\n}\n.glow-card {\n  width: 240px;\n  padding: 2px;\n  border-radius: 14px;\n  background: conic-gradient(from var(--angle),\n    #ff6ec4, #7873f5, #4ade80, #ff6ec4);\n  animation: spin 4s linear infinite;\n}\n.glow-card__inner {\n  border-radius: 12px;\n  padding: 1.5rem;\n  background: #11131a;\n  color: #e7e9ee;\n  font: 600 16px system-ui, sans-serif;\n  text-align: center;\n}\n@keyframes spin {\n  to { --angle: 360deg; }\n}",
+      "hint": "The card's 2px padding reveals the conic-gradient as a 'border'; the opaque inner div covers the rest. Animating works only because `--angle` is registered with `@property` as an `<angle>`, so the browser can interpolate it."
+    },
+    "cheatSheet": [
+      {"item": "linear-gradient(135deg, a, b)", "note": "Straight fade; 0deg=up, clockwise; `to right`=90deg."},
+      {"item": "linear-gradient(to top right, a, b)", "note": "Corner-anchored; adapts angle to box aspect ratio."},
+      {"item": "radial-gradient(circle at 50% 50%, a, b)", "note": "Radiates from center; size keyword controls reach."},
+      {"item": "conic-gradient(from 0deg, a, b, c)", "note": "Sweeps around center; pies, wheels, progress rings."},
+      {"item": "color 0 50%  (double position)", "note": "Color spans a range; pair with next stop for hard edges."},
+      {"item": "linear-gradient(a, 30%, b)", "note": "Lone % = interpolation hint; shifts the midpoint."},
+      {"item": "linear-gradient(in oklch, red, green)", "note": "Perceptual interpolation; no muddy gray middle."},
+      {"item": "repeating-linear-gradient(45deg, #111 0 10px, #eee 10px 20px)", "note": "Tiled stripes; works for radial/conic too."},
+      {"item": "background: overlay-grad, image;", "note": "First layer = top; overlay needs alpha to show image."},
+      {"item": "fade to rgb(255 255 255 / 0)", "note": "Not `transparent` (= transparent black) — avoids gray edge."},
+      {"item": "@property --angle + transition", "note": "How to actually animate a gradient (registered variable)."}
+    ],
+    "summary": "- A gradient is a *generated image*: use it in `background-image`/`background` (not `background-color`), and it layers, tiles, and resizes like any image.\n- Three shapes — `linear` (along a line), `radial` (from a center), `conic` (sweep around) — each with a `repeating-*` tiling variant.\n- Color stops drive everything: two stops at one position make hard stripes; a lone percentage is an interpolation hint that biases the midpoint.\n- Interpolate `in oklch`/`in oklab` for vivid multi-hue fades; default sRGB passes through muddy gray, and `transparent` is transparent *black*.\n- Use the `to <corner>` keyword for corner-anchored gradients across box sizes; a fixed angle stays geometrically constant.\n- Gradients paint (no reflow) and save assets, but animating them re-rasterizes — animate an `@property`-registered variable, not `transition: background`."
+  },
+  "demos": ["gradient-builder"]
+}

@@ -1,0 +1,193 @@
+{
+  "id": "grid-responsive",
+  "category": "grid",
+  "title": "Responsive Grid Patterns",
+  "icon": "📱",
+  "level": "advanced",
+  "summary": "Build fluid, breakpoint-free grids with auto-fit/auto-fill, minmax, clamp, and intrinsic sizing — no media queries required.",
+  "tags": ["grid", "responsive", "auto-fit", "minmax", "clamp", "rwd", "container-queries"],
+  "sections": {
+    "definition": "A *responsive grid pattern* is a reusable recipe for laying out content in CSS Grid so the layout adapts to the available space — changing the number of columns, their widths, or their arrangement — without you hand-writing a breakpoint for every screen size.\n\nThe classic example is the **fluid card grid**: a set of cards that shows 4-across on a wide monitor, 2-across on a tablet, and 1-across on a phone, all from a *single* `grid-template-columns` declaration. The grid itself decides how many columns fit.\n\nModern responsive grids lean on three ideas working together: **`repeat()`** with the `auto-fit`/`auto-fill` keywords to let the column count flex, **`minmax()`** to give each track a floor and ceiling, and intrinsic/relative units like `fr`, `min()`, `max()`, and `clamp()` to size things relative to content and viewport. The result is layout logic that is declarative — you describe constraints, the browser solves them.",
+    "whyItExists": "Before CSS Grid, \"responsive\" meant float-based or flexbox grids glued together with a cascade of `@media` queries. You picked arbitrary pixel breakpoints (768px, 1024px…), recomputed widths as percentages with gutter math (`width: calc(33.333% - 20px)`), and maintained that map by hand. Add one more breakpoint and you touched every rule. Worse, breakpoints assume the *viewport* size equals the *component's* available width, which breaks the moment a component lives in a sidebar.\n\nResponsive grid patterns exist to move the decision from *you guessing pixel thresholds* to *the browser measuring real available space*. `auto-fit` + `minmax()` expresses the actual intent — \"give me as many ~240px columns as fit\" — instead of encoding it indirectly through breakpoints. This is content-driven, not device-driven, layout.\n\nThe newest layer, **container queries** (Baseline 2023), closes the last gap: a grid can now respond to its *own* container's width rather than the viewport, so the same component is correct in a wide main column and a narrow sidebar without any viewport assumptions.",
+    "howItWorks": "CSS Grid resolves a responsive track list in a defined order during the layout pass. Understanding that order is what separates mid from senior:\n\n1. **Track list expansion.** The browser expands `repeat(auto-fit, minmax(min, max))`. With `auto-fill`/`auto-fit` the *repeat count* is not fixed — it's computed from the grid container's available inline size, the gap, and the `min` of the `minmax()`.\n2. **Column count math.** Roughly: `count = floor((containerInlineSize + gap) / (minTrackSize + gap))`, clamped to at least 1. So `minmax(240px, 1fr)` with a 1000px container and 16px gap fits `floor((1000+16)/(240+16)) = floor(3.96) = 3` columns.\n3. **`auto-fill` vs `auto-fit`.** `auto-fill` keeps the computed empty tracks in the grid (they take up space, so `1fr` items don't stretch to fill leftover room). `auto-fit` *collapses* empty tracks to 0 and drops their gaps, so the remaining `1fr` tracks expand to absorb all free space.\n4. **Free-space distribution.** After fixed/intrinsic minimums are satisfied, leftover space is divided among `fr` tracks proportionally. `minmax(240px, 1fr)` means \"never smaller than 240px, otherwise share free space equally.\"\n5. **Item placement & sizing** then runs over the resolved tracks; `min-content`/`max-content` and item `min-width:auto` can still affect final sizes (a common overflow trap).\n\nMedia and container queries don't change this algorithm — they swap which `grid-template-*` declaration is active, then the same resolution runs again.",
+    "syntax": [
+      {
+        "caption": "The canonical breakpoint-free responsive card grid",
+        "lang": "css",
+        "code": ".cards {\n  display: grid;\n  /* as many columns as fit; each at least 240px, sharing extra space */\n  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));\n  gap: 1rem;\n}"
+      },
+      {
+        "caption": "Make the minimum safe on tiny screens with min() so it never overflows",
+        "lang": "css",
+        "code": ".cards {\n  display: grid;\n  /* min(240px, 100%) -> on a 200px-wide parent the floor becomes 100%, no overflow */\n  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));\n  gap: clamp(0.75rem, 2vw, 1.5rem);\n}"
+      },
+      {
+        "caption": "Container-query responsive grid (responds to component width, not viewport)",
+        "lang": "css",
+        "code": ".panel {\n  container-type: inline-size;\n}\n.panel .grid {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 1rem;\n}\n@container (min-width: 480px) {\n  .panel .grid { grid-template-columns: repeat(2, 1fr); }\n}\n@container (min-width: 800px) {\n  .panel .grid { grid-template-columns: repeat(3, 1fr); }\n}"
+      },
+      {
+        "caption": "Named-area layout that re-flows at a media breakpoint",
+        "lang": "css",
+        "code": ".app {\n  display: grid;\n  gap: 1rem;\n  grid-template-areas:\n    \"header\"\n    \"nav\"\n    \"main\"\n    \"foot\";\n}\n@media (min-width: 720px) {\n  .app {\n    grid-template-columns: 200px 1fr;\n    grid-template-areas:\n      \"header header\"\n      \"nav    main\"\n      \"foot   foot\";\n  }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "repeat()",
+        "values": "repeat(<count> | auto-fill | auto-fit, <track-list>)",
+        "description": "Repeats a track pattern. With auto-fill/auto-fit the count is computed from available space, enabling breakpoint-free column counts."
+      },
+      {
+        "name": "auto-fit",
+        "values": "keyword (repeat count)",
+        "description": "Fits as many tracks as possible, then collapses empty tracks to 0 so fr tracks stretch to fill the row. Best for 'fill the row' card grids."
+      },
+      {
+        "name": "auto-fill",
+        "values": "keyword (repeat count)",
+        "description": "Fits as many tracks as possible but keeps empty tracks at their size, preserving column rhythm. Use when you want a consistent slot width even with few items."
+      },
+      {
+        "name": "minmax()",
+        "values": "minmax(<min>, <max>) — e.g. minmax(240px, 1fr)",
+        "description": "Sets a lower and upper bound for a track. The floor prevents columns from getting too narrow; 1fr as the max lets them grow to share free space."
+      },
+      {
+        "name": "fr",
+        "values": "<number>fr (flex factor)",
+        "description": "A fraction of leftover free space after fixed/intrinsic sizes are resolved. Distributes remaining width proportionally; does not include gap in its base size."
+      },
+      {
+        "name": "clamp()",
+        "values": "clamp(<min>, <preferred>, <max>)",
+        "description": "Fluidly scales a value (gap, track size, font) between bounds based on a viewport/percentage preferred value. Great for fluid gaps and column floors."
+      },
+      {
+        "name": "min() / max()",
+        "values": "min(a, b, …) / max(a, b, …)",
+        "description": "Pick the smaller/larger of comparands. min(240px, 100%) is the standard trick to keep a minmax floor from overflowing narrow containers."
+      },
+      {
+        "name": "grid-auto-flow",
+        "values": "row | column | row dense | column dense",
+        "description": "Controls auto-placement direction and whether to backfill holes (dense). Useful for masonry-ish packing of mixed-span items in responsive grids."
+      },
+      {
+        "name": "container-type",
+        "values": "normal | size | inline-size",
+        "description": "Establishes a query container so descendants can use @container. inline-size queries width only and is the common choice for responsive components."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "auto-fit collapses empty tracks; auto-fill keeps them — same 3 items, 1000px wide",
+        "ascii": "auto-fill, minmax(240px, 1fr):  (keeps empty slots)\n+----------+----------+----------+----------+\n|  card 1  |  card 2  |  card 3  |  (empty) |\n+----------+----------+----------+----------+\n  items stay 240px-ish; trailing gap reserved\n\nauto-fit, minmax(240px, 1fr):   (collapses empties)\n+--------------+--------------+--------------+\n|    card 1    |    card 2    |    card 3    |\n+--------------+--------------+--------------+\n  empty tracks -> 0; the 3 cards stretch to fill"
+      },
+      {
+        "caption": "Column-count math as the container shrinks (minmax(240px,1fr), gap 16)",
+        "ascii": "width 1000px -> floor((1000+16)/(240+16)) = 3 cols\n  [ 1 ][ 2 ][ 3 ]\n\nwidth  760px -> floor(( 760+16)/256) = 3 cols\n  [ 1 ][ 2 ][ 3 ]\n\nwidth  500px -> floor(( 500+16)/256) = 2 cols\n  [  1  ][  2  ]\n\nwidth  300px -> floor(( 300+16)/256) = 1 col\n  [    1    ]"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between auto-fit and auto-fill in repeat()?",
+        "a": "Both compute how many tracks fit in the available space using the `minmax()` minimum and the gap. The difference is what happens to *leftover* tracks when there aren't enough items to fill them:\n\n- **`auto-fill`** keeps those extra tracks in the grid. They're empty but still occupy their resolved size, so a `1fr` item won't stretch into them — your items keep a fixed-ish slot width and you get trailing empty columns.\n- **`auto-fit`** collapses the empty tracks to `0` (and drops their gaps). The remaining tracks then absorb all the free space, so your items stretch to fill the row.\n\nRule of thumb: use **`auto-fit`** when you want items to grow and fill the row (most card grids); use **`auto-fill`** when you want a consistent slot width / column rhythm regardless of item count (e.g. a gallery where item width should stay constant).",
+        "level": "junior"
+      },
+      {
+        "q": "Explain how the browser computes the number of columns for `repeat(auto-fit, minmax(240px, 1fr))` with a 1rem gap in a 1000px container.",
+        "a": "The browser solves for the largest integer N of tracks that fit, given the track *minimum* (240px), the gap (1rem = 16px), and the container's available inline size (1000px).\n\nThe formula is approximately:\n\n```\nN = floor((available + gap) / (minTrack + gap))\nN = floor((1000 + 16) / (240 + 16))\nN = floor(1016 / 256) = floor(3.968) = 3\n```\n\nSo 3 columns. The `+gap` on the numerator accounts for there being one fewer gap than tracks (N tracks have N-1 gaps). Once N is fixed, the `1fr` maximum kicks in: the 240px minimums are satisfied, then the remaining free space (1000 − 3·240 − 2·16 = 248px) is split equally across the three `1fr` tracks, making each ≈322.7px. With `auto-fit`, if there were fewer than 3 items the empties collapse and the present items split everything.",
+        "level": "mid"
+      },
+      {
+        "q": "A responsive grid using `minmax(240px, 1fr)` overflows its parent (horizontal scrollbar) on narrow phones. Why, and how do you fix it without a media query?",
+        "a": "The `240px` is a **hard floor**. When the container is narrower than `240px` plus gaps (e.g. a 200px card slot inside a padded phone viewport), a single column still demands at least 240px, so the grid is wider than its parent and overflows.\n\nThe idiomatic fix is to make the floor itself responsive with `min()`:\n\n```css\ngrid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));\n```\n\nNow the track minimum is `min(240px, 100%)`: on roomy containers it resolves to 240px (your intended floor), but on a sub-240px container it resolves to `100%`, so the column shrinks to fit and the overflow disappears — no breakpoint needed.\n\nTwo related senior-level gotchas: (1) overflow can also come from grid *items* whose content can't shrink — set `min-width: 0` (and `min-height: 0` for vertical) on items because the default `min-width: auto` refuses to go below content size; (2) long unbreakable strings/URLs need `overflow-wrap: anywhere` or `min-width: 0` to stop forcing the track wider.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you reach for container queries instead of media queries for a responsive grid, and what's the cost?",
+        "a": "Reach for **container queries** when a component must be correct in *multiple contexts* of differing width — e.g. a product card grid that appears both in a full-width page and in a 320px sidebar. Media queries key off the *viewport*, so a viewport-based breakpoint can't tell that the same component is now squeezed into a narrow column; you'd end up with a 3-up grid jammed into a sidebar. A container query keys off the component's own container, so the grid reflows based on the space it actually has.\n\nMechanically you set `container-type: inline-size` on an ancestor (creating a containment context), then use `@container (min-width: …)`. The component becomes *portable* — drop it anywhere and it adapts.\n\nCosts and caveats: `container-type` establishes **layout, style, and size containment** on that axis, which means the container's size can no longer depend on its contents in the contained dimension (a common surprise — you can't query a container whose width is determined by its children). There's a small extra layout cost from maintaining containment, generally negligible. Browser support is Baseline since 2023, so for 2026 it's safe; just keep a sensible single-column default for any ancient renderer. Use media queries for *page-level* structure (overall app shell, viewport-driven decisions) and container queries for *component-level* responsiveness.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Breakpoint-free fluid card grid (RAM pattern)",
+        "html": "<div class=\"cards\">\n  <article class=\"card\">Aurora</article>\n  <article class=\"card\">Borealis</article>\n  <article class=\"card\">Cumulus</article>\n  <article class=\"card\">Delta</article>\n  <article class=\"card\">Echo</article>\n  <article class=\"card\">Foxtrot</article>\n</div>",
+        "css": ".cards {\n  display: grid;\n  /* Repeat, Auto-fit, Minmax = the 'RAM' technique */\n  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));\n  gap: clamp(0.75rem, 2vw, 1.5rem);\n  padding: 1rem;\n}\n.card {\n  background: #1e293b;\n  color: #e2e8f0;\n  border-radius: 12px;\n  padding: 2rem 1rem;\n  text-align: center;\n  font: 600 1rem system-ui, sans-serif;\n}",
+        "explanation": "Resize the preview and watch the column count change with **zero media queries**. `min(220px, 100%)` keeps the floor from overflowing on tiny widths; `auto-fit` makes the last row's items stretch to fill; the `clamp()` gap grows with the viewport. This `repeat(auto-fit, minmax(min(X, 100%), 1fr))` combo is the single most reused responsive grid in production."
+      },
+      {
+        "title": "Holy-grail app shell that reflows with grid-template-areas",
+        "html": "<div class=\"app\">\n  <header class=\"hd\">Header</header>\n  <nav class=\"nv\">Nav</nav>\n  <main class=\"mn\">Main content</main>\n  <aside class=\"sb\">Sidebar</aside>\n  <footer class=\"ft\">Footer</footer>\n</div>",
+        "css": ".app {\n  display: grid;\n  gap: 0.5rem;\n  min-height: 280px;\n  grid-template-areas:\n    \"hd\"\n    \"nv\"\n    \"mn\"\n    \"sb\"\n    \"ft\";\n  font: 600 0.9rem system-ui, sans-serif;\n}\n.hd { grid-area: hd; background:#0ea5e9; }\n.nv { grid-area: nv; background:#22c55e; }\n.mn { grid-area: mn; background:#e2e8f0; color:#0f172a; }\n.sb { grid-area: sb; background:#f59e0b; }\n.ft { grid-area: ft; background:#64748b; }\n.app > * { padding: 0.75rem; color: white; border-radius: 6px; }\n\n@media (min-width: 600px) {\n  .app {\n    grid-template-columns: 140px 1fr 140px;\n    grid-template-areas:\n      \"hd hd hd\"\n      \"nv mn sb\"\n      \"ft ft ft\";\n  }\n}",
+        "explanation": "On narrow screens everything stacks in source order via single-column areas; past 600px the *same* elements snap into a three-column holy-grail layout purely by redefining `grid-template-areas`. Notice you never touch the HTML or move elements — areas are a visual map, which also keeps DOM order accessible. This is the cleanest way to express a layout that fundamentally rearranges (not just reflows) across breakpoints."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `minmax(240px, 1fr)` and getting horizontal overflow on phones because 240px is a hard minimum wider than the screen.",
+        "fix": "Wrap the floor in min(): `minmax(min(240px, 100%), 1fr)`. The track can now shrink below 240px when the container is narrower, eliminating the scrollbar without a media query."
+      },
+      {
+        "mistake": "Reaching for `auto-fill` when you actually want items to fill the row, then wondering why a half-empty last row leaves big empty columns.",
+        "fix": "Use `auto-fit` for fill-the-row card grids — it collapses empty tracks so present items stretch. Keep `auto-fill` only when you deliberately want a constant slot width and visible empty slots."
+      },
+      {
+        "mistake": "Grid items overflow or refuse to shrink because of the default `min-width: auto`, especially with long text, images, or flex/grid children.",
+        "fix": "Set `min-width: 0` (and `min-height: 0` where needed) on grid items so they can shrink below their content size; add `overflow-wrap: anywhere` for long unbreakable strings."
+      },
+      {
+        "mistake": "Stacking a media query for every device width (320, 375, 414, 768, 1024…) to control column count.",
+        "fix": "Let the grid compute columns intrinsically with `repeat(auto-fit, minmax(…, 1fr))`. Reserve media/container queries for layouts that genuinely *rearrange*, not ones that merely change column count."
+      },
+      {
+        "mistake": "Trying to query a container's width while that container's width is determined by its grid children (circular sizing) — the @container rule silently does nothing.",
+        "fix": "Apply `container-type: inline-size` to an element whose inline size is established by the layout (not by its contents), e.g. a wrapper constrained by the parent grid track, not the auto-sized item itself."
+      }
+    ],
+    "performance": "Grid layout is a *layout-pass* cost, not a paint cost. Changing track definitions, item counts, or container size triggers **reflow** (re-running the track-sizing algorithm), then repaint and composite. For typical page-level grids (dozens of items) this is negligible — modern engines size tracks in well-optimized passes.\n\nWhere it can bite: very large grids (thousands of auto-placed items), grids that resize on every animation frame (e.g. JS-driven width changes), and frequent toggling between intrinsic sizings (`min-content`/`max-content`/`auto`) which are more expensive to resolve than fixed or `fr` tracks because they require content measurement. `fr` and fixed tracks are the cheapest; intrinsic content-based tracks the costliest.\n\nGuidance: (1) Prefer animating `transform`/`opacity` (compositor-only) over animating grid track sizes, which force layout. (2) For huge collections, virtualize the list rather than rendering 5,000 grid items. (3) `gap` is free relative to old margin hacks — no extra layout cost. (4) `content-visibility: auto` on offscreen grid sections can skip their layout/paint entirely, a big win for long pages. Measure with DevTools Performance: look for long *Layout* (purple) bars correlated with resize or DOM changes; the *Rendering > Layout Shift Regions* and *Paint flashing* overlays help spot churn.",
+    "browserCompat": "Core responsive grid features are **Baseline / widely supported** as of 2026:\n\n- **CSS Grid** including `repeat()`, `auto-fit`, `auto-fill`, `minmax()`, `fr`, and `grid-template-areas`: universally supported in all evergreen browsers for years. No prefixes needed (the old `-ms-` IE grid syntax is irrelevant now).\n- **`min()` / `max()` / `clamp()`**: Baseline, supported everywhere current.\n- **Container queries** (`container-type`, `@container`): Baseline since 2023 — safe in Chrome, Edge, Firefox, and Safari 16+. For very old engines, the single-column default outside `@container` is the graceful fallback.\n- **`gap` on grid**: long supported (gap on *flex* came later but is also Baseline now).\n- **Subgrid** (`grid-template-columns: subgrid`): Baseline 2023, supported in current Safari/Firefox/Chrome — useful for aligning nested responsive grids; verify if you support very old versions.\n- **Native CSS masonry** (`grid-template-rows: masonry`): still experimental/under standardization in 2026 — behind flags or partial; do not rely on it in production yet, use `grid-auto-flow: dense` or a JS solution.\n\nMobile Safari quirks: historically had `min-height`/`100vh` and intrinsic-sizing edge cases; prefer `100dvh`/`100svh` for full-height grid shells and always set `min-width: 0` on items to dodge flex/grid shrink bugs. When unsure, check caniuse rather than assuming.",
+    "bestPractices": [
+      "Default to the RAM pattern — `repeat(auto-fit, minmax(min(SIZE, 100%), 1fr))` — for any uniform card/tile grid; it removes most breakpoints.",
+      "Use `auto-fit` to fill rows and `auto-fill` to preserve constant slot widths; choose deliberately, don't copy-paste.",
+      "Always guard the minmax floor with `min(SIZE, 100%)` so narrow containers never overflow.",
+      "Set `min-width: 0` on grid items (and children that contain long text/media) to prevent intrinsic-size overflow.",
+      "Prefer `grid-template-areas` for layouts that *rearrange* across sizes — it's readable, keeps DOM order accessible, and centralizes the layout map.",
+      "Reserve media queries for page-level structure and use container queries for component-level responsiveness so components are context-portable.",
+      "Use `gap` (and `clamp()` for fluid gaps) instead of margins on items; never animate track sizes — animate `transform` instead.",
+      "Keep DOM order logical and meaningful; use grid placement for visuals only, since reordering visually via grid does not change tab/reading order for assistive tech."
+    ],
+    "relatedConcepts": ["grid-container", "grid-template-areas", "grid-auto-flow", "subgrid", "container-queries", "flex-container", "minmax-fr-units", "clamp-min-max"],
+    "exercises": [
+      "Build a photo gallery that shows as many ~180px columns as fit, with a fluid gap that grows from 8px to 24px as the viewport widens — using zero media queries.",
+      "Take a grid using `minmax(300px, 1fr)` that overflows a 280px-wide container and fix it so it never produces a horizontal scrollbar, without changing the desired 300px floor on wide screens.",
+      "Convert a 4-breakpoint media-query card grid (1/2/3/4 columns) into a single `auto-fit` declaration and verify the breakpoints emerge naturally from the column floor.",
+      "Create a dashboard widget grid where each widget can span 1 or 2 columns; use `grid-auto-flow: dense` so smaller widgets backfill the gaps left by wide ones.",
+      "Make a card component responsive with container queries: 1 column under 400px, 2 columns 400-700px, 3 columns above — then drop it into both a full-width region and a 320px sidebar and confirm both render correctly.",
+      "Build a holy-grail app shell with `grid-template-areas` that stacks on mobile and becomes header / (nav + main + aside) / footer above 768px, without reordering the HTML."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive pricing grid: three plan cards that sit side-by-side on wide screens, drop to a single column on phones, and never overflow a narrow container — all without media queries. The featured (middle) plan should be allowed to grow slightly larger than the others.",
+      "starterHtml": "<section class=\"pricing\">\n  <article class=\"plan\">Starter</article>\n  <article class=\"plan featured\">Pro</article>\n  <article class=\"plan\">Team</article>\n</section>",
+      "starterCss": ".pricing {\n  display: grid;\n  /* TODO: responsive columns, no media queries */\n  gap: 1rem;\n  padding: 1rem;\n}\n.plan {\n  background: #1e293b;\n  color: #e2e8f0;\n  border-radius: 12px;\n  padding: 2rem 1.25rem;\n  text-align: center;\n  font: 600 1.1rem system-ui, sans-serif;\n}\n.featured { /* TODO: make it stand out / grow more */ }",
+      "solution": ".pricing {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));\n  gap: clamp(0.75rem, 2vw, 1.5rem);\n  padding: 1rem;\n  align-items: start;\n}\n.plan {\n  background: #1e293b;\n  color: #e2e8f0;\n  border-radius: 12px;\n  padding: 2rem 1.25rem;\n  text-align: center;\n  font: 600 1.1rem system-ui, sans-serif;\n  min-width: 0;\n}\n.featured {\n  /* let the featured track take a larger share when there's room */\n  background: #0ea5e9;\n  color: #04263a;\n  transform: scale(1.04);\n  box-shadow: 0 10px 30px rgba(14,165,233,0.35);\n}",
+      "hint": "Reach for `repeat(auto-fit, minmax(min(260px, 100%), 1fr))` for the no-overflow responsive columns, and make the featured plan stand out with `transform: scale()` (composited, no reflow) rather than changing its track width."
+    },
+    "cheatSheet": [
+      { "item": "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", "note": "The go-to responsive card grid; no media queries, no overflow." },
+      { "item": "auto-fit vs auto-fill", "note": "fit collapses empty tracks (items stretch); fill keeps them (constant slot width)." },
+      { "item": "minmax(MIN, 1fr)", "note": "Floor that prevents too-narrow columns; 1fr lets them share leftover space." },
+      { "item": "min(SIZE, 100%) as the minmax floor", "note": "Stops overflow when the container is narrower than SIZE." },
+      { "item": "gap: clamp(0.75rem, 2vw, 1.5rem)", "note": "Fluid gap that scales with viewport between bounds." },
+      { "item": "min-width: 0 on grid items", "note": "Beats default min-width:auto so items can shrink; kills text/media overflow." },
+      { "item": "grid-template-areas + @media", "note": "Cleanest way to fundamentally rearrange a layout across sizes." },
+      { "item": "container-type: inline-size + @container", "note": "Component-level responsiveness; reacts to its own width, not the viewport." },
+      { "item": "grid-auto-flow: dense", "note": "Backfill holes from mixed-span items (visual masonry-ish packing)." },
+      { "item": "Column count ≈ floor((W + gap) / (minTrack + gap))", "note": "Mental model for how many columns auto-fit/fill produce." }
+    ],
+    "summary": "- **RAM pattern** — `repeat(auto-fit, minmax(min(SIZE, 100%), 1fr))` — gives you a fully responsive grid with no media queries and no overflow.\n- **`auto-fit` fills the row** (collapses empty tracks); **`auto-fill` preserves slot width** (keeps empty tracks). Pick on purpose.\n- Column count is computed: `floor((containerWidth + gap) / (trackMin + gap))` — the breakpoints emerge from your `minmax()` floor.\n- Guard the floor with `min(SIZE, 100%)` and put `min-width: 0` on items to defeat the two classic overflow traps.\n- Use **`grid-template-areas`** for layouts that rearrange, and **container queries** for components that must be correct in any context width.\n- Grid is a layout-pass cost; animate `transform`/`opacity`, not track sizes, and virtualize or use `content-visibility` for huge grids."
+  },
+  "demos": ["grid-playground", "responsive-preview"]
+}

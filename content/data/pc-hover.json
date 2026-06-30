@@ -1,0 +1,182 @@
+{
+  "id": "pc-hover",
+  "category": "pseudo",
+  "title": ":hover",
+  "icon": "👆",
+  "level": "beginner",
+  "summary": "Style an element while the pointer is over it — the foundation of interactive feedback, with real input-type and accessibility caveats.",
+  "tags": ["hover", "pseudo-class", "interaction", "pointer", "states", "accessibility"],
+  "sections": {
+    "definition": "`:hover` is a pseudo-class that matches an element while the user designates it with a pointing device — most commonly while the mouse cursor is positioned over it (without necessarily pressing a button). It is the canonical way to give visual feedback that something is interactive.\n\nIt's called a *dynamic* pseudo-class because the match is driven by live user interaction (cursor position) rather than by the document's structure or attributes. The moment the pointer leaves, the match drops and the element reverts to its normal styling.\n\nA subtle but important detail: `:hover` matches *every* ancestor of the element the pointer is directly over, not just the topmost one. If you hover a `<span>` inside an `<a>` inside a `<li>`, all three match `:hover` simultaneously. This is by design and is what makes nested hover effects (like menus) work.\n\nCritically, `:hover` describes a capability that only some input devices have. A touchscreen has no persistent \"pointer over\" state, so hover is unreliable or absent on phones and tablets — a fact that shapes how you should use it."
+  ,
+    "whyItExists": "Before CSS, the only way to give a link a rollover effect was JavaScript: attach `onmouseover`/`onmouseout` handlers (or swap image `src` attributes for the infamous image rollovers of the late 90s). This was verbose, error-prone, and coupled behavior to markup.\n\n`:hover` moved that concern into the styling layer where it belongs. Originally CSS1 only allowed `:hover` (and `:active`/`:link`/`:visited`) on `<a>` elements. CSS2 generalized it to *any* element, which unlocked pure-CSS dropdown menus, tooltips, and interactive cards with zero JavaScript.\n\nThe broader reason it exists is the separation of concerns principle: presentation states (hover, focus, active) are visual, so they should be expressible declaratively in CSS. This makes them faster (handled on the compositor/style engine), more robust, and automatically scoped to the cascade and specificity rules rather than ad-hoc DOM scripting."
+  ,
+    "howItWorks": "The browser maintains a set of elements currently under the pointer, often called the *hover chain*. On every pointer move (`mousemove`-equivalent at the engine level), it performs hit-testing: it figures out which element is topmost at the cursor's coordinates, then walks up the DOM ancestor chain. Every element in that chain has its internal `:hover` flag set.\n\nWhen the hover set changes, the style engine re-evaluates selectors that could be affected and recomputes styles for those elements (invalidation). If the new styles change geometry (width, padding, font-size), a reflow/layout pass runs; if they only change paint properties (color, background, box-shadow), only a repaint runs; if they change `transform`/`opacity`, the change can stay on the compositor thread.\n\nKey mechanics to internalize:\n\n- **Hit-testing respects `pointer-events`.** An element with `pointer-events: none` is transparent to hit-testing, so it never enters the hover chain (and the element behind it gets hovered instead).\n- **Overlap matters.** Only the visually topmost element (by stacking order) and its ancestors are hovered, not elements painted behind it.\n- **The selector after `:hover` can target descendants/siblings.** `.menu:hover .submenu` works because once `.menu` is in the hover chain, the descendant selector resolves normally.\n- **Sticky/leftover hover on touch.** On touch devices, tapping can leave an element \"hover-stuck\" until you tap elsewhere, because there's no pointer to move away. This is why `@media (hover: hover)` exists."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic hover on a button — the canonical interactive feedback",
+        "lang": "css",
+        "code": ".btn {\n  background: #2563eb;\n  color: #fff;\n  transition: background-color 150ms ease;\n}\n\n.btn:hover {\n  background: #1d4ed8;\n}"
+      },
+      {
+        "caption": "Hover-driven descendant + only apply on devices that truly hover",
+        "lang": "css",
+        "code": "/* Reveal a child only while the card is hovered */\n.card:hover .card__actions {\n  opacity: 1;\n  visibility: visible;\n}\n\n/* Guard hover styles so touch devices don't get stuck states */\n@media (hover: hover) and (pointer: fine) {\n  .link:hover {\n    text-decoration: underline;\n  }\n}"
+      },
+      {
+        "caption": "Combining hover with other states in correct order (LVHA)",
+        "lang": "css",
+        "code": "a:link    { color: #2563eb; }\na:visited { color: #7c3aed; }\na:hover   { color: #1d4ed8; }\na:active  { color: #b91c1c; }"
+      }
+    ],
+    "properties": [
+      {
+        "name": ":hover",
+        "values": "selector:hover { ... }",
+        "description": "Matches while the pointer designates the element. Applies to any element since CSS2."
+      },
+      {
+        "name": "@media (hover: hover)",
+        "values": "hover | none",
+        "description": "Media feature: `hover` means the primary input can hover; `none` (most touchscreens) means it cannot. Guard hover styles with this."
+      },
+      {
+        "name": "@media (any-hover: hover)",
+        "values": "hover | none",
+        "description": "True if ANY available input can hover (e.g. a tablet with an attached mouse). Use when a secondary device might hover."
+      },
+      {
+        "name": "@media (pointer: fine)",
+        "values": "fine | coarse | none",
+        "description": "Pointer precision. `fine` = mouse/stylus; `coarse` = finger. Often paired with `hover: hover` for precise pointing devices."
+      },
+      {
+        "name": "pointer-events",
+        "values": "auto | none | ...",
+        "description": "Set to `none` to exclude an element from hit-testing so it never enters the hover chain (cursor passes through to elements behind)."
+      },
+      {
+        "name": "transition",
+        "values": "<property> <duration> <timing> <delay>",
+        "description": "Not part of :hover, but almost always paired with it to animate the enter/leave smoothly instead of snapping."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The hover chain: every ancestor of the hit element matches :hover",
+        "ascii": "  cursor position\n        v\n  +-------------------------------+\n  |  li.nav-item  (HOVERED)       |\n  |   +-------------------------+ |\n  |   | a.nav-link  (HOVERED)   | |\n  |   |   +-----------------+   | |\n  |   |   | span (HOVERED)<-+---+-- topmost hit\n  |   |   +-----------------+   | |\n  |   +-------------------------+ |\n  +-------------------------------+\n\n  span, a.nav-link, li.nav-item all match :hover\n  at the same time (the whole ancestor chain)."
+      },
+      {
+        "caption": "pointer-events: none lets the pointer fall through to the layer behind",
+        "ascii": "  default:                pointer-events: none on overlay:\n  +-----------+           +-----------+\n  | overlay   |<- hover   | overlay   |  (skipped)\n  +-----------+           +-----------+\n  | button    |           | button    |<- hover\n  +-----------+           +-----------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does the `:hover` pseudo-class do, and which elements can it apply to?",
+        "a": "`:hover` matches an element while the user's pointer is positioned over it. In CSS1 it was limited to anchors (`<a>`), but since CSS2 it applies to **any** element. The match is dynamic — it's active only while the pointer is over the element and disappears when the pointer leaves. It's typically paired with `transition` to animate the change smoothly.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `a:hover` sometimes appear to not work, and what's the LVHA rule?",
+        "a": "Because of the cascade and specificity, ordering of link pseudo-classes matters. `:link`, `:visited`, `:hover`, and `:active` can all match the same anchor, and they have the **same specificity** (one pseudo-class). When specificity ties, source order wins. So if you write `:hover` before `:visited`, a visited link's `:visited` rule will override the hover color. The mnemonic is **LVHA** — `:link`, `:visited`, `:hover`, `:active` — also remembered as \"LoVe HAte.\" Put them in that order and each later state correctly wins while it's active. (`:focus` typically goes between `:hover` and `:active` for keyboard support.)",
+        "level": "mid"
+      },
+      {
+        "q": "How do you handle `:hover` on touch devices, and why is it a problem?",
+        "a": "Touchscreens have no persistent pointer, so there's no genuine hover. Browsers emulate it: a tap can *trigger* hover styles, but since the finger then lifts (no pointer to move away), the element can stay in a **stuck hover state** until you tap elsewhere. This causes ghosted hover effects and can hide content behind reveal-on-hover patterns.\n\nThe modern fix is interaction media queries:\n```css\n@media (hover: hover) and (pointer: fine) {\n  .card:hover .actions { opacity: 1; }\n}\n```\nThis only applies hover styles when the primary input can actually hover with a fine pointer. For functionality (not just decoration) you must provide a non-hover path — e.g. always-visible actions on touch, or a focus/click affordance — because **hover must never be the only way to access content or actions** (it's also an accessibility requirement, WCAG 1.4.13 Content on Hover or Focus).",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the performance implications of a hover effect, and how you'd build a high-frequency hover animation that stays at 60fps.",
+        "a": "When the hover set changes, the engine invalidates styles for affected elements and re-runs part of the rendering pipeline. The cost depends entirely on *which properties* you change:\n\n- Changing `width`, `height`, `padding`, `margin`, `font-size`, or anything geometric triggers **layout (reflow)** — the most expensive, and it can cascade to siblings/children.\n- Changing `color`, `background`, `box-shadow`, `border-color` skips layout but triggers **paint**, which on large/complex areas is still non-trivial.\n- Changing `transform` and `opacity` on a layer-promoted element can be handled entirely on the **compositor thread**, skipping layout *and* paint — this is the cheapest and what you want for smooth motion.\n\nSo for a 60fps hover scale, animate `transform: scale()` rather than `width/height`, and animate `opacity` rather than `visibility`/`display`. Add `will-change: transform` sparingly (it costs memory — promote on hover-intent or remove it after) to hint layer promotion. Avoid hovering huge containers that force re-paint of large regions, and avoid hover rules whose selectors are expensive to invalidate across many nodes. Measure with the browser's Performance panel (look for purple Layout / green Paint bars) and the Rendering tab's \"Paint flashing\" and \"Layer borders\" overlays.\n\nAlso beware **invalidation scope**: a rule like `.app:hover .deeply .nested {}` can force style recalculation across a large subtree on every pointer move into `.app`. Keep hover selectors targeted.",
+        "level": "senior"
+      },
+      {
+        "q": "How would you build a CSS-only dropdown menu using `:hover`, and what are its real-world limitations?",
+        "a": "The pattern is: a parent `li` contains a submenu that's hidden by default and revealed via `.menu-item:hover > .submenu { display: block; }` (or better, an `opacity`/`visibility` transition so it can animate and remain in the accessibility tree appropriately).\n\nLimitations a staff engineer must call out:\n1. **Touch devices** — no hover, so the menu is unreachable without a JS/`:focus-within` fallback.\n2. **Keyboard accessibility** — `:hover` ignores keyboard users entirely. You need `:focus-within` on the parent so tabbing opens the submenu, plus proper ARIA (`aria-expanded`, roles) which CSS can't provide.\n3. **The 'diagonal mouse path' / mega-menu problem** — moving the cursor diagonally toward a submenu can cross out of the hover area and collapse it. Hover-intent timing or a triangle 'safe area' is needed, which CSS hover alone can't express well.\n4. **`display: none` removes content from the a11y tree** and can't be transitioned; using `visibility`/`opacity` keeps transitions but you must also manage focus order.\n\nFor production menus I'd use CSS hover for the *visual* layer but drive open/close state with a small amount of JS (or `:focus-within` for the keyboard path) so it's accessible on every input type. CSS-only is great for demos and simple cases, not robust app navigation.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Animated button with smooth hover feedback",
+        "html": "<button class=\"btn\">Hover me</button>\n<button class=\"btn btn--ghost\">Ghost</button>",
+        "css": ".btn {\n  font: 600 16px/1 system-ui, sans-serif;\n  padding: 12px 20px;\n  border: 2px solid #2563eb;\n  border-radius: 10px;\n  background: #2563eb;\n  color: #fff;\n  cursor: pointer;\n  transition: transform 150ms ease,\n              background-color 150ms ease,\n              box-shadow 150ms ease;\n}\n.btn:hover {\n  background: #1d4ed8;\n  transform: translateY(-2px);\n  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);\n}\n.btn:active {\n  transform: translateY(0);\n  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);\n}\n.btn--ghost {\n  background: transparent;\n  color: #2563eb;\n}\n.btn--ghost:hover {\n  background: #eff6ff;\n}",
+        "explanation": "Notice the `transition` lives on the **base** rule, not on `:hover`. That way both entering AND leaving the hover animate (if you put it only on `:hover`, the leave snaps instantly). We animate `transform` and `box-shadow` for a cheap, compositor-friendly lift, and `:active` provides a press-down to complete the feel."
+      },
+      {
+        "title": "Reveal-on-hover card (with touch-safe fallback)",
+        "html": "<article class=\"card\">\n  <h3 class=\"card__title\">Mountain Trek</h3>\n  <p class=\"card__body\">A 4-day guided hike.</p>\n  <div class=\"card__actions\">\n    <button>Book</button>\n    <button>Save</button>\n  </div>\n</article>",
+        "css": ".card {\n  width: 240px;\n  padding: 16px;\n  border: 1px solid #e5e7eb;\n  border-radius: 12px;\n  font-family: system-ui, sans-serif;\n}\n.card__actions {\n  display: flex;\n  gap: 8px;\n  margin-top: 12px;\n}\n/* On hover-capable devices, hide actions until hover */\n@media (hover: hover) and (pointer: fine) {\n  .card__actions {\n    opacity: 0;\n    transition: opacity 200ms ease;\n  }\n  .card:hover .card__actions,\n  .card:focus-within .card__actions {\n    opacity: 1;\n  }\n}\n.card button {\n  padding: 6px 12px;\n  border: 1px solid #2563eb;\n  border-radius: 8px;\n  background: #fff;\n  color: #2563eb;\n  cursor: pointer;\n}",
+        "explanation": "The reveal-on-hover behavior is wrapped in `@media (hover: hover) and (pointer: fine)`, so touch users always see the actions (no stuck/hidden state). We also add `:focus-within` so keyboard users tabbing into a button reveal the actions too. Using `opacity` (not `display: none`) keeps the transition smooth and keeps the buttons in the layout/tab order."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting `transition` inside the `:hover` rule, so leaving the element snaps instantly with no animation.",
+        "fix": "Declare `transition` on the base/normal state. Both enter and leave then animate. Only put a transition in `:hover` when you intentionally want a different leave duration."
+      },
+      {
+        "mistake": "Relying on `:hover` as the ONLY way to reach content or actions (dropdowns, action buttons), which breaks on touch and for keyboard users.",
+        "fix": "Always provide a non-hover path: add `:focus-within`/`:focus`, gate hover-only styles behind `@media (hover: hover)`, and ensure the content is reachable by tap/keyboard."
+      },
+      {
+        "mistake": "Wrong order of link pseudo-classes (e.g. `:visited` after `:hover`), so visited links never show the hover color.",
+        "fix": "Follow LVHA order: `:link`, `:visited`, `:hover`, `:active` (they share specificity, so source order decides). Put `:focus` between `:hover` and `:active`."
+      },
+      {
+        "mistake": "Animating layout properties on hover (`width`, `height`, `margin`, `top`), causing janky reflows on large or numerous elements.",
+        "fix": "Animate `transform` and `opacity` instead. They can run on the compositor and skip layout/paint. Reserve geometry changes for low-frequency, isolated elements."
+      },
+      {
+        "mistake": "An overlay or icon with `pointer-events` left at default sits on top of a button, so the child swallows the hover and the button's `:hover` never fires.",
+        "fix": "Set `pointer-events: none` on purely decorative overlays so hit-testing passes through to the interactive element behind them."
+      }
+    ],
+    "performance": "`:hover` itself is cheap to evaluate; the cost is in what you *change* and how often. Pointer moves fire frequently, so a hover style that triggers layout will re-run the layout pass repeatedly while the cursor travels.\n\nThe cost model, cheapest to most expensive:\n- **Composite-only** (`transform`, `opacity` on a promoted layer): handled on the compositor thread, no main-thread layout/paint. Best for animation.\n- **Paint** (`color`, `background`, `box-shadow`, `border-color`, `filter`): skips layout but repaints the affected area; cost scales with area and complexity (big blurs/shadows are pricey).\n- **Layout/reflow** (`width`, `height`, `padding`, `margin`, `font-size`, `line-height`): most expensive and can cascade to other elements.\n\nWatch out for **invalidation scope**: deep/broad descendant selectors (`.app:hover .x .y .z`) can force style recalc across a large subtree each time the pointer enters `.app`. Keep hover selectors shallow and targeted.\n\n`will-change: transform` can pre-promote a layer for smoother animation, but it consumes memory and shouldn't be applied to many elements permanently — add it on hover-intent and remove it when idle.\n\nMeasure with Chrome/Edge DevTools: the Performance panel (purple = Layout, green = Paint), the Rendering tab's **Paint flashing** (shows repainted regions) and **Layer borders**, and the FPS meter. If you see the whole viewport flashing on a small hover, your selector or property choice is too broad."
+  ,
+    "browserCompat": "`:hover` is universally supported and has been since the dawn of CSS — it's Baseline \"widely available\" and you can use it without any prefixes or fallbacks.\n\nThe interaction media features `(hover: hover/none)`, `(any-hover)`, `(pointer: fine/coarse)`, and `(any-pointer)` are also Baseline and broadly supported across all modern browsers, including mobile Safari and Chrome for Android — these are the correct, well-supported way to handle touch.\n\nMobile Safari (iOS) quirks worth knowing: historically, tapping a non-link element does NOT trigger its `:hover` unless the element (or an ancestor) is clickable/has a click handler — a long-standing iOS behavior. Tapping a link can apply hover momentarily. The reliable takeaway: don't depend on hover firing on iOS; treat hover as enhancement and use `@media (hover: hover)` to scope it. The old hack of adding an empty `onclick=\"\"` to force hover on iOS is obsolete — use proper focus/tap affordances instead.\n\nAs always, verify edge cases against caniuse / MDN's Baseline data rather than memory, but for `:hover` and the hover/pointer media features you can safely assume support in 2026."
+  ,
+    "bestPractices": [
+      "Put `transition` on the base state, not on `:hover`, so enter and leave both animate.",
+      "Gate hover-only reveals behind `@media (hover: hover) and (pointer: fine)` to avoid stuck states on touch.",
+      "Never make hover the sole path to content or actions — pair it with `:focus-within`/`:focus` and a touch/keyboard fallback (WCAG 1.4.13).",
+      "Follow LVHA ordering for link states: `:link`, `:visited`, `:hover`, `:active` (with `:focus` before `:active`).",
+      "Prefer animating `transform`/`opacity` over geometry/layout properties for smooth, compositor-friendly hover effects.",
+      "Use `pointer-events: none` on decorative overlays so they don't steal hover from the interactive element beneath.",
+      "Keep hover selectors shallow and targeted to limit style-invalidation scope on frequent pointer moves.",
+      "Always show a `cursor: pointer` (or appropriate cursor) on hover for genuinely clickable non-link elements to signal interactivity."
+    ],
+    "relatedConcepts": ["pc-focus", "pc-active", "pc-focus-within", "pseudo-classes-overview", "specificity", "transitions"],
+    "exercises": [
+      "Style a link with all four LVHA states in the correct order; verify a visited link still changes color on hover.",
+      "Build a button that lifts (`translateY`) and gains a shadow on hover, with the transition on the base rule so leaving also animates.",
+      "Create a card whose action buttons fade in on hover, then wrap that behavior in `@media (hover: hover)` and add `:focus-within` so touch and keyboard users still get the buttons.",
+      "Make a two-level CSS-only navigation menu where hovering a top item reveals its submenu via `opacity`/`visibility`, then add `:focus-within` for keyboard support.",
+      "Use DevTools' Paint Flashing overlay to compare hovering an element that animates `width` vs one that animates `transform: scaleX()`; note which causes layout.",
+      "Place a decorative icon overlay over a button so it initially blocks the button's hover, then fix it with `pointer-events: none`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build an accessible, touch-safe 'image tile with caption overlay'. The caption should slide up and fade in when the tile is hovered on pointer devices, be revealed on keyboard focus too, and be fully visible by default on touch devices (no hover dependency). Animate smoothly using compositor-friendly properties.",
+      "starterHtml": "<a class=\"tile\" href=\"#\">\n  <img class=\"tile__img\" src=\"https://picsum.photos/300/200\" alt=\"Scenic view\">\n  <span class=\"tile__caption\">Lake District at dawn</span>\n</a>",
+      "starterCss": ".tile {\n  position: relative;\n  display: block;\n  width: 300px;\n  overflow: hidden;\n  border-radius: 12px;\n}\n.tile__img { display: block; width: 100%; }\n.tile__caption {\n  position: absolute;\n  left: 0; right: 0; bottom: 0;\n  padding: 12px;\n  background: rgba(0,0,0,0.6);\n  color: #fff;\n  font: 600 15px/1.3 system-ui, sans-serif;\n  /* TODO: hide + animate, but only where hover is available */\n}",
+      "solution": ".tile {\n  position: relative;\n  display: block;\n  width: 300px;\n  overflow: hidden;\n  border-radius: 12px;\n}\n.tile__img { display: block; width: 100%; }\n.tile__caption {\n  position: absolute;\n  left: 0; right: 0; bottom: 0;\n  padding: 12px;\n  background: rgba(0,0,0,0.6);\n  color: #fff;\n  font: 600 15px/1.3 system-ui, sans-serif;\n}\n\n/* Only hide/animate where the device can actually hover. */\n@media (hover: hover) and (pointer: fine) {\n  .tile__caption {\n    opacity: 0;\n    transform: translateY(100%);\n    transition: opacity 220ms ease, transform 220ms ease;\n  }\n  .tile:hover .tile__caption,\n  .tile:focus-visible .tile__caption {\n    opacity: 1;\n    transform: translateY(0);\n  }\n}",
+      "hint": "The transition belongs on `.tile__caption` (the base), and the whole hide/reveal block belongs inside the hover media query so touch users see the caption by default. Use `transform: translateY()` + `opacity` (compositor-friendly) and add `:focus-visible` for keyboard."
+    },
+    "cheatSheet": [
+      {"item": "sel:hover { ... }", "note": "Style while pointer is over the element (any element since CSS2)."},
+      {"item": ".parent:hover .child { }", "note": "Hover the parent to style a descendant — basis of menus/reveals."},
+      {"item": "transition on BASE state", "note": "Animates both enter and leave; on :hover only animates enter."},
+      {"item": "@media (hover: hover) { }", "note": "Apply hover styles only where the primary input can truly hover."},
+      {"item": "@media (pointer: fine)", "note": "Mouse/stylus precision; pair with hover:hover for desktop-only effects."},
+      {"item": "LVHA order", "note": ":link → :visited → :hover → :active (same specificity, order wins)."},
+      {"item": "pointer-events: none", "note": "Decorative overlay won't steal hover from the element behind it."},
+      {"item": "Prefer transform/opacity", "note": "Compositor-friendly; avoid width/height/margin to dodge reflow."},
+      {"item": "Add :focus-within / :focus", "note": "Keyboard + touch fallback so hover isn't the only path (WCAG 1.4.13)."}
+    ],
+    "summary": "- `:hover` matches an element (any element since CSS2) while the pointer is over it, and matches every ancestor in the hover chain — perfect for interactive feedback.\n- Put `transition` on the base rule so both entering and leaving animate; prefer `transform`/`opacity` for 60fps, compositor-friendly effects.\n- Hover is unreliable on touch and absent for keyboard users — gate hover-only reveals behind `@media (hover: hover)` and always provide a `:focus-within`/`:focus` or tap fallback (WCAG 1.4.13).\n- Order link states LVHA (`:link`, `:visited`, `:hover`, `:active`) since they share specificity.\n- Watch invalidation scope and property cost: animating geometry triggers reflow; keep selectors shallow and use `pointer-events: none` on decorative overlays."
+  },
+  "demos": ["live-editor"]
+}

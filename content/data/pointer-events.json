@@ -1,0 +1,164 @@
+{
+  "id": "pointer-events",
+  "category": "stacking",
+  "title": "Pointer Events",
+  "icon": "🖱️",
+  "level": "intermediate",
+  "summary": "Control whether an element is a hit target for mouse, touch, and pen input — pass clicks through or swallow them entirely.",
+  "tags": ["pointer-events", "hit-testing", "interaction", "overlay", "accessibility", "css"],
+  "sections": {
+    "definition": "`pointer-events` is a CSS property that decides whether an element can be the target of pointer input — clicks, taps, hovers, drags from a mouse, touchscreen, or stylus. Set it to `none` and the element becomes \"transparent\" to the pointer: the cursor passes straight through to whatever is behind it. Set it to `auto` (the default for HTML) and the element behaves normally.\n\nThe two values you reach for 99% of the time are `auto` and `none`. The remaining values (`visiblePainted`, `fill`, `stroke`, `painted`, etc.) come from SVG and let you target only the painted parts of a shape, not its bounding box.\n\nA crucial detail: `pointer-events: none` only affects *hit testing*. It does **not** hide the element, change its layout, or stop it from being read by screen readers. The element is still painted, still takes up space, and is still in the accessibility tree — it just isn't clickable.\n\nThink of it as the difference between \"can you see it\" (`visibility`/`opacity`/`display`) and \"can you poke it\" (`pointer-events`). They are independent axes.",
+    "whyItExists": "Before `pointer-events`, there was no clean way to make a visible element ignore the mouse. If you stacked a decorative overlay (a gradient sheen, a tooltip arrow, an SVG annotation layer) on top of interactive content, the overlay would intercept every click — and the buttons underneath became dead. Developers worked around this by carefully clipping overlays, splitting them into non-overlapping pieces, or wiring up JavaScript to re-dispatch events to the element below. All fragile.\n\nThe property originated in SVG, where you genuinely need to ask \"did the user click the *painted* part of this star, or just its rectangular bounding box?\" Browsers then exposed it to HTML/CSS, where `auto` and `none` solved the overlay problem directly.\n\nThe other classic use case is disabled-looking UI: you want a button to *look* greyed out and refuse clicks without adding a `disabled` attribute (e.g. on a `<div>` that can't take one). `pointer-events: none` does that in one line — though, as we'll cover, it's an incomplete accessibility solution on its own.",
+    "howItWorks": "When you click, the browser runs **hit testing**: starting from the topmost painted pixel under the cursor and walking down the stacking order, it asks each element \"are you a valid pointer target here?\" The first element that says yes becomes the event `target`, and the event then dispatches through capture and bubble phases along that element's ancestor chain.\n\n`pointer-events` changes the answer to that question:\n\n- `auto` / `visiblePainted` (HTML default resolves to `auto`): normal hit testing. The element is a target wherever it's painted and within its box.\n- `none`: the element is skipped entirely during hit testing. The browser acts as if it weren't there for input purposes and continues to the element below.\n- The SVG values (`fill`, `stroke`, `painted`, `visible*`) restrict targeting to specific geometry and/or require `visibility: visible`.\n\nTwo behaviors trip people up:\n\n1. **Inheritance and override.** `pointer-events` is inherited. If a parent has `pointer-events: none`, children inherit it — but a child can opt back in with `pointer-events: auto`. This is the canonical \"overlay that ignores clicks except for one button\" pattern.\n2. **No reflow, ever.** Hit testing happens at input time against already-computed geometry. Toggling `pointer-events` never changes layout or paint — it only flips a flag the hit-test reads. That makes it one of the cheapest properties to animate or toggle.\n\nFinally, `pointer-events` affects pointer/mouse/touch hit testing only. It does **not** disable keyboard focus, keyboard activation, `:focus`, or programmatic `.click()` / `.dispatchEvent()`. A link with `pointer-events: none` is still tabbable and still activates with Enter unless you also manage `tabindex`/`disabled`.",
+    "syntax": [
+      {
+        "caption": "The core values — the only two you'll use most days",
+        "lang": "css",
+        "code": "/* Element ignores all pointer input; clicks pass through */\n.overlay {\n  pointer-events: none;\n}\n\n/* Default: normal hit testing */\n.button {\n  pointer-events: auto;\n}"
+      },
+      {
+        "caption": "Click-through overlay with one interactive child (opt-back-in pattern)",
+        "lang": "css",
+        "code": "/* Full-screen layer that lets clicks fall through... */\n.tooltip-layer {\n  position: fixed;\n  inset: 0;\n  pointer-events: none; /* inherited by children */\n}\n\n/* ...except this dismiss button, which opts back in */\n.tooltip-layer .dismiss {\n  pointer-events: auto;\n}"
+      },
+      {
+        "caption": "SVG-specific values: only the painted stroke is clickable",
+        "lang": "html",
+        "code": "<svg viewBox=\"0 0 100 100\" width=\"100\">\n  <!-- Click only registers on the visible ring, not the hole -->\n  <circle cx=\"50\" cy=\"50\" r=\"40\" fill=\"none\"\n          stroke=\"black\" stroke-width=\"8\"\n          style=\"pointer-events: stroke\" />\n</svg>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "auto",
+        "values": "keyword",
+        "description": "Default for HTML. Element participates in hit testing normally and is a valid pointer target wherever painted."
+      },
+      {
+        "name": "none",
+        "values": "keyword",
+        "description": "Element (and, by inheritance, its descendants) is skipped during hit testing. Pointer events pass through to elements below. Does not affect keyboard, focus, or the accessibility tree."
+      },
+      {
+        "name": "visiblePainted",
+        "values": "keyword (SVG)",
+        "description": "Initial value per spec. Targetable only where the element is both visible and painted (has fill or stroke under the pointer). HTML treats it like auto."
+      },
+      {
+        "name": "fill / stroke / painted",
+        "values": "keywords (SVG)",
+        "description": "Restrict the target region to the fill area, the stroke area, or any painted area respectively — ignoring visibility. Useful for hollow shapes and thin outlines."
+      },
+      {
+        "name": "visible / visibleFill / visibleStroke",
+        "values": "keywords (SVG)",
+        "description": "Like fill/stroke/painted but only when visibility:visible. `visible` makes the whole shape (including transparent interior) a target if it's visible."
+      },
+      {
+        "name": "all",
+        "values": "keyword (SVG)",
+        "description": "Always a target regardless of visibility or paint — the entire geometry is hittable."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Hit testing: pointer-events:none on the overlay lets the click reach the button",
+        "ascii": "      cursor click \\/\n  +--------------------------------+\n  |  .overlay (pointer-events:none)|  <- skipped\n  |   . . . . . . . . . . . . . .  |\n  |   .  +--------------------+  .  |\n  |   .  |  <button>  (auto)  |<-+--+-- event TARGET\n  |   .  +--------------------+  .  |\n  |   . . . . . . . . . . . . . .  |\n  +--------------------------------+\n        page background (auto)\n\n  Hit-test walks top -> bottom, skips 'none',\n  stops at first 'auto' it finds = the button."
+      },
+      {
+        "caption": "Independent axes: visible vs. clickable",
+        "ascii": "                 clickable? (pointer-events)\n                 |   auto        |   none      |\n   --------------+---------------+-------------+\n   visible       | normal button | decorative  |\n   (opacity:1)   |               | sheen/label |\n   --------------+---------------+-------------+\n   not visible   | invisible hit | fully inert |\n   (opacity:0)   | target (trap!)| ghost layer |\n   --------------+---------------+-------------+\n\n   opacity:0 alone is STILL clickable -> add\n   pointer-events:none to make a true ghost."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `pointer-events: none` do, and what does it NOT do?",
+        "a": "It removes the element from pointer hit testing, so mouse/touch/pen events pass through to whatever is behind it. The element is still painted, still occupies layout space, and is still in the accessibility tree.\n\nWhat it does **not** do: it doesn't hide the element, doesn't affect layout, doesn't stop keyboard focus or keyboard activation (a `<a>` or `<button>` is still tabbable and activatable with Enter/Space), and doesn't block programmatic `element.click()` or `dispatchEvent`. It also doesn't stop screen readers from announcing the content. So it's a *visual-pointer* control, not a true \"disable\" — for full disabling you still need `disabled` / `aria-disabled` / `tabindex` management.",
+        "level": "junior"
+      },
+      {
+        "q": "You have a full-screen overlay for a tooltip layer, but the buttons underneath must stay clickable — except one close button on the overlay itself must work. How?",
+        "a": "Put `pointer-events: none` on the overlay so all clicks fall through to the page beneath. Because the property inherits, the close button inside the overlay would also become non-interactive — so override it with `pointer-events: auto` on just that button.\n\n```css\n.overlay { position: fixed; inset: 0; pointer-events: none; }\n.overlay .close { pointer-events: auto; }\n```\n\nThis is the canonical opt-out/opt-back-in pattern. It works precisely because `pointer-events` inherits and a descendant can re-enable itself independent of its ancestor. Bonus point: mention this is far cheaper and more robust than manually clipping the overlay or re-dispatching events in JS.",
+        "level": "mid"
+      },
+      {
+        "q": "A teammate uses `pointer-events: none` to 'disable' a link button. Why is that a senior-level red flag, and what's the correct approach?",
+        "a": "Because it only blocks the *pointer*. The link is still in the tab order, still focusable, still activatable with Enter, still announced normally by assistive tech, and still clickable via JS. A keyboard or screen-reader user will sail right past the visual 'disabled' state and trigger the action — an accessibility and correctness bug.\n\nThe correct approach depends on the element:\n- For real controls (`<button>`, `<input>`, `<fieldset>`): use the native `disabled` attribute. It removes the element from the tab order, blocks activation by any input modality, and exposes the disabled state to AT.\n- For things that can't take `disabled` (e.g. a link, a `<div role=\"button\">`): set `aria-disabled=\"true\"`, remove it from the tab order (`tabindex=\"-1\"` or remove `href`), and intercept activation in JS. You may *also* add `pointer-events: none` purely as a cursor convenience, but never as the sole mechanism.\n\nThe principle: `pointer-events` is a presentation hint, not a semantic state. Disabling is semantic.",
+        "level": "senior"
+      },
+      {
+        "q": "Explain how `pointer-events: none` interacts with `:hover`, child elements, and the SVG-specific values.",
+        "a": "**`:hover`:** an element with `pointer-events: none` will not match `:hover` (there's nothing to hover), and crucially neither will its ancestors via that element — but a parent can still be hovered through its *own* hittable regions. People often use this to stop a flickering hover state on an overlay.\n\n**Children:** the property inherits, so children of a `none` element are also non-interactive by default, but any descendant can reset to `pointer-events: auto` to become a target again. This selective re-enabling is the property's superpower.\n\n**SVG values:** in SVG the default is `visiblePainted`, meaning a shape is only hittable where it's actually painted *and* visible. That's why clicking the transparent center of a `fill:none` ring does nothing by default. The variants split this into two independent questions — \"must it be visible?\" (`visible*` prefix) and \"which geometry counts?\" (`fill`/`stroke`/`painted`/`all`). For example `pointer-events: all` makes even a fully transparent, hidden shape a hit target across its whole geometry — handy for invisible click zones over a chart. In HTML, the non-`none`/`auto` values are largely treated as `auto`.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Click-through overlay with one live button",
+        "html": "<div class=\"stage\">\n  <button class=\"under\" onclick=\"this.textContent='Under clicked!'\">Button underneath</button>\n  <div class=\"overlay\">\n    <span class=\"watermark\">DRAFT</span>\n    <button class=\"close\" onclick=\"this.closest('.overlay').remove()\">Dismiss overlay</button>\n  </div>\n</div>",
+        "css": ".stage { position: relative; height: 160px; font-family: system-ui, sans-serif; }\n.under { position: absolute; top: 60px; left: 30px; padding: 10px 16px; }\n.overlay {\n  position: absolute; inset: 0;\n  background: rgba(80, 120, 255, 0.12);\n  display: grid; place-items: center;\n  pointer-events: none;            /* clicks fall through */\n}\n.watermark {\n  font-size: 48px; font-weight: 800;\n  color: rgba(80, 120, 255, 0.35);\n  transform: rotate(-12deg);\n}\n.close {\n  position: absolute; top: 8px; right: 8px;\n  pointer-events: auto;            /* but this opts back in */\n}",
+        "explanation": "Click the watermark area: nothing blocks you, and 'Button underneath' still responds because the overlay is `pointer-events: none`. The Dismiss button works because it resets to `pointer-events: auto`, overriding the inherited `none`. Notice the overlay is still fully visible and painted — only its hit-testing is disabled."
+      },
+      {
+        "title": "Visible but truly inert: opacity:0 is NOT enough",
+        "html": "<div class=\"row\">\n  <button class=\"target\" onclick=\"log('button')\">Real button</button>\n  <div class=\"ghost-bad\" onclick=\"log('GHOST (bad)')\">opacity:0 only</div>\n  <div class=\"ghost-good\" onclick=\"log('ghost (never fires)')\">+ pointer-events:none</div>\n</div>\n<p id=\"out\">Click the buttons. Try clicking where the ghosts sit.</p>\n<script>function log(m){document.getElementById('out').textContent = 'Last hit: ' + m;}</script>",
+        "css": ".row { position: relative; height: 60px; font-family: system-ui, sans-serif; }\n.target { position: absolute; left: 0; top: 10px; padding: 10px 16px; }\n/* Both ghosts sit ON TOP of the real button */\n.ghost-bad, .ghost-good {\n  position: absolute; left: 0; top: 10px;\n  width: 130px; height: 40px;\n}\n.ghost-bad  { opacity: 0; }                        /* still steals clicks! */\n.ghost-good { opacity: 0; pointer-events: none; }  /* truly transparent to input */",
+        "explanation": "`.ghost-bad` is invisible via `opacity: 0` yet still sits in the hit-test stack — clicks land on it instead of the button (a classic 'why is my button dead?' bug). `.ghost-good` adds `pointer-events: none`, so it's both invisible AND ignored by the pointer, letting clicks reach the real button. Visibility and clickability are independent axes."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `pointer-events: none` to disable a button or link, assuming it fully blocks the action.",
+        "fix": "It only blocks pointer input. Keyboard, focus, and JS-triggered activation still work. Use the native `disabled` attribute for form controls, or `aria-disabled=\"true\"` + tabindex/href management + JS guard for non-control elements. Treat pointer-events as a cosmetic add-on, not the disable mechanism."
+      },
+      {
+        "mistake": "Forgetting that `pointer-events` inherits, so children of a `none` overlay mysteriously stop responding.",
+        "fix": "Explicitly set `pointer-events: auto` on the descendants that must stay interactive. Scope `none` to the smallest element possible, or use the overlay opt-out/opt-back-in pattern deliberately."
+      },
+      {
+        "mistake": "Expecting `opacity: 0` or `visibility: hidden` containers to also be click-through.",
+        "fix": "`opacity: 0` elements are still hit targets. (`visibility: hidden` does block pointer events, but also removes the element from AT and layout-hit differently.) For a visible-or-fading element that must ignore input, pair it with `pointer-events: none` explicitly — e.g. when fading an overlay out with a transition, set `pointer-events: none` at the same time, not just `opacity: 0`."
+      }
+    ],
+    "performance": "`pointer-events` is one of the cheapest properties in CSS. Changing it never triggers layout (reflow) or paint — it only flips a flag that the hit-testing pass reads at input time, against geometry that's already computed. There's no per-frame cost to having `pointer-events: none` on thousands of nodes.\n\nWhere it actually *helps* performance: a large `pointer-events: none` overlay short-circuits hit testing — the browser skips it immediately and continues to the layer below, rather than computing intersections with its (possibly complex) painted content. On big interactive canvases or maps with heavy decorative layers, marking non-interactive layers `none` keeps hit testing shallow and snappy, and avoids spurious `:hover` recalculations on pointer move.\n\nIt's also the right tool during animations: rather than removing/re-adding elements (which costs layout), toggle `pointer-events` to gate interaction while an element transitions. To measure, use DevTools Performance: look for 'Hit Test' and 'Recalculate Style' entries on pointermove — an overly interactive overlay shows up as repeated hit-test work; flipping it to `none` makes those entries vanish.",
+    "browserCompat": "`pointer-events` for HTML is Baseline 'widely available' — supported in every modern browser (Chrome, Edge, Firefox, Safari, and all current mobile browsers) and has been for many years. You can use `auto` and `none` without prefixes or fallbacks. The SVG values are equally well supported within SVG content.\n\nKnown nuances: in HTML, the SVG-specific keywords (`visiblePainted`, `fill`, `stroke`, etc.) are accepted but effectively behave like `auto`; only `none` and `auto` are meaningfully distinct on HTML elements. On older IE (11 and below) `pointer-events` worked on SVG but not reliably on HTML — irrelevant in 2026 but worth knowing if you maintain legacy enterprise code. Mobile Safari: `pointer-events: none` correctly passes touch through; be aware that an ancestor with `pointer-events: none` plus a child set to `auto` works fine, but combining it with `-webkit-overflow-scrolling` momentum layers has historically had edge cases — test scroll-vs-tap on real iOS if your overlay overlaps a scroll container. As always, verify specifics on caniuse if you have an unusual target matrix.",
+    "bestPractices": [
+      "Use `pointer-events: none` for purely decorative or informational overlays (watermarks, gradients, tooltips, drag ghosts, SVG annotation layers) so they never steal clicks.",
+      "When you need one interactive child inside a click-through layer, set the layer to `none` and the child to `auto` — don't reach for JS event re-dispatching.",
+      "Never rely on `pointer-events: none` alone to disable a control. Pair it with `disabled` (for form controls) or `aria-disabled` + tab-order management (for everything else).",
+      "When fading an element out with a transition/opacity, set `pointer-events: none` in the hidden/faded state so the invisible element doesn't intercept clicks mid-transition.",
+      "Scope `none` as narrowly as possible; because the property inherits, a too-broad `none` silently kills interactivity in descendants.",
+      "In SVG, prefer specific values (`stroke`, `fill`, `visiblePainted`) to make hollow or thin shapes hittable exactly where users expect, instead of fighting the bounding box.",
+      "Don't use it to fix z-index/stacking ordering problems — if the wrong element is on top, fix the stacking context; reach for pointer-events only when the top element should be visible but non-interactive.",
+      "Add `cursor: not-allowed` alongside `pointer-events: none`... actually, note that `none` suppresses the cursor too — put the disabled cursor on a wrapper if you still want the not-allowed affordance."
+    ],
+    "relatedConcepts": ["z-index", "stacking-context", "visibility", "opacity", "position"],
+    "exercises": [
+      "Create a card with a full-bleed gradient sheen overlay on top of a 'Buy' button. Make the button clickable through the sheen using `pointer-events`.",
+      "Build a modal backdrop where clicking the dim background closes the modal, but clicking the modal panel does not — using only `pointer-events` and inheritance (no stopPropagation).",
+      "Take an `opacity: 0` element layered over a link and prove (with a click handler logging to the page) that it steals clicks; then fix it so the link works.",
+      "In an SVG, draw a `fill:none; stroke` ring and make it clickable only on the visible stroke, not the hollow center. Verify clicks in the center do nothing.",
+      "Animate a toast notification fading in and out; ensure it only intercepts clicks while fully visible by toggling `pointer-events` in sync with opacity.",
+      "Build a 'fake disabled' link and then make it genuinely inaccessible to keyboard and screen readers, documenting why pointer-events alone was insufficient."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a loading overlay that covers a form, dims it, shows a spinner, and blocks ALL interaction (clicks, hover, AND keyboard tabbing into the form) while loading — but where the overlay's own 'Cancel' button still works. Get the click-through and a11y-blocking right.",
+      "starterHtml": "<form class=\"panel\">\n  <input placeholder=\"Email\" />\n  <button type=\"button\">Submit</button>\n  <div class=\"overlay\" aria-busy=\"true\">\n    <div class=\"spinner\">Loading...</div>\n    <button type=\"button\" class=\"cancel\">Cancel</button>\n  </div>\n</form>",
+      "starterCss": ".panel { position: relative; display: grid; gap: 8px; width: 240px; padding: 16px; border: 1px solid #ccc; }\n.overlay { position: absolute; inset: 0; display: grid; place-items: center; gap: 10px; background: rgba(255,255,255,0.7); }\n/* TODO: block interaction with the form behind, but keep Cancel usable */\n.spinner { font-weight: 600; }",
+      "solution": ".panel { position: relative; display: grid; gap: 8px; width: 240px; padding: 16px; border: 1px solid #ccc; }\n.overlay {\n  position: absolute; inset: 0;\n  display: grid; place-items: center; gap: 10px;\n  background: rgba(255,255,255,0.7);\n  /* The overlay IS interactive (it's on top and should swallow stray clicks\n     so they never reach the form), so we do NOT set pointer-events:none here. */\n  pointer-events: auto;\n}\n.spinner { font-weight: 600; }\n.cancel { pointer-events: auto; }\n/* Pointer is handled because the opaque-ish overlay sits on top and captures\n   clicks. For KEYBOARD + AT blocking you must also disable the form fields: */\n.panel:has(.overlay[aria-busy=\"true\"]) input,\n.panel:has(.overlay[aria-busy=\"true\"]) > button {\n  /* visually + semantically inert; pointer-events is NOT enough alone */\n  pointer-events: none;\n}\n/* NOTE: the robust real-world fix is to add the `disabled` attribute (or\n   `inert` on the panel content) via JS while loading — CSS pointer-events\n   cannot remove elements from the tab order. */",
+      "hint": "Two different goals need two different tools: an overlay on top naturally swallows pointer clicks (don't set it to `none`!), but keyboard tabbing into the form needs `disabled`/`inert` — `pointer-events` can never take elements out of the tab order."
+    },
+    "cheatSheet": [
+      {"item": "pointer-events: none;", "note": "Clicks/taps pass through; element still visible, in layout, and in AT."},
+      {"item": "pointer-events: auto;", "note": "Default; normal hit testing. Use to opt a child back in under a `none` parent."},
+      {"item": ".overlay{pointer-events:none} .overlay .btn{pointer-events:auto}", "note": "Click-through layer with one live control."},
+      {"item": "opacity:0 alone", "note": "Still clickable! Add pointer-events:none for a true ghost."},
+      {"item": "Fading out", "note": "Set pointer-events:none in the faded state so it doesn't intercept clicks."},
+      {"item": "Disabling a real control", "note": "Use disabled / aria-disabled, NOT pointer-events (keyboard still works)."},
+      {"item": "SVG ring (fill:none)", "note": "Default visiblePainted means hollow center isn't hittable; use `all`/`fill` to change."},
+      {"item": "Inherited", "note": "Children inherit `none`; reset with `auto` where needed."},
+      {"item": "Perf", "note": "Free to toggle — never causes reflow or repaint."}
+    ],
+    "summary": "- `pointer-events: none` makes an element ignore mouse/touch/pen input so clicks pass through; `auto` is normal hit testing.\n- It controls clickability only — NOT visibility, layout, keyboard focus, activation, or screen-reader exposure. Visibility and clickability are independent axes.\n- The property inherits: a `none` overlay disables its children too, but any child can opt back in with `auto` — the canonical click-through-overlay pattern.\n- `opacity:0` elements are still hit targets; pair with `pointer-events:none` for a true ghost, and sync it when fading elements out.\n- Never use it as the sole way to disable a control — use `disabled`/`aria-disabled` for accessibility. It's a presentation hint, not a semantic state.\n- It's essentially free: toggling it never triggers reflow or repaint and can even speed up hit testing on heavy overlays."
+  },
+  "demos": ["live-editor"]
+}

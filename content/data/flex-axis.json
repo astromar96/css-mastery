@@ -1,0 +1,188 @@
+{
+  "id": "flex-axis",
+  "category": "flexbox",
+  "title": "Axis Concepts",
+  "icon": "🧭",
+  "level": "intermediate",
+  "summary": "Flexbox has two axes — a main axis you set with flex-direction and a cross axis at 90° — and every alignment property targets one.",
+  "tags": ["flexbox", "main-axis", "cross-axis", "flex-direction", "alignment", "writing-mode", "layout"],
+  "sections": {
+    "definition": "Flexbox is a *one-dimensional* layout model, and that one dimension is the **main axis**. When you write `display: flex`, the container lays its children out in a single line along the main axis; the perpendicular direction (at 90°) is the **cross axis**. Almost everything confusing about flexbox melts away once you internalise which axis a given property controls.\n\nThe main axis is chosen by `flex-direction`: `row` (default) makes the main axis horizontal, `column` makes it vertical. The cross axis is always perpendicular to whatever you picked. So `justify-content` always moves items along the **main** axis, and `align-items` always moves them along the **cross** axis — no matter which direction you chose. The trap is that \"justify = horizontal\" is only true for `row`; flip to `column` and `justify-content` now controls *vertical* positioning.\n\nEach axis also has a **start** and **end** edge. For `flex-direction: row` in a left-to-right document, main-start is the left and main-end is the right. These start/end edges are *flow-relative*, not physical — they flip automatically in right-to-left languages or vertical writing modes, which is exactly why flexbox uses `start`/`end` keywords instead of `left`/`right`.\n\nMastering axis concepts means being able to answer instantly: *for this property, which axis, and which direction along it?*"
+  ,
+    "whyItExists": "Before flexbox, vertically centering a box or distributing items evenly in a row required hacks: `display: table-cell` with `vertical-align`, absolute positioning with negative margins, `inline-block` with whitespace fixes, or JavaScript. None of these gave you a single coherent model for *direction* and *alignment* together, and all of them broke the moment content size changed or the language switched to RTL.\n\nThe axis model exists to give layout a small, composable vocabulary. Instead of dozens of special-case properties, flexbox says: *pick a main axis, then align along main with `justify-*` and along cross with `align-*`.* That is the whole mental model. By making the axes **flow-relative** (start/end rather than left/right/top/bottom), the same CSS works in English, Arabic, and Japanese vertical text without rewrites — something physical-direction layout could never do cleanly.\n\nThe payoff is that intent becomes declarative. \"Space these out and center them on the other axis\" is two properties, and it survives direction changes, content reflow, and responsive `flex-direction` swaps in a media query."
+  ,
+    "howItWorks": "When a box becomes a flex container, the browser runs the CSS flexbox layout algorithm. The axis-relevant steps:\n\n1. **Establish the axes.** `flex-direction` sets the main axis and its direction; the cross axis is perpendicular. `flex-direction` is resolved *against the container's `writing-mode` and `direction`*, so `row` follows the inline direction and `column` follows the block direction. In `writing-mode: vertical-rl`, `row` is actually vertical.\n2. **Generate flex lines.** With `flex-wrap: nowrap` (default) all items go on one line. With `wrap`, items overflow onto new lines stacked along the **cross** axis.\n3. **Resolve main-axis sizes.** The browser sums each item's `flex-basis` (its main size), then distributes free space using `flex-grow`/`flex-shrink`. This is why `flex-basis` means *width* in a row but *height* in a column — it is always the **main size**.\n4. **Position along the main axis.** Any leftover free space (after grow/shrink) is distributed by `justify-content` (start, end, center, space-between, space-around, space-evenly).\n5. **Resolve cross-axis sizes.** Each line gets a cross size; `align-items` (and per-item `align-self`) positions each item within its line along the **cross** axis. `stretch` (the default) makes items fill the line's cross size.\n6. **Distribute lines on the cross axis.** When there are multiple lines, `align-content` distributes the lines themselves along the cross axis. With a single line, `align-content` has no effect.\n\nKey consequence: properties are bound to an *axis*, not a screen direction. `justify-content` → main axis. `align-items`/`align-self`/`align-content` → cross axis. `flex-basis`/`flex-grow`/`flex-shrink` → main axis sizing. Swap `flex-direction` and every one of these silently retargets to the new physical direction."
+  ,
+    "syntax": [
+      {
+        "caption": "Choosing the main axis and aligning on both axes",
+        "lang": "css",
+        "code": "/* row: main axis is horizontal (default) */\n.toolbar {\n  display: flex;\n  flex-direction: row;        /* main = horizontal, cross = vertical */\n  justify-content: space-between; /* along MAIN axis (horizontal here) */\n  align-items: center;        /* along CROSS axis (vertical here) */\n}\n\n/* column: main axis is now vertical -- properties retarget */\n.sidebar {\n  display: flex;\n  flex-direction: column;     /* main = vertical, cross = horizontal */\n  justify-content: space-between; /* now spaces VERTICALLY */\n  align-items: center;        /* now centers HORIZONTALLY */\n}"
+      },
+      {
+        "caption": "The famous true-center: works regardless of flex-direction",
+        "lang": "css",
+        "code": ".center {\n  display: flex;\n  justify-content: center; /* center on the main axis */\n  align-items: center;     /* center on the cross axis */\n  min-height: 100vh;\n}\n/* The child is centered both ways no matter what one child or many,\n   row or column. Centering on both axes is direction-agnostic. */"
+      },
+      {
+        "caption": "Reversing an axis and the wrap (cross-axis) interplay",
+        "lang": "css",
+        "code": ".grid {\n  display: flex;\n  flex-direction: row-reverse; /* main axis now runs right -> left */\n  flex-wrap: wrap;             /* extra items stack on the CROSS axis */\n  justify-content: flex-start; /* flex-start = main-start = the RIGHT edge now */\n  align-content: space-between;/* distributes the wrapped LINES (cross axis) */\n  gap: 12px;                   /* gap works on both axes at once */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "flex-direction",
+        "values": "row | row-reverse | column | column-reverse",
+        "description": "Sets the main axis and its direction. row/row-reverse follow the inline axis; column/column-reverse follow the block axis. The cross axis is always perpendicular."
+      },
+      {
+        "name": "justify-content",
+        "values": "flex-start | flex-end | center | space-between | space-around | space-evenly | start | end | left | right",
+        "description": "Distributes free space and positions items along the MAIN axis. The newer start/end keywords are writing-mode-aware; flex-start/flex-end are flex-relative."
+      },
+      {
+        "name": "align-items",
+        "values": "stretch | flex-start | flex-end | center | baseline | start | end",
+        "description": "Positions items along the CROSS axis within their flex line. Default stretch fills the line's cross size. Set per-item with align-self."
+      },
+      {
+        "name": "align-content",
+        "values": "stretch | flex-start | flex-end | center | space-between | space-around | space-evenly",
+        "description": "Distributes multiple flex LINES along the CROSS axis. Only has an effect when content wraps onto more than one line (flex-wrap: wrap)."
+      },
+      {
+        "name": "align-self",
+        "values": "auto | stretch | flex-start | flex-end | center | baseline | start | end",
+        "description": "Overrides align-items for a single item on the CROSS axis. auto inherits the container's align-items."
+      },
+      {
+        "name": "flex-basis",
+        "values": "auto | content | <length> | <percentage>",
+        "description": "An item's size along the MAIN axis before grow/shrink. It is width in a row, height in a column — always the main size, never the cross size."
+      },
+      {
+        "name": "flex-wrap",
+        "values": "nowrap | wrap | wrap-reverse",
+        "description": "Whether items stay on one line (nowrap) or wrap onto additional lines stacked along the CROSS axis. wrap-reverse reverses the cross-axis stacking order."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "flex-direction: row — main axis horizontal, cross axis vertical",
+        "ascii": "flex-direction: row  (LTR document)\n\n     main-start ---------- MAIN AXIS ---------> main-end\n   cross-start  +--------+--------+--------+\n        |       |  item  |  item  |  item  |\n   CROSS|       |   1    |   2    |   3    |\n   AXIS |       +--------+--------+--------+\n        v\n    cross-end\n\n  justify-content -> moves items LEFT<->RIGHT (main)\n  align-items     -> moves items UP<->DOWN    (cross)"
+      },
+      {
+        "caption": "flex-direction: column — axes swap; same properties, new directions",
+        "ascii": "flex-direction: column\n\n  cross-start --- CROSS AXIS ---> cross-end\n main-start  +-------------------+\n     |       |      item 1       |\n     |       +-------------------+\n  MAIN       |      item 2       |\n  AXIS       +-------------------+\n     |       |      item 3       |\n     v       +-------------------+\n  main-end\n\n  justify-content -> now moves items UP<->DOWN  (main)\n  align-items     -> now moves items LEFT<->RIGHT(cross)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "In a flex container, what is the difference between the main axis and the cross axis, and which properties target each?",
+        "a": "The **main axis** is the direction items are laid out in; the **cross axis** is perpendicular to it. `flex-direction` chooses the main axis: `row` makes it horizontal, `column` makes it vertical, and the cross axis is always 90° from that.\n\nProperty mapping:\n- **Main axis:** `justify-content` (positioning the group), and item sizing via `flex-grow`/`flex-shrink`/`flex-basis`.\n- **Cross axis:** `align-items` and `align-self` (per item within its line), and `align-content` (distributing whole lines when wrapped).\n\nThe single most important takeaway is that these properties are bound to an *axis*, not to a screen direction. `justify-content: center` centers horizontally in a row but vertically in a column.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does flexbox use start/end keywords instead of left/right/top/bottom?",
+        "a": "Because flexbox is **flow-relative**, not physical. The axes are derived from the container's `writing-mode` and `direction`, so the framework needs vocabulary that follows the text flow rather than the screen.\n\nIn an LTR row, main-start is the left edge; in an RTL row (`direction: rtl` or `dir=\"rtl\"`), main-start becomes the right edge — and `justify-content: flex-start` follows it automatically. In `writing-mode: vertical-rl`, `flex-direction: row` runs *vertically*. If flexbox were defined in `left`/`right` terms, every multilingual site would need duplicated, mirrored CSS.\n\nNote the two keyword families: `flex-start`/`flex-end` are defined relative to the *flex-direction* (so `row-reverse` flips them), while the newer CSS-Box-Alignment `start`/`end` are relative to *writing-mode* and ignore `flex-direction` reversal. They usually coincide, but diverge under reversed directions — a detail worth knowing.",
+        "level": "mid"
+      },
+      {
+        "q": "When does align-content do nothing, and how does it differ from align-items?",
+        "a": "`align-content` only takes effect when the container has **multiple flex lines** — i.e. `flex-wrap: wrap` (or `wrap-reverse`) *and* the content actually wraps. With a single line (the default `nowrap`, or `wrap` that fits on one row), there is exactly one line, so there is no extra cross-axis space *between lines* to distribute, and `align-content` is a no-op.\n\nThe distinction:\n- **`align-items`** positions each *item* within *its own line* along the cross axis.\n- **`align-content`** positions the *lines themselves* (as a group) within the *container's* cross-axis space.\n\nThink of it as two levels: `align-items` is intra-line; `align-content` is inter-line. A classic interview gotcha is setting `align-content: center` on a `nowrap` container and wondering why nothing moves — you wanted `align-items: center`. Worth contrasting with Grid, where `align-content` works even without wrapping because grid rows always exist as tracks.",
+        "level": "mid"
+      },
+      {
+        "q": "You set flex-direction: column and now justify-content: space-between isn't spacing things vertically as expected — it collapses to the top. Walk me through what's happening and how the axes, sizing, and free space interact.",
+        "a": "`space-between` distributes **free space** along the main axis — but only if there *is* free space. In `flex-direction: column`, the main axis is vertical, so free space is the container's *height* minus the items' total height. If the container has no explicit/derived height (it shrink-wraps its content), the main size equals the content size, free space is zero, and `space-between` has nothing to distribute — everything stacks at the top.\n\nThe fix is to give the column a definite main (cross-to-the-eye but main-to-flexbox) size: `height: 100vh`, a `min-height`, or let a parent flex/grid stretch it. Then `space-between` has free space and spreads items top→bottom.\n\nStaff-level nuance worth volunteering:\n- The same trap bites `flex: 1` children: an item only *grows* if there is positive free space on the main axis.\n- `align-items: stretch` (cross axis) works without a definite container size because stretch fills the line's cross extent, which is derived from the largest item — so people are often surprised that *cross* alignment 'works' while *main* distribution 'fails'.\n- In an overflow situation (items taller than the container), there is *negative* free space; `space-between` clamps to start and `flex-shrink` kicks in instead, which is why content can appear to ignore your justify value entirely.\n\nDiagnosing this is really about asking: *which axis is the property on, and is there free space on that axis?*",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Same alignment props, opposite axes",
+        "html": "<div class=\"demo\">\n  <section class=\"box row\">\n    <span>1</span><span>2</span><span>3</span>\n    <p class=\"label\">row: justify = horizontal</p>\n  </section>\n  <section class=\"box col\">\n    <span>1</span><span>2</span><span>3</span>\n    <p class=\"label\">column: justify = vertical</p>\n  </section>\n</div>",
+        "css": ".demo { display: flex; gap: 16px; font-family: sans-serif; }\n.box {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  border: 2px solid #4f46e5;\n  border-radius: 8px;\n  padding: 12px;\n  flex: 1;\n  position: relative;\n}\n.row { flex-direction: row; height: 160px; }\n.col { flex-direction: column; height: 160px; }\n.box span {\n  background: #4f46e5;\n  color: #fff;\n  width: 32px; height: 32px;\n  display: grid; place-items: center;\n  border-radius: 6px;\n}\n.label {\n  position: absolute; bottom: 2px; left: 0; right: 0;\n  margin: 0; text-align: center; font-size: 11px; color: #666;\n}",
+        "explanation": "Both boxes use the **identical** `justify-content: space-between` and `align-items: center`. Only `flex-direction` differs. Notice the row spreads its squares left↔right while the column spreads them top↔bottom — proof that `justify-content` follows the *main axis*, not the screen's horizontal."
+      },
+      {
+        "title": "Wrapping: align-items vs align-content",
+        "html": "<div class=\"wrap-demo\">\n  <span>A</span><span>B</span><span>C</span>\n  <span>D</span><span>E</span><span>F</span>\n  <span>G</span><span>H</span>\n</div>",
+        "css": ".wrap-demo {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 10px;\n  height: 220px;\n  align-content: space-between; /* distributes the LINES (cross axis) */\n  align-items: flex-start;     /* aligns items WITHIN each line */\n  border: 2px dashed #0d9488;\n  padding: 12px;\n  font-family: sans-serif;\n}\n.wrap-demo span {\n  flex: 0 0 70px;\n  height: 48px;\n  background: #0d9488;\n  color: #fff;\n  display: grid; place-items: center;\n  border-radius: 6px;\n}",
+        "explanation": "With `flex-wrap: wrap` the items form several lines stacked on the cross axis. `align-content: space-between` pushes those *lines* to the top and bottom of the 220px container, while `align-items` would only move items *inside* a line. Remove the wrap (or shrink to one line) and `align-content` stops doing anything — a key distinction to demonstrate live."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming justify-content always means horizontal and align-items always means vertical.",
+        "fix": "Bind them to axes, not the screen: justify-content = MAIN axis, align-items = CROSS axis. After `flex-direction: column` they swap to vertical/horizontal respectively. When in doubt, name the axis first, then the direction."
+      },
+      {
+        "mistake": "Using align-content to align items in a single-line (nowrap) container and wondering why nothing happens.",
+        "fix": "align-content only distributes MULTIPLE wrapped lines. For a single line use align-items (whole group) or align-self (one item). Enable flex-wrap: wrap before reaching for align-content."
+      },
+      {
+        "mistake": "Expecting justify-content: space-between to spread items vertically in a column that has no defined height.",
+        "fix": "Main-axis distribution needs free space. A column with no height shrink-wraps its content, so free space is zero. Give it height / min-height / let a parent stretch it, then space-between has room to work."
+      },
+      {
+        "mistake": "Reaching for left/right or top/bottom margins to position items, breaking RTL and vertical writing modes.",
+        "fix": "Use the flow-relative model: justify-content / align-items with start/end keywords, gap, and margin-inline/margin-block. These mirror automatically for RTL and vertical text instead of needing duplicated CSS."
+      }
+    ],
+    "performance": "Axis choice itself is essentially free — picking `row` vs `column` or `justify-content: center` vs `space-between` has no measurable cost difference; they all run the same layout algorithm. What costs is *triggering* that algorithm.\n\nChanging any axis/alignment property (`flex-direction`, `justify-content`, `align-items`, `flex-basis`, `flex-wrap`) forces **layout (reflow)** of the container and its flex items, because the browser must re-run flex line generation and space distribution. If the change cascades to ancestors whose size depends on the content, the reflow can propagate upward. This is normal and cheap for typical UI, but avoid animating layout-affecting flex properties: animating `flex-basis`, `width`, or toggling `flex-direction` on every frame thrashes layout. Animate `transform`/`opacity` instead, which stay on the compositor.\n\nWrapping (`flex-wrap: wrap`) is slightly more work than `nowrap` because the engine performs multi-line measurement, but it is not something to micro-optimize. Practical advice: keep deeply nested flex chains shallow where you can (each level is its own layout pass), batch DOM changes to avoid layout thrashing (read all geometry, then write), and measure with DevTools Performance panel — look for long 'Layout' / 'Recalculate Style' bars after class toggles. Use `will-change` only on the things you actually animate (transforms), never on flex layout properties."
+  ,
+    "browserCompat": "Flexbox and its axis model are **Baseline: Widely available** — supported in every modern browser for many years (Chrome, Edge, Firefox, Safari, and all current mobile browsers). You can use `display: flex`, `flex-direction`, `justify-content`, `align-items`, `align-content`, `align-self`, and `flex-wrap` without prefixes today.\n\nNotes and minor gaps: the newer CSS Box Alignment **`start`/`end`/`left`/`right` keywords** for `justify-content`/`align-items` are also widely supported now, but if you support very old engines prefer `flex-start`/`flex-end`. `gap` in flex containers (flexbox gap) shipped later than flexbox itself; it is widely available in current browsers but was missing in older Safari (pre-14.1) — if you must support legacy Safari, fall back to margins. `space-evenly` for `justify-content`/`align-content` is well supported in all current browsers.\n\nLegacy quirks (only relevant if you truly must support ancient browsers): IE 10 used the `-ms-flexbox` / `-ms-flex-*` syntax with different property names and a different default, and old iOS Safari needed `-webkit-` prefixes plus suffered min-height/min-width auto bugs in columns. For 2026 production targeting evergreen browsers, no prefixes or fallbacks are needed — verify edge cases against caniuse.com if you have unusual support requirements."
+  ,
+    "bestPractices": [
+      "Name the axis before the direction: decide 'main vs cross' first, then pick the property — it eliminates the justify/align confusion entirely.",
+      "Prefer the flow-relative keywords (start/end) and logical properties (margin-inline, gap) so layouts mirror correctly in RTL and vertical writing modes without duplicate CSS.",
+      "Use gap for spacing between flex items instead of per-item margins — it works on both axes, avoids edge-margin cleanup, and is now widely supported.",
+      "Reserve align-content for wrapped, multi-line containers only; for single lines use align-items (group) or align-self (one item).",
+      "When using flex-direction: column with space-between/space-around/flex:1, give the container a definite height (or let a parent stretch it) so the main axis has free space to distribute.",
+      "Centering on both axes (justify-content: center + align-items: center) is the most robust true-center technique — direction-agnostic and content-agnostic; prefer it over margin/translate hacks.",
+      "Make flex-direction responsive (e.g. column on mobile, row on desktop via a media query) and let your axis-bound properties retarget automatically rather than rewriting alignment per breakpoint.",
+      "Avoid animating layout-driving axis properties (flex-basis, width, flex-direction); animate transform/opacity for motion and reserve flex changes for state, not per-frame work."
+    ],
+    "relatedConcepts": [
+      "flex-container",
+      "flex-items",
+      "justify-content",
+      "align-items",
+      "flex-wrap",
+      "grid-axis",
+      "writing-modes",
+      "display"
+    ],
+    "exercises": [
+      "Build a horizontal navbar with the logo pinned to main-start and links pinned to main-end using a single justify-content value (hint: space-between), then vertically center everything with one align property.",
+      "Take that same navbar and switch flex-direction to column. Predict, then verify, what justify-content and align-items now control — write a one-line comment for each explaining which axis it targets.",
+      "Create a 3x3-ish wrapped gallery (flex-wrap: wrap, fixed-width items). Give the container a tall fixed height and use align-content to push the rows to the top, center, and space-between — observe what align-items does versus align-content.",
+      "Reproduce perfect dead-center of a single card both horizontally and vertically using only flexbox, and confirm it still centers when you change flex-direction from row to column.",
+      "Set dir=\"rtl\" on a flex row and observe how flex-start / main-start flip. Then compare flex-start vs the start keyword under flex-direction: row-reverse to see where the two keyword families diverge.",
+      "Make a responsive card layout: column with a definite height where the footer sticks to main-end using margin-block-start: auto (auto-margin trick), and explain why it works in axis terms."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive 'media card' header: on wide screens it is a row with an avatar on main-start, a flexible name/title block that fills remaining space, and an action button on main-end, all vertically centered. On narrow screens (< 480px) it becomes a column: avatar on top, then text, then the button, all horizontally centered. Use only flexbox axis properties — no floats, no absolute positioning.",
+      "starterHtml": "<header class=\"card\">\n  <img class=\"avatar\" alt=\"\" src=\"https://placehold.co/56\" />\n  <div class=\"meta\">\n    <strong>Ada Lovelace</strong>\n    <span>Staff Engineer</span>\n  </div>\n  <button class=\"action\">Follow</button>\n</header>",
+      "starterCss": ".card {\n  display: flex;\n  /* TODO: set the main axis, the gap, and align on the cross axis */\n  border: 2px solid #6366f1;\n  border-radius: 12px;\n  padding: 16px;\n  font-family: sans-serif;\n}\n.avatar { width: 56px; height: 56px; border-radius: 50%; }\n.meta { display: flex; flex-direction: column; }\n.action { padding: 8px 16px; border-radius: 8px; border: 1px solid #6366f1; background: #6366f1; color: #fff; }\n\n/* TODO: at max-width 480px, flip the main axis and re-center */",
+      "solution": ".card {\n  display: flex;\n  flex-direction: row;        /* main axis horizontal */\n  align-items: center;         /* center on the cross (vertical) axis */\n  gap: 16px;                   /* spacing on the main axis */\n  border: 2px solid #6366f1;\n  border-radius: 12px;\n  padding: 16px;\n  font-family: sans-serif;\n}\n.avatar { width: 56px; height: 56px; border-radius: 50%; }\n.meta {\n  display: flex;\n  flex-direction: column;\n  flex: 1;                     /* fill remaining MAIN-axis space */\n}\n.action {\n  padding: 8px 16px;\n  border-radius: 8px;\n  border: 1px solid #6366f1;\n  background: #6366f1;\n  color: #fff;\n}\n\n@media (max-width: 480px) {\n  .card {\n    flex-direction: column;    /* main axis becomes vertical */\n    align-items: center;        /* now centers HORIZONTALLY (cross axis) */\n    text-align: center;\n  }\n  .meta { flex: 0 0 auto; align-items: center; }\n}",
+      "hint": "You only need to change ONE structural property (flex-direction) in the media query — align-items keeps centering, it just retargets to the new cross axis automatically."
+    },
+    "cheatSheet": [
+      { "item": "flex-direction: row | column", "note": "Picks the MAIN axis: row = horizontal, column = vertical. Cross axis is the other one." },
+      { "item": "justify-content: ...", "note": "Positions/distributes items along the MAIN axis. Needs free space to distribute." },
+      { "item": "align-items: ...", "note": "Positions items along the CROSS axis within their line. Default stretch fills the line." },
+      { "item": "align-self: ...", "note": "Per-item override of align-items on the CROSS axis." },
+      { "item": "align-content: ...", "note": "Distributes MULTIPLE wrapped lines along the cross axis. No-op on a single line." },
+      { "item": "flex-basis / flex-grow / flex-shrink", "note": "Item sizing on the MAIN axis only (width in row, height in column)." },
+      { "item": "flex-wrap: wrap", "note": "Lets items overflow onto new lines stacked along the CROSS axis." },
+      { "item": "justify-content: center + align-items: center", "note": "Bulletproof true-center on both axes, direction-agnostic." },
+      { "item": "flex-start vs start", "note": "flex-start follows flex-direction (flips on reverse); start follows writing-mode." },
+      { "item": "margin-block-start: auto (in a column)", "note": "Auto-margin absorbs main-axis free space — pins an item to main-end (e.g. sticky footer)." }
+    ],
+    "summary": "- Flexbox is one-dimensional: `flex-direction` sets the **main axis** (row=horizontal, column=vertical); the **cross axis** is always perpendicular.\n- `justify-content` works on the **main** axis; `align-items`/`align-self` work on the **cross** axis; `align-content` distributes **wrapped lines** on the cross axis (no-op when there's one line).\n- Item sizing (`flex-basis`/`grow`/`shrink`) is always **main-axis** — width in a row, height in a column.\n- These properties bind to an *axis*, not the screen, so they retarget automatically when you change `flex-direction` — which is why responsive layouts can flip with a single property.\n- The axes are **flow-relative** (start/end), so layouts mirror correctly in RTL and vertical writing modes without duplicate CSS.\n- Main-axis distribution (`space-between`, `flex:1`) needs **free space**; a shrink-wrapped column has none, so give it a definite height."
+  },
+  "demos": ["flexbox-playground"]
+}

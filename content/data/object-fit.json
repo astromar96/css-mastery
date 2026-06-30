@@ -1,0 +1,165 @@
+{
+  "id": "object-fit",
+  "category": "advanced",
+  "title": "object-fit",
+  "icon": "🪟",
+  "level": "intermediate",
+  "summary": "Controls how a replaced element (img, video) fills its box: contain, cover, fill, none, scale-down — paired with object-position.",
+  "tags": ["object-fit", "object-position", "cover", "contain", "replaced-element", "aspect-ratio", "responsive-images"],
+  "sections": {
+    "definition": "`object-fit` decides how the *content* of a **replaced element** — an `<img>`, `<video>`, `<canvas>`, `<svg>`, `<object>`, embedded `<iframe>` poster, etc. — is resized to fill the box that CSS has given that element. You set a width and height on the element, and `object-fit` tells the browser whether to stretch, letterbox, crop, or leave the picture alone inside that box.\n\nThink of the element as a *frame on a wall* and the image as a *photo* you slide behind the frame. The frame's size is the element box (your `width`/`height`/`aspect-ratio`). `object-fit` is the rule for how the photo is scaled relative to the frame opening: `cover` zooms the photo so it fills the frame and crops the overflow; `contain` shrinks it so the whole photo fits with letterbox bars; `fill` (the default) stretches it to the exact frame shape even if that distorts it.\n\nThe second half of the feature is `object-position`, which slides the scaled content *inside* the box — the same way `background-position` slides a background image. Together they give you `background-size`/`background-position` power but for real foreground `<img>`/`<video>` elements that stay in the DOM, accessible, and lazy-loadable.\n\nCrucially, `object-fit` never changes the element box itself — the box keeps the size layout gave it. It only changes how the intrinsic media is painted *within* that box.",
+    "whyItExists": "Before `object-fit`, a foreground `<img>` had no honest way to fill a fixed-size box without distortion. If you set `width: 300px; height: 200px` on an image whose natural ratio was 3:2-ish-but-not-exactly, it stretched and looked squashed. Designers wanted the *crop-to-fill* behavior that `background-image: cover` had given them for years — but backgrounds are not real images: they aren't in the DOM, aren't announced to screen readers, can't carry `alt` text, don't participate in `srcset`/`sizes` responsive selection, and historically weren't lazy-loaded.\n\nSo people faked it. The classic workaround was a wrapping `<div>` with `overflow: hidden` and a fixed aspect-ratio padding hack, then an absolutely-positioned `<img>` sized at `min-width/min-height: 100%` and re-centered with `transform: translate(-50%, -50%)`. It worked but was fragile, verbose, and easy to get wrong. Another hack was hiding a real `<img>` for accessibility and painting the visible version as a CSS background.\n\n`object-fit` (with `object-position`) collapsed all of that into one or two declarations on the image itself. You keep a real, accessible, responsive `<img>`/`<video>`, give the box whatever dimensions or `aspect-ratio` you want, and let the browser crop or letterbox correctly — no wrapper, no overflow hack, no positioning gymnastics.",
+    "howItWorks": "A replaced element has two relevant sizes during layout: the **content box** (the size CSS gives the element via `width`/`height`/`aspect-ratio`/flex/grid) and the **intrinsic size + ratio** of the media (the photo's natural pixels, e.g. 4000×3000 → 4:3). `object-fit` is applied during the **paint** stage, after layout has already fixed the content box. It does *not* feed back into layout — choosing `cover` vs `contain` never resizes the box.\n\nThe algorithm, per CSS Images Level 3, produces a **concrete object size** and then positions it:\n\n- **`fill`** (initial): the object is scaled non-uniformly so its width and height exactly equal the content box. Aspect ratio is ignored → possible distortion.\n- **`contain`**: scale the object *uniformly* (preserving ratio) to the **largest** size such that both dimensions fit inside the content box. Leftover space (letterbox/pillarbox) shows the element's background through, since the image doesn't cover it.\n- **`cover`**: scale the object *uniformly* to the **smallest** size such that both dimensions completely cover the content box. The overflow is clipped to the box (the box clips like `overflow: hidden` for the painted content).\n- **`none`**: do not resize at all — use the intrinsic size. If the image is bigger than the box it's cropped; if smaller, it floats with empty space around it.\n- **`scale-down`**: pick whichever of `none` or `contain` results in the **smaller** rendered object. Effectively 'contain, but never upscale'.\n\nAfter sizing, **`object-position`** places that concrete object within the content box (default `50% 50%`, i.e. centered), using the same `<position>` grammar as `background-position`. With `cover` it controls *which part survives the crop*; with `contain` it controls *where the letterboxed image sits*. The painted result is then clipped to the element's box. Because all of this happens at paint time, changing `object-fit`/`object-position` triggers a repaint but not a reflow.",
+    "syntax": [
+      {
+        "caption": "The five object-fit values, plus object-position",
+        "lang": "css",
+        "code": "img {\n  width: 320px;\n  height: 200px;        /* the box; ratio is 16:10 here */\n}\n\n/* every legal object-fit value */\n.fit-fill       { object-fit: fill; }        /* default: stretch */\n.fit-contain    { object-fit: contain; }     /* letterbox, no crop */\n.fit-cover      { object-fit: cover; }        /* crop to fill */\n.fit-none       { object-fit: none; }         /* intrinsic size */\n.fit-scaledown  { object-fit: scale-down; }   /* contain, never upscale */\n\n/* object-position: same <position> grammar as background-position */\n.crop-top    { object-fit: cover; object-position: 50% 0%; }   /* keep top */\n.crop-right  { object-fit: cover; object-position: 100% 50%; } /* keep right */\n.crop-face   { object-fit: cover; object-position: top center; }\n.offset      { object-fit: cover; object-position: 20px 40px; }"
+      },
+      {
+        "caption": "The modern responsive thumbnail pattern (no wrapper, no hacks)",
+        "lang": "html",
+        "code": "<style>\n  .thumb {\n    aspect-ratio: 16 / 9;   /* defines the box ratio */\n    width: 100%;\n    height: auto;           /* height comes from aspect-ratio */\n    object-fit: cover;      /* crop to fill, never distort */\n    object-position: center;\n    display: block;\n    border-radius: 12px;\n  }\n</style>\n\n<img\n  class=\"thumb\"\n  src=\"photo-800.jpg\"\n  srcset=\"photo-400.jpg 400w, photo-800.jpg 800w, photo-1600.jpg 1600w\"\n  sizes=\"(min-width: 700px) 50vw, 100vw\"\n  alt=\"Sunrise over the harbor\"\n  loading=\"lazy\"\n  decoding=\"async\"\n/>"
+      }
+    ],
+    "properties": [
+      {
+        "name": "object-fit",
+        "values": "fill | contain | cover | none | scale-down",
+        "description": "How a replaced element's content is sized to its content box. Applies only to replaced elements (img, video, canvas, svg, object, embed, iframe). Initial value: fill."
+      },
+      {
+        "name": "object-position",
+        "values": "<position> (e.g. center | top right | 50% 0% | 20px 40px | left 10px bottom 5px)",
+        "description": "Positions the sized content within the box. Same grammar as background-position. Initial value: 50% 50% (centered). Decides which part is kept under cover, or where the letterbox sits under contain."
+      },
+      {
+        "name": "cover",
+        "values": "object-fit: cover",
+        "description": "Scales uniformly to the smallest size that fully covers the box; crops overflow. The go-to for thumbnails, hero images, avatars — fills without distortion."
+      },
+      {
+        "name": "contain",
+        "values": "object-fit: contain",
+        "description": "Scales uniformly to the largest size that fits entirely inside the box; shows letterbox/pillarbox bars. Use when the whole image must be visible (logos, product shots, diagrams)."
+      },
+      {
+        "name": "fill (default)",
+        "values": "object-fit: fill",
+        "description": "Stretches non-uniformly to exactly match the box, ignoring aspect ratio — can distort. It's the initial value, which is why a stray width+height squashes images if you forget to set object-fit."
+      },
+      {
+        "name": "none / scale-down",
+        "values": "object-fit: none | scale-down",
+        "description": "none keeps the intrinsic pixel size (crops if larger, gaps if smaller). scale-down = whichever of none/contain is smaller, i.e. contain that never upscales — keeps small images crisp at native size."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "All five values: a wide 4:2 image painted into a tall 2:3 box",
+        "ascii": "image intrinsic (4:2, wide):   box (2:3, tall):\n  +-----------+                  +-----+\n  |  PHOTO    |                  |     |\n  +-----------+                  |     |\n                                 |     |\n                                 +-----+\n\n fill            contain         cover           none\n +-----+         +-----+         +-----+         +-----+\n |PHOTO|         |     |         |PH=HO|         |P H O|<-clip\n |sqush|         |PHOTO| <-fit   |O=cro|         |     | gaps\n |ed!! |         |     |         |p=ped|         |     |\n +-----+         +-----+         +-----+         +-----+\n distorts        letterbox       fills+crops     native px\n\n cover keeps a centered slice; the rest is clipped."
+      },
+      {
+        "caption": "object-position under cover: which slice survives the crop",
+        "ascii": "object-fit: cover; box is the [---] window over a wide image\n\n  full image:  <===================================>\n\n position: 0% 50% (left)\n               [-------]\n               keep LEFT edge\n\n position: 50% 50% (center, default)\n                        [-------]\n                        keep CENTER\n\n position: 100% 50% (right)\n                                 [-------]\n                                 keep RIGHT edge"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between `object-fit: cover` and `object-fit: contain`?",
+        "a": "Both scale the image **uniformly** (preserving aspect ratio), so neither distorts. The difference is which dimension they optimize for. `contain` scales to the **largest** size where the *whole image fits inside* the box — so you may get empty letterbox/pillarbox bars, but you always see the entire picture. `cover` scales to the **smallest** size where the image *completely covers* the box — so there are no gaps, but the parts that overflow the box get **cropped**. Rule of thumb: use `cover` for thumbnails, avatars, and hero images where filling the frame matters and some cropping is fine; use `contain` for logos, product shots, charts, or anything where cutting off an edge would be wrong. Neither one resizes the box itself — they only change how the media paints inside it.",
+        "level": "junior"
+      },
+      {
+        "q": "I set `width` and `height` on an `<img>` and it looks squashed. Why, and what's the fix?",
+        "a": "Because the **initial value of `object-fit` is `fill`**, not `cover`. With `fill`, the browser stretches the image non-uniformly to exactly match the box you specified, ignoring its natural aspect ratio — so any box whose ratio differs from the image's ratio distorts it. The fix is to declare the intent explicitly: `object-fit: cover` to crop-to-fill, or `object-fit: contain` to letterbox. A subtle related point: setting only `width` (and letting `height: auto`) preserves the ratio because the box ratio then matches the image, so `fill` looks fine — the distortion only appears once you pin *both* dimensions (or use `aspect-ratio` plus a conflicting size). That's exactly why the responsive thumbnail pattern pairs `aspect-ratio` with `object-fit: cover`: the box ratio is intentional and `cover` reconciles the image to it without squashing.",
+        "level": "junior"
+      },
+      {
+        "q": "When would you still use `background-image` + `background-size: cover` instead of an `<img object-fit>`, and what are the trade-offs?",
+        "a": "Default to a real `<img>` with `object-fit` because it stays in the DOM: it's accessible (`alt`), participates in responsive selection (`srcset`/`sizes`/`<picture>`), supports native `loading=\"lazy\"` and `fetchpriority`, can be a LCP candidate the browser preloads, and is honored by save-image and print. Reach for a CSS background only when the image is **purely decorative** (a texture, a non-semantic section flourish) where you actively *want* it excluded from the accessibility tree, or when you need it as a paint layer behind real content with blend modes / multiple stacked layers / `background-attachment` effects that foreground images can't do. Trade-offs of backgrounds: no `alt`, weaker responsive image story (you fall back to `image-set()` / media queries), and they aren't great LCP citizens. Trade-offs of `object-fit`: it only sizes the media within a box you must dimension yourself, and you can't easily stack multiple object-fit layers the way you can background layers. Modern answer in 2026: foreground `<img object-fit:cover>` for content imagery, CSS background for décor.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how the browser computes what gets painted for `object-fit: cover; object-position: 80% 20%` on a 4000×3000 image inside a 300×300 box. Where in the pipeline does this happen, and does changing it cause reflow?",
+        "a": "Layout runs first and fixes the **content box** at 300×300 — that's independent of `object-fit`. At **paint** time the browser computes the *concrete object size* per CSS Images L3. For `cover`, scale the 4000×3000 (ratio 4:3) **uniformly to the smallest size that covers 300×300**: the limiting dimension is height (the image is wider than tall relative to the square), so scale by 300/3000 = 0.1 → 400×300. The painted object is 400×300, which is 100px wider than the box, so 100px of horizontal overflow must be cropped. `object-position: 80% 20%` then places that 400×300 object in the box: the X percentage aligns 80% of the *extra* space — with 100px of horizontal slack, the image is shifted so 80px of the overflow is on the left and 20px on the right (i.e. it keeps the right-of-center slice); vertically there's no slack (height already 300) so 20% has no visible effect here. The result is clipped to the 300×300 box. Critically this is all **paint**, not layout: animating or toggling `object-position` repaints (and, for an isolated layer, can be GPU-composited) but does **not** trigger reflow — making `object-position` a cheap thing to animate for Ken-Burns-style pans, unlike changing the box's `width`/`height`.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "All five values side by side in identical boxes",
+        "html": "<div class=\"grid\">\n  <figure><img class=\"fill\"    src=\"https://picsum.photos/id/1015/800/400\" alt=\"river\"><figcaption>fill</figcaption></figure>\n  <figure><img class=\"contain\" src=\"https://picsum.photos/id/1015/800/400\" alt=\"river\"><figcaption>contain</figcaption></figure>\n  <figure><img class=\"cover\"    src=\"https://picsum.photos/id/1015/800/400\" alt=\"river\"><figcaption>cover</figcaption></figure>\n  <figure><img class=\"none\"     src=\"https://picsum.photos/id/1015/800/400\" alt=\"river\"><figcaption>none</figcaption></figure>\n  <figure><img class=\"scale\"    src=\"https://picsum.photos/id/1015/800/400\" alt=\"river\"><figcaption>scale-down</figcaption></figure>\n</div>",
+        "css": ".grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));\n  gap: 16px;\n  font: 12px/1.4 system-ui, sans-serif;\n}\n.grid figure { margin: 0; }\n.grid img {\n  width: 140px;\n  height: 140px;          /* a square box for a non-square image */\n  display: block;\n  background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 / 16px 16px;\n  border: 1px solid #bbb;\n}\n.grid figcaption {\n  margin-top: 6px;\n  text-align: center;\n  color: #333;\n}\n.fill    { object-fit: fill; }\n.contain { object-fit: contain; }\n.cover   { object-fit: cover; }\n.none    { object-fit: none; }\n.scale   { object-fit: scale-down; }",
+        "explanation": "Every box is the same 140×140 square holding the same wide photo, so the only variable is `object-fit`. Watch the checkerboard background show through wherever the image doesn't cover: `contain` reveals it as letterbox bars, `none` reveals it around a cropped native-size image, while `cover` and `fill` hide it entirely. `fill` is visibly squashed (the giveaway that it's the default you usually don't want); `cover` looks right but crops; `scale-down` here matches `contain` because the source is larger than the box."
+      },
+      {
+        "title": "Cropping control with object-position (keep the subject)",
+        "html": "<div class=\"row\">\n  <figure><img class=\"p-left\"   src=\"https://picsum.photos/id/237/600/400\" alt=\"dog\"><figcaption>left</figcaption></figure>\n  <figure><img class=\"p-center\" src=\"https://picsum.photos/id/237/600/400\" alt=\"dog\"><figcaption>center</figcaption></figure>\n  <figure><img class=\"p-right\"  src=\"https://picsum.photos/id/237/600/400\" alt=\"dog\"><figcaption>right</figcaption></figure>\n  <figure><img class=\"p-top\"    src=\"https://picsum.photos/id/237/600/400\" alt=\"dog\"><figcaption>top</figcaption></figure>\n</div>",
+        "css": ".row {\n  display: flex;\n  gap: 14px;\n  flex-wrap: wrap;\n  font: 12px/1.4 system-ui, sans-serif;\n}\n.row figure { margin: 0; }\n.row img {\n  width: 120px;\n  height: 180px;          /* tall box, wide source -> cover crops sides */\n  display: block;\n  object-fit: cover;      /* all use cover; only position differs */\n  border-radius: 10px;\n}\n.row figcaption { text-align: center; margin-top: 6px; }\n.p-left   { object-position: 0%   50%; }\n.p-center { object-position: 50%  50%; }\n.p-right  { object-position: 100% 50%; }\n.p-top    { object-position: 50%  0%;  }",
+        "explanation": "Same `cover`, same tall box — `object-position` chooses which slice of the wide photo survives the crop. With a portrait box over a landscape image the horizontal axis has the slack, so `0%`/`50%`/`100%` keep the left, center, and right of the frame respectively. This is the lever you reach for when `cover` keeps cutting off a face or a logo: shift `object-position` toward the subject. (For per-image art direction beyond a single position, `<picture>` with different crops is the next step.)"
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Setting both `width` and `height` on an `<img>` and forgetting `object-fit`, so it stretches — because the default is `fill`, not `cover`.",
+        "fix": "Always declare `object-fit: cover` (crop) or `contain` (letterbox) whenever you pin both dimensions or use `aspect-ratio`. Treat `object-fit` as mandatory company for any sized image."
+      },
+      {
+        "mistake": "Applying `object-fit: cover` to a `<div>` or other non-replaced element and wondering why nothing happens.",
+        "fix": "`object-fit` only affects replaced elements (img, video, canvas, svg, object, embed). For a `<div>`'s background, use `background-size: cover` + `background-position` instead — they're the background-layer equivalents."
+      },
+      {
+        "mistake": "Using `object-fit: cover` without checking the crop, so faces/logos/important edges get cut off across different aspect ratios.",
+        "fix": "Steer the crop with `object-position` toward the subject, and for true art direction across breakpoints use `<picture>` with differently-cropped sources rather than one `cover` for all."
+      },
+      {
+        "mistake": "Expecting `cover`/`contain` to resize the box (e.g. assuming `contain` will shrink the element to the image's ratio).",
+        "fix": "`object-fit` never changes the box — layout already fixed it. Set the box's shape yourself with `aspect-ratio` (or width/height), then let `object-fit` fit the media into that shape."
+      }
+    ],
+    "performance": "`object-fit` and `object-position` are resolved at **paint** time, so they never trigger layout/reflow — toggling or animating them repaints the element but doesn't reflow the page, which makes `object-position` a cheap, GPU-friendly thing to animate (e.g. a slow pan / Ken-Burns effect) compared with animating `width`/`height`. The scaling itself is image resampling work the GPU does well; the dominant cost is the **source resolution you ship**, not the property.\n\nThe biggest real-world performance trap is using `cover` to cram a giant image into a small box without responsive sizing: the browser still downloads and decodes the full-resolution source, then scales it down — wasting bandwidth, memory (decoded bitmaps are uncompressed in RAM), and main-thread decode time. Pair `object-fit: cover` with `srcset`/`sizes` (or `<picture>`) so the device fetches an appropriately-sized file, and add `decoding=\"async\"` and `loading=\"lazy\"` for below-the-fold media.\n\nFor an LCP hero image, set explicit `width`/`height` or `aspect-ratio` so the box is reserved before the image loads (prevents CLS), use `object-fit: cover` to fill it, and consider `fetchpriority=\"high\"` plus a preload — `object-fit` won't slow LCP, but the wrong source size will. Measure with DevTools: the Network panel for transferred vs displayed size (it flags oversized images), the Performance panel for 'Image Decode' tasks, and Lighthouse's 'Properly size images' / CLS audits.",
+    "browserCompat": "`object-fit` and `object-position` are **Baseline: widely available** and have been interoperable across Chrome, Edge, Firefox, and Safari (desktop and iOS) for many years — use them without prefixes in 2026. All five `object-fit` values and the full `object-position` `<position>` grammar are supported everywhere modern.\n\nLegacy notes you'll rarely need: Internet Explorer never supported `object-fit` at all (the `object-fit-images` polyfill or the old wrapper-`overflow:hidden` hack was required there) — irrelevant for current targets. The most cited real quirk is **mobile Safari with `<video>`**: in some versions `object-fit` on a `<video>` interacted oddly with the native controls/poster, so always test inline video crops on iOS specifically. Also remember `object-fit` does nothing on non-replaced elements, and on SVG it depends on the SVG having an intrinsic size/`viewBox`. There's nothing to feature-detect for normal `<img>` use; if you must support truly ancient engines, gate enhancements behind `@supports (object-fit: cover)` and fall back to the background-cover technique. Otherwise just ship it."
+    ,
+    "bestPractices": [
+      "Pair `object-fit: cover`/`contain` with an explicit box ratio (`aspect-ratio: 16/9`) or width+height so layout reserves space and you avoid CLS.",
+      "Default content images to a real `<img object-fit:cover>` (accessible, responsive, lazy-loadable); reserve CSS `background-size: cover` for purely decorative imagery.",
+      "Always set `object-fit` whenever you pin both dimensions — never rely on the default `fill`, which distorts.",
+      "Use `object-position` to steer crops toward the subject, and escalate to `<picture>` for real art direction across breakpoints.",
+      "Combine `object-fit: cover` with `srcset`/`sizes` so devices download a right-sized file instead of a huge source scaled down.",
+      "Reach for `scale-down` (not `contain`) when you must never upscale small/native assets like icons or screenshots.",
+      "Add `display: block` to images in flow to drop the inline baseline gap that can leave a sliver under the box.",
+      "Set a background or placeholder color on `contain` boxes so the letterbox bars look intentional, not broken."
+    ],
+    "relatedConcepts": ["responsive-images", "backgrounds", "overflow", "box-model", "positioning", "units"],
+    "exercises": [
+      "Build a 5-cell row showing all `object-fit` values applied to the same wide image in identical square boxes, with a checkerboard background so you can see where each value leaves gaps.",
+      "Create a responsive card thumbnail using `aspect-ratio: 16/9` + `object-fit: cover` + `srcset`/`sizes`, and confirm in DevTools that the right-sized file downloads at different viewport widths.",
+      "Take a portrait box over a landscape photo and use `object-position` to keep the left, center, and right thirds — then add a tall subject and tune it so the subject is never cropped out.",
+      "Replace a legacy 'overflow:hidden wrapper + absolutely-positioned img' cover hack with a single `<img object-fit:cover>` and verify it renders identically.",
+      "Make a circular avatar: square box, `border-radius: 50%`, `object-fit: cover`, `object-position` to center the face — then break it on purpose by removing `object-fit` and explain the distortion.",
+      "Animate `object-position` from `0% 50%` to `100% 50%` over 8s on a `cover` hero to create a slow pan, and confirm in the Performance panel that it repaints without reflow."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive media card whose image area is a fixed 4:3 frame. The image must fill the frame with no distortion and no letterbox bars, must keep the top of the image visible (it's a building shot where the sky matters less than the roofline at top), and the whole thing must reserve its space before the image loads so there's no layout shift. Don't use a wrapper-overflow hack.",
+      "starterHtml": "<article class=\"card\">\n  <img class=\"card-img\" src=\"https://picsum.photos/id/1029/1200/900\" alt=\"Modern building\">\n  <div class=\"card-body\">\n    <h3>Skyline Tower</h3>\n    <p>Downtown - 42 floors</p>\n  </div>\n</article>",
+      "starterCss": ".card {\n  width: 300px;\n  border: 1px solid #ddd;\n  border-radius: 14px;\n  overflow: hidden;\n  font: 14px/1.4 system-ui, sans-serif;\n}\n.card-img {\n  width: 100%;\n  /* TODO: make a 4:3 frame, fill it without distortion,\n     keep the TOP of the image, and avoid layout shift */\n}\n.card-body { padding: 12px 14px; }\n.card-body h3 { margin: 0 0 4px; }\n.card-body p  { margin: 0; color: #666; }",
+      "solution": ".card {\n  width: 300px;\n  border: 1px solid #ddd;\n  border-radius: 14px;\n  overflow: hidden;\n  font: 14px/1.4 system-ui, sans-serif;\n}\n.card-img {\n  width: 100%;\n  aspect-ratio: 4 / 3;     /* fixed frame; reserves space pre-load */\n  height: auto;            /* height derives from the ratio */\n  display: block;          /* no inline baseline gap */\n  object-fit: cover;       /* fill the frame, no distortion */\n  object-position: 50% 0%; /* keep the TOP of the image */\n}\n.card-body { padding: 12px 14px; }\n.card-body h3 { margin: 0 0 4px; }\n.card-body p  { margin: 0; color: #666; }",
+      "hint": "Three properties do the three jobs: `aspect-ratio` makes (and reserves) the 4:3 frame, `object-fit: cover` fills it without distortion, and `object-position: 50% 0%` keeps the top under the crop."
+    },
+    "cheatSheet": [
+      {"item": "object-fit: cover", "note": "Fill box, crop overflow, no distortion — thumbnails/avatars/heroes."},
+      {"item": "object-fit: contain", "note": "Whole image fits, letterbox bars — logos/products/diagrams."},
+      {"item": "object-fit: fill", "note": "DEFAULT. Stretches to box, can distort. Usually not what you want."},
+      {"item": "object-fit: none", "note": "Intrinsic pixel size; crops if bigger, gaps if smaller."},
+      {"item": "object-fit: scale-down", "note": "contain but never upscale (= min of none/contain)."},
+      {"item": "object-position: 50% 0%", "note": "Same grammar as background-position; steers the crop/letterbox."},
+      {"item": "aspect-ratio: 16/9 + object-fit: cover", "note": "Modern thumbnail: defined ratio, no CLS, no distortion."},
+      {"item": "display: block on <img>", "note": "Removes inline baseline gap under sized images."},
+      {"item": "cover + srcset/sizes", "note": "Crop-to-fill AND ship a right-sized file — pair them."},
+      {"item": "Works on replaced elements only", "note": "img/video/canvas/svg/object — for <div> use background-size."}
+    ],
+    "summary": "- `object-fit` controls how a replaced element's content (img/video/etc.) fills its box; `object-position` slides that content inside the box.\n- `cover` = fill + crop (no distortion), `contain` = fit whole image + letterbox, `fill` (the default) = stretch and possibly distort, `none` = intrinsic size, `scale-down` = contain-without-upscaling.\n- The initial value is `fill`, which is why a stray width+height squashes images — always set `object-fit` when you size both dimensions.\n- It never changes the box; you define the box shape (best with `aspect-ratio`) and `object-fit` fits the media into it — all at paint time, so no reflow.\n- Prefer a real `<img object-fit:cover>` over a CSS background for content imagery (accessible, responsive, lazy-loadable); pair with `srcset`/`sizes` to avoid shipping oversized files.\n- Steer crops with `object-position`, escalate to `<picture>` for art direction, and it's Baseline-supported everywhere modern."
+  },
+  "demos": ["aspect-object"]
+}

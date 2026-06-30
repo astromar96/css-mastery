@@ -1,0 +1,167 @@
+{
+  "id": "grid-repeat",
+  "category": "grid",
+  "title": "repeat()",
+  "icon": "♻️",
+  "level": "intermediate",
+  "summary": "repeat() is the CSS Grid function that generates repetitive track lists — fixed counts, auto-fit/auto-fill, and responsive grids without media queries.",
+  "tags": ["grid", "repeat", "auto-fit", "auto-fill", "minmax", "responsive"],
+  "sections": {
+    "definition": "`repeat()` is a CSS function used inside `grid-template-columns` and `grid-template-rows` (and `grid-template-areas` track sizing) to write a repetitive list of tracks compactly. Instead of typing `1fr 1fr 1fr 1fr`, you write `repeat(4, 1fr)`. The first argument is *how many times*; the rest is the *track pattern* to stamp out.\n\nIt takes two forms of count. An **integer** gives a fixed number of tracks. The keywords **`auto-fill`** and **`auto-fit`** tell the browser to compute the count itself based on available space and the track size — this is what powers responsive grids with no media queries.\n\nThe second argument isn't limited to one track. You can repeat a *pattern*: `repeat(3, 100px 1fr)` produces six tracks (`100px 1fr 100px 1fr 100px 1fr`). You can also combine `repeat()` with explicit tracks: `200px repeat(3, 1fr) 200px`.\n\nUnder the hood `repeat()` is pure syntactic expansion (for integer counts) or a layout-time computation (for `auto-fill`/`auto-fit`). It produces the same *explicit grid* the long-hand would — line numbers, named lines, and `fr` distribution all behave identically to the expanded form."
+,
+    "whyItExists": "Before `repeat()`, the only way to declare a multi-column grid was to spell out every track: `grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr;`. That's error-prone, hard to read, and a nightmare to change — bumping a 12-column grid to 16 columns meant editing a long literal string. `repeat(12, 1fr)` reduces that to one edit of one number.\n\nThe deeper reason `auto-fill`/`auto-fit` exist is the *responsive card grid* problem. Pre-Grid, a fluid wrapping gallery required floats or flexbox plus a media query for every breakpoint (`@media (min-width: 600px) { .grid { columns: 2 } }`, etc.). You had to guess breakpoints and the layout never quite matched the real container width. `repeat(auto-fill, minmax(200px, 1fr))` expresses the *intent* directly: 'as many ~200px columns as fit, then stretch them to share the leftover space' — and the browser recomputes it continuously, no breakpoints required.\n\nSo `repeat()` exists for two jobs: ergonomics (don't repeat yourself in track lists) and intrinsic responsiveness (let the layout engine decide track count from available space)."
+,
+    "howItWorks": "Resolution happens during grid track sizing, which runs after the grid container's content-box width is known.\n\n- **Integer repeat** is expanded syntactically before sizing. `repeat(3, 1fr)` is literally rewritten to `1fr 1fr 1fr`. This means line numbers, `fr` units, and named lines all see the fully expanded list. It can be freely mixed with fixed tracks and other `repeat()` calls.\n- **`auto-fill` / `auto-fit`** are *auto-repetitions*. The browser computes the largest whole number of repetitions of the pattern that fit in the grid's free space, given the track sizes (after subtracting fixed tracks and gaps). Each repetition's tracks are sized at their *minimum* during the count, then the leftover is distributed.\n- The count is clamped to **at least 1**. If a single repetition doesn't fit, you still get one (it may overflow). Because the engine needs a definite size to divide, the auto-repeat pattern usually contains a fixed or `minmax()` lower bound; an indefinitely-sized pattern (e.g. pure `1fr`) under `auto-fill` collapses to a single track.\n- **`auto-fill` vs `auto-fit`**: both compute the same *count*. The difference is empty tracks. `auto-fill` *keeps* the empty leading/trailing tracks it created (they take space, shifting line numbers). `auto-fit` *collapses* empty tracks to 0 width and drops their gaps, so the populated items absorb all remaining space.\n- **Restrictions**: A single track list may contain at most one `auto-fill`/`auto-fit` repeat. An auto-repeat track list cannot contain `fr` units *outside* the repeat in a way that makes the free space indefinite, and intrinsic sizes (`min-content`/`max-content`) aren't allowed inside an auto-repeat pattern — only fixed sizes, percentages, and `minmax()` with a fixed minimum."
+,
+    "syntax": [
+      {
+        "caption": "Integer repeat — fixed track counts and repeated patterns",
+        "lang": "css",
+        "code": ".grid {\n  display: grid;\n\n  /* 4 equal columns */\n  grid-template-columns: repeat(4, 1fr);\n\n  /* repeat a multi-track pattern: 100px 1fr 100px 1fr 100px 1fr */\n  grid-template-columns: repeat(3, 100px 1fr);\n\n  /* mix fixed edges with a repeated middle */\n  grid-template-columns: 200px repeat(3, 1fr) 200px;\n\n  /* named lines repeat too: ...[col-start] 1fr [col-end] (x3) */\n  grid-template-columns: repeat(3, [col-start] 1fr [col-end]);\n}"
+      },
+      {
+        "caption": "Auto-repeat — responsive grid with no media queries",
+        "lang": "css",
+        "code": ".cards {\n  display: grid;\n  gap: 1rem;\n\n  /* As many >=200px columns as fit; stretch to fill the row. */\n  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));\n}\n\n.cards--fit {\n  display: grid;\n  gap: 1rem;\n\n  /* Same count, but empty tracks collapse so items fill the width. */\n  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));\n}\n\n/* Cap the column width so cards never get huge on wide screens. */\n.cards--capped {\n  grid-template-columns:\n    repeat(auto-fit, minmax(min(200px, 100%), 280px));\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "repeat(N, tracks)",
+        "values": "N = positive integer; tracks = one or more track sizes / named lines",
+        "description": "Fixed-count repetition. Expanded syntactically; can be combined with explicit tracks and other repeats in the same list."
+      },
+      {
+        "name": "auto-fill",
+        "values": "repeat(auto-fill, <track-pattern>)",
+        "description": "Creates as many tracks as fit; KEEPS empty tracks (they occupy space and advance line numbers). Use when you want a stable column structure."
+      },
+      {
+        "name": "auto-fit",
+        "values": "repeat(auto-fit, <track-pattern>)",
+        "description": "Computes the same count as auto-fill but COLLAPSES empty tracks to 0 (and drops their gaps), letting populated items stretch across the full width."
+      },
+      {
+        "name": "minmax(min, max)",
+        "values": "min = fixed/percentage/auto; max = fixed/percentage/fr/auto",
+        "description": "The usual partner inside auto-repeat: minmax(200px, 1fr) means 'at least 200px, grow to share extra space'. The min must be fixed/percentage in an auto-repeat."
+      },
+      {
+        "name": "min(Apx, 100%)",
+        "values": "CSS math function as the minmax minimum",
+        "description": "minmax(min(200px, 100%), 1fr) prevents overflow on viewports narrower than the min track — the column shrinks below 200px instead of spilling out."
+      },
+      {
+        "name": "[line-name]",
+        "values": "named grid lines inside the repeat pattern",
+        "description": "Line names repeat with the pattern, producing numbered same-name lines (e.g. col-start 1 / col-start 2) usable in grid-column."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "auto-fill vs auto-fit with 2 items in a container wide enough for 4 tracks",
+        "ascii": "Container width = 4 tracks fit. Only 2 items placed.\n\nrepeat(auto-fill, minmax(120px,1fr))  -- empty tracks KEPT\n+--------+--------+--------+--------+\n| item 1 | item 2 | (empty)| (empty)|\n+--------+--------+--------+--------+\n items stay 1fr-sized; trailing space held by tracks 3-4\n\nrepeat(auto-fit, minmax(120px,1fr))   -- empty tracks COLLAPSED\n+-----------------+-----------------+\n|     item 1      |     item 2      |\n+-----------------+-----------------+\n tracks 3-4 collapse to 0; items 1-2 stretch to fill row"
+      },
+      {
+        "caption": "Integer repeat expansion (what the engine actually sees)",
+        "ascii": "grid-template-columns: 200px repeat(3, 1fr) 200px;\n\n             expands to\n             v\n  200px   1fr     1fr     1fr   200px\n|-------|-------|-------|-------|-------|\n 1       2       3       4       5       6   <- line numbers\n fixed   ----- shared free space -----  fixed"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `repeat(3, 1fr)` mean, and how is it different from writing `1fr 1fr 1fr`?",
+        "a": "They are equivalent. `repeat(3, 1fr)` is shorthand that the browser expands to three `1fr` column tracks. `fr` is the *fraction unit*: after fixed sizes and gaps are subtracted, the remaining free space is split into fractions, so three `1fr` columns each get one-third of the leftover. The only practical difference is authoring ergonomics and maintainability — one number to change instead of a literal list. Line numbers, named lines, and `fr` distribution behave identically to the long-hand.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the difference between `auto-fill` and `auto-fit`. When would you pick each?",
+        "a": "Both compute the **same number** of tracks that fit in the container given the track size and gaps. The difference is how they treat *empty* tracks once items are placed.\n\n- **`auto-fill`** keeps the empty tracks it generated. They still occupy space and advance line numbers, so if you have 2 items in space for 4 columns, the two items stay at their `minmax` min/`1fr` size and the right half stays empty.\n- **`auto-fit`** collapses any empty track to `0` and drops its associated gap, so the populated items absorb all leftover space and stretch across the full width.\n\nPick **`auto-fit`** for the common 'fill the row, no awkward gaps' card gallery. Pick **`auto-fill`** when you want a consistent column rhythm regardless of item count — e.g. a dashboard where you don't want two items ballooning to full width, or where line numbers must stay stable for explicitly placed items.",
+        "level": "mid"
+      },
+      {
+        "q": "`repeat(auto-fit, minmax(200px, 1fr))` causes horizontal overflow on a 320px phone. Why, and how do you fix it without a media query?",
+        "a": "The `minmax` *minimum* is `200px` — a hard floor. If the grid's content box is, say, 280px (320px minus padding), one 200px track plus a gap can exceed it, and because the min can't shrink, the track overflows. The count is clamped to at least 1, so you can't get fewer than one full-width-min track.\n\nFix: make the minimum *adaptive* with `min()`:\n\n```css\ngrid-template-columns:\n  repeat(auto-fit, minmax(min(200px, 100%), 1fr));\n```\n\n`min(200px, 100%)` resolves to `200px` when there's room and to `100%` of the container when the container is narrower than 200px, so the track shrinks to fit instead of overflowing. This is the canonical 'RAM' pattern (Repeat, Auto, Minmax). Note: `100%` here is relative to the grid container, and gaps are *not* included in that percentage, so with large gaps you may want `min(200px, 100% - 1rem)` style math via `calc`/`min` to be precise.",
+        "level": "senior"
+      },
+      {
+        "q": "What are the rules and restrictions on auto-repeat track lists? Name as many constraints as you can.",
+        "a": "Auto-repeat (`auto-fill`/`auto-fit`) is more constrained than integer repeat because the browser must compute a count from a definite free space:\n\n1. **At most one** `auto-fill`/`auto-fit` per track list. You can't have two auto-repeats in the same `grid-template-columns`.\n2. The auto-repeat **pattern can't contain intrinsic sizes** — no `min-content`, `max-content`, or bare `auto` *as a track size*; you need fixed lengths, percentages, or `minmax()` whose **minimum is fixed/percentage** (a `1fr` or `auto` *maximum* inside `minmax` is fine).\n3. You **may** combine an auto-repeat with fixed/`fr`/`minmax` tracks *outside* the repeat (`100px repeat(auto-fit, 1fr) 100px`), and even with integer `repeat()`s — but the non-repeat part must keep the free space definite enough to compute a count.\n4. Count is **clamped to >= 1**: you always get at least one repetition even if it overflows.\n5. The count is computed from the **definite container size**; in an intrinsically-sized container (e.g. a grid sized to its content with no width), `auto-fill`/`auto-fit` resolves to **1** because there's no definite free space to divide.\n6. `auto-fit` collapsing affects **line numbers and gaps**, which matters if you place items by explicit line number.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "RAM responsive card grid (no media queries)",
+        "html": "<div class=\"cards\">\n  <div class=\"card\">Apollo</div>\n  <div class=\"card\">Borealis</div>\n  <div class=\"card\">Cygnus</div>\n  <div class=\"card\">Draco</div>\n  <div class=\"card\">Eridanus</div>\n</div>",
+        "css": ".cards {\n  display: grid;\n  gap: 1rem;\n  grid-template-columns:\n    repeat(auto-fit, minmax(min(180px, 100%), 1fr));\n  padding: 1rem;\n  background: #0f172a;\n}\n.card {\n  background: #38bdf8;\n  color: #0f172a;\n  font: 600 1rem/1 system-ui, sans-serif;\n  padding: 1.5rem;\n  border-radius: 12px;\n  display: grid;\n  place-items: center;\n}",
+        "explanation": "Resize the frame: the column count changes automatically with **zero media queries**. `auto-fit` makes the populated cards stretch to fill each row; `minmax(min(180px,100%), 1fr)` keeps cards at least 180px until the container is narrower than 180px, at which point `min(180px,100%)` becomes `100%` so a single card never overflows. This is the pattern to memorize."
+      },
+      {
+        "title": "auto-fill vs auto-fit side by side",
+        "html": "<p class=\"label\">auto-fill (empty tracks kept)</p>\n<div class=\"grid fill\">\n  <div>1</div><div>2</div>\n</div>\n<p class=\"label\">auto-fit (empty tracks collapse)</p>\n<div class=\"grid fit\">\n  <div>1</div><div>2</div>\n</div>",
+        "css": ".grid {\n  display: grid;\n  gap: .5rem;\n  margin-bottom: 1rem;\n}\n.fill { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }\n.fit  { grid-template-columns: repeat(auto-fit,  minmax(120px, 1fr)); }\n.grid > div {\n  background: #6366f1;\n  color: #fff;\n  padding: 1rem;\n  text-align: center;\n  border-radius: 8px;\n  font: 700 1rem system-ui, sans-serif;\n}\n.label { font: 600 .85rem system-ui, sans-serif; margin: 0 0 .25rem; }",
+        "explanation": "Both grids have only two items but enough width for more columns. With **`auto-fill`** the two boxes stay narrow (held at the `minmax` min) because the extra empty tracks still occupy the row. With **`auto-fit`** the empty tracks collapse to zero width and the two boxes stretch across the full container. Widen the frame and the contrast becomes obvious."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `repeat(auto-fit, minmax(200px, 1fr))` and getting horizontal scroll on small screens because the 200px minimum can't shrink.",
+        "fix": "Make the minimum adaptive: `repeat(auto-fit, minmax(min(200px, 100%), 1fr))`. `min(200px, 100%)` falls back to the container width when it's narrower than 200px, so the track shrinks instead of overflowing."
+      },
+      {
+        "mistake": "Expecting `auto-fit` to keep a fixed column rhythm with few items, then being surprised when two items each stretch to half the row.",
+        "fix": "If you want empty tracks preserved (stable structure / stable line numbers), use `auto-fill` instead. `auto-fit` is specifically for collapsing empties and filling the row."
+      },
+      {
+        "mistake": "Putting an intrinsic size inside an auto-repeat, e.g. `repeat(auto-fill, minmax(max-content, 1fr))` or `repeat(auto-fit, auto)`, and finding the declaration is invalid/ignored.",
+        "fix": "Auto-repeat patterns must use fixed lengths, percentages, or a `minmax()` with a fixed/percentage minimum. Replace `max-content`/`auto` minimums with a concrete value like `minmax(150px, 1fr)`."
+      },
+      {
+        "mistake": "Assuming `repeat(auto-fill, 1fr)` makes 'as many fr columns as fit' — it actually collapses to a single column.",
+        "fix": "A bare `1fr` (or any pure flexible/intrinsic size) gives no definite minimum for the engine to divide, so the count clamps to 1. Give the pattern a fixed lower bound: `repeat(auto-fill, minmax(120px, 1fr))`."
+      }
+    ],
+    "performance": "`repeat()` itself adds negligible cost — integer repeats are expanded once at parse/style time, and the resulting track list is the same data structure you'd write by hand. The relevant cost is grid **track sizing**, a layout-pass operation that runs whenever the grid container resizes, content changes intrinsic sizes, or properties that affect tracks change.\n\nAuto-repeat (`auto-fill`/`auto-fit`) requires the engine to compute a count from the container's definite size on each relevant layout. This is cheap for typical grids (tens to low-hundreds of tracks) but the cost scales with track *count* and item *count* — a grid auto-filling thousands of tiny tracks, or sizing many tracks to `max-content`, does more work per layout. Intrinsic maxes (`minmax(x, max-content)`) force the browser to measure content, which is pricier than fixed/`fr` sizing.\n\nThings to know: changing `grid-template-columns` triggers a full re-layout of the grid (reflow), not just a repaint. Animating track sizes is generally *not* composited and can be janky; prefer transforming the grid's children. To measure, use DevTools Performance panel and watch 'Layout'/'Recalculate Style' time, and the Grid overlay (Chrome/Firefox) to confirm the computed track count. In practice, `repeat(auto-fit, minmax(...))` on a normal page is a non-issue performance-wise; worry only at extreme scale or when combined with expensive intrinsic sizing."
+,
+    "browserCompat": "`repeat()`, `auto-fill`, `auto-fit`, and `minmax()` are part of CSS Grid Level 1 and have been **Baseline (widely available)** in every modern engine — Chrome, Edge, Firefox, and Safari (including iOS Safari) — for years. No vendor prefixes are needed today; the old `-ms-` IE grid syntax did *not* support `repeat()`/`auto-fit`/`auto-fill`, so if you must support legacy IE11 you need a non-grid fallback (and IE11 is well past end-of-life in 2026).\n\nThe `min()` / `max()` / `clamp()` math functions used in the RAM pattern are also Baseline across modern browsers, so `minmax(min(200px, 100%), 1fr)` is safe in production. \n\nMobile Safari quirks are minimal here; historically older iOS versions had grid intrinsic-sizing bugs, but auto-repeat with `minmax` and fixed/`fr` sizes is solid. As always, if you target very old devices, verify on caniuse and provide a flex or single-column fallback. A simple progressive-enhancement fallback: declare a one-column or flex layout first, then the grid; non-supporting engines ignore the grid declaration."
+,
+    "bestPractices": [
+      "Reach for the RAM pattern `repeat(auto-fit, minmax(min(SIZE, 100%), 1fr))` as your default responsive grid — it handles every viewport without a single media query.",
+      "Choose `auto-fit` to fill the row (collapse empties) and `auto-fill` to preserve column structure / stable line numbers; decide based on whether empty tracks should hold space.",
+      "Always guard the `minmax` minimum with `min(SIZE, 100%)` (or `calc`) so narrow containers don't overflow.",
+      "Use integer `repeat(N, ...)` for known layouts (12-column systems, fixed dashboards) — it's clearer and lets you change the count in one place.",
+      "Don't put `min-content`/`max-content`/bare `auto` inside an auto-repeat pattern; it's invalid. Use fixed lengths or `minmax()` with a fixed minimum.",
+      "Cap column growth on wide screens with a finite max (`minmax(220px, 320px)` or `1fr` with a `max-width` on items) so cards don't become absurdly wide.",
+      "When placing items by explicit line number, remember `auto-fit` collapses empty tracks and shifts lines — prefer `auto-fill` or named lines for predictable placement.",
+      "Provide a progressive fallback (single column / flex) before the grid declaration when supporting legacy engines that lack grid."
+    ],
+    "relatedConcepts": ["grid-container", "grid-template-columns", "minmax", "fr-unit", "grid-auto-flow", "grid-template-areas"],
+    "exercises": [
+      "Build a 12-column grid scaffold using `repeat(12, 1fr)` and place three items spanning 4, 4, and 4 columns respectively with `grid-column: span 4`.",
+      "Create a responsive product gallery with `repeat(auto-fit, minmax(220px, 1fr))`, then resize the window and count how the column number changes.",
+      "Take that same gallery and reduce the viewport to ~300px to reproduce horizontal overflow, then fix it with `min(220px, 100%)` and confirm the scrollbar disappears.",
+      "Make two grids with identical `minmax(140px, 1fr)` but one `auto-fill` and one `auto-fit`; put 2 items in each and explain in a comment why they render differently.",
+      "Use a repeated *pattern*: `grid-template-columns: repeat(3, 80px 1fr)` to build a 6-column 'label / value' form layout and verify the line count is 7.",
+      "Build a holy-grail-ish layout: `200px repeat(auto-fit, minmax(200px, 1fr)) 200px` with a fixed sidebar on each edge and a fluid auto-filling middle, then explain why the count is computed only from the middle's free space."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive image-card grid that shows as many ~200px columns as fit, stretches the cards to fill each row (no trailing empty space), and never causes horizontal overflow on a 280px-wide phone. No media queries allowed.",
+      "starterHtml": "<div class=\"gallery\">\n  <div class=\"card\">1</div>\n  <div class=\"card\">2</div>\n  <div class=\"card\">3</div>\n  <div class=\"card\">4</div>\n  <div class=\"card\">5</div>\n</div>",
+      "starterCss": ".gallery {\n  display: grid;\n  gap: 1rem;\n  /* TODO: responsive columns, fill the row, no overflow */\n  grid-template-columns: repeat(4, 200px);\n}\n.card {\n  background: #22c55e;\n  color: #052e16;\n  padding: 2rem;\n  border-radius: 10px;\n  display: grid;\n  place-items: center;\n  font: 700 1.25rem system-ui, sans-serif;\n}",
+      "solution": ".gallery {\n  display: grid;\n  gap: 1rem;\n  grid-template-columns:\n    repeat(auto-fit, minmax(min(200px, 100%), 1fr));\n}\n.card {\n  background: #22c55e;\n  color: #052e16;\n  padding: 2rem;\n  border-radius: 10px;\n  display: grid;\n  place-items: center;\n  font: 700 1.25rem system-ui, sans-serif;\n}",
+      "hint": "You need three pieces working together: `auto-fit` (collapse empties so cards fill the row), `minmax(_, 1fr)` (let them stretch), and `min(200px, 100%)` as the minimum (so the track shrinks below 200px on tiny screens instead of overflowing)."
+    },
+    "cheatSheet": [
+      {"item": "repeat(4, 1fr)", "note": "4 equal columns; same as 1fr 1fr 1fr 1fr"},
+      {"item": "repeat(3, 100px 1fr)", "note": "repeat a multi-track PATTERN -> 6 tracks"},
+      {"item": "200px repeat(3, 1fr) 200px", "note": "mix fixed edges with a repeated middle"},
+      {"item": "repeat(auto-fill, minmax(200px, 1fr))", "note": "as many cols as fit; KEEP empty tracks"},
+      {"item": "repeat(auto-fit, minmax(200px, 1fr))", "note": "as many cols as fit; COLLAPSE empty tracks"},
+      {"item": "repeat(auto-fit, minmax(min(200px,100%), 1fr))", "note": "RAM pattern; no overflow on tiny screens"},
+      {"item": "repeat(3, [c-start] 1fr [c-end])", "note": "named lines repeat with the pattern"},
+      {"item": "Restriction", "note": "max ONE auto-repeat per list; no min/max-content inside it; count >= 1"}
+    ],
+    "summary": "- `repeat(N, pattern)` is shorthand for a repetitive track list; integer counts expand syntactically and behave exactly like the long-hand.\n- `auto-fill` and `auto-fit` let the browser compute the column count from available space — responsive grids with **no media queries**.\n- Same count, different empties: `auto-fill` **keeps** empty tracks (stable structure), `auto-fit` **collapses** them (cards fill the row).\n- Memorize the RAM pattern: `repeat(auto-fit, minmax(min(SIZE, 100%), 1fr))` — responsive and overflow-safe.\n- Auto-repeat rules: at most one per list, no intrinsic sizes inside, count clamps to >= 1, and bare `1fr` collapses to a single track."
+  },
+  "demos": ["grid-playground"]
+}

@@ -1,0 +1,208 @@
+{
+  "id": "specificity-debugging",
+  "category": "debugging",
+  "title": "Specificity Debugging",
+  "icon": "🕵️",
+  "level": "advanced",
+  "summary": "Find why the wrong rule won: read DevTools strikethroughs, compute (a,b,c), and fix without !important.",
+  "tags": ["specificity", "debugging", "devtools", "cascade", "css", "important", "layers"],
+  "sections": {
+    "definition": "Specificity debugging is the discipline of figuring out *why a CSS declaration did or did not apply* when more than one rule targets the same element. The browser does not pick rules at random: for each property on each element it runs the **cascade**, and specificity is one of the tie-breakers. When your `color: red` is ignored, something else won the cascade for `color` on that element, and your job is to find exactly what.\n\nThe core model is the **(a, b, c)** specificity triple. `a` counts ID selectors, `b` counts classes / attribute selectors / pseudo-classes, and `c` counts type selectors and pseudo-elements. The universal selector `*`, the combinators `> + ~`, and `:where()` contribute **nothing**. You compare two selectors column by column, left to right; the first column that differs decides the winner, regardless of how large the later columns are. `(1,0,0)` beats `(0,99,0)`.\n\nIn 2026 the full priority order the browser walks for one property is: **origin & importance → cascade layers → specificity → source order**. Specificity sits in the middle. That means a debugging session is really *\"which of these stages already decided the winner before specificity even mattered?\"* An author `!important` rule, a later `@layer`, or a lower-priority layer can all override a more specific selector. Reading DevTools correctly tells you which stage fired.\n\nThe practical skill is fast triage: open the Styles pane, read the **struck-through** declarations top to bottom, identify the rule that is *not* struck through, and reconcile that with what you expected. Most \"my CSS doesn't work\" bugs are specificity, source order, or a typo'd selector — and DevTools shows you which in seconds once you know how to read it."
+    ,
+    "whyItExists": "Specificity exists because the cascade needs a *deterministic* tie-breaker. Without it, two rules setting `color` on the same element would be ambiguous and rendering would be non-reproducible. Specificity gives every selector a comparable weight so the result is always defined.\n\nThe debugging *practice* exists because real stylesheets are large, layered, and authored by many people and tools (frameworks, resets, design systems, third-party widgets). A button can be matched by a dozen rules from five files. **Before** you know how to debug specificity, the symptom is \"I added `.btn-danger { background: red }` and nothing happened, so I'll add `!important`.\" That escalates an arms race: the next person needs `!important` plus a higher specificity to override yours.\n\n**After** you can debug specificity, the workflow is: inspect the element, see that `.toolbar .btn { background: blue }` at `(0,2,0)` is beating your `.btn-danger` at `(0,1,0)`, and fix it the *right* way — match the specificity (`.toolbar .btn-danger`), restructure with a cascade layer, or lower the offending rule. You replace guesswork and `!important` with a precise edit.\n\nIt also exists to keep teams sane. A shared mental model — *read the strikethroughs, compute the triple, check the layer* — means anyone can take over a bug. Modern CSS added `:where()` (zero specificity) and `@layer` (specificity-independent ordering) specifically so design systems can ship low-specificity, easily-overridable defaults, which is the cure for the whole class of bugs this lesson is about."
+    ,
+    "howItWorks": "The browser computes specificity **per selector** at the moment it builds the CSSOM-matched rules for an element. For each declaration that matches, it stores: origin (user-agent / user / author), importance flag, the cascade layer it lives in, the computed `(a,b,c)` triple, and the source position (stylesheet order + rule order). When two declarations set the *same property*, the engine compares these in a fixed sequence and the loser is marked overridden.\n\nThe comparison order (highest priority last to win on ties is source order):\\n\\n1. **Origin + importance.** Transitions > author `!important` > user `!important` > UA `!important` > author normal > user normal > UA normal > animations sit at defined points. (Author `!important` beats author normal — this is why `!important` feels like a hammer.)\\n2. **Cascade layers.** Within the same origin/importance, an *unlayered* normal rule beats a *layered* normal rule; among layers, later-declared layers win. NOTE: for `!important`, the layer order is **reversed**.\\n3. **Specificity.** Compare `a`, then `b`, then `c`.\\n4. **Source order.** Last matching rule of equal everything wins.\n\nHow `(a,b,c)` is counted for a single selector: walk every compound and add. `#id` → a+1. `.class`, `[attr]`, `[attr=val]`, `:hover`, `:nth-child()` → b+1. `div`, `::before` → c+1. `:not(X)`, `:is(X)`, `:has(X)` contribute **the specificity of their most specific argument** (the list's max). `:where(X)` contributes **0** no matter what's inside. The universal `*` and combinators contribute 0. Inline `style=\"\"` is conceptually a fourth, highest column (often written as the `1,0,0,0` / `d` slot) and beats any selector; only `!important` overrides inline.\n\nDevTools surfaces all of this. In Chrome's **Styles** pane, rules are listed in *cascade order* — most specific / winning declarations near the top, inherited and UA rules at the bottom. A property that lost is rendered with a **strikethrough**. Hovering the selector text shows its computed specificity in newer Chrome builds. The **Computed** pane shows the final value plus a click-to-expand list of every rule that set that property, in priority order, with the winner highlighted. That Computed expander is the single fastest specificity-debugging tool: it answers \"who won and who did I beat?\" without manual counting."
+    ,
+    "syntax": [
+      {
+        "caption": "Counting (a,b,c) for common selectors",
+        "lang": "css",
+        "code": "/* (a, b, c)  a=IDs  b=classes/attrs/pseudo-classes  c=types/pseudo-elements */\n\n*                         { } /* (0,0,0)  universal + combinators = 0 */\nh1                        { } /* (0,0,1) */\nul li                     { } /* (0,0,2) */\n.card                     { } /* (0,1,0) */\n.card .title              { } /* (0,2,0) */\na[href^=\"https\"]          { } /* (0,2,0)  type + attr            */\n.nav > li:hover           { } /* (0,2,1)  class + pseudo + type   */\n#app                      { } /* (1,0,0)  one ID beats 99 classes */\n#app .btn.primary[disabled]{ } /* (1,3,0) */"
+      },
+      {
+        "caption": "Functional pseudo-classes change the math",
+        "lang": "css",
+        "code": "/* :is()/:not()/:has() take their MOST specific argument's weight */\n:is(h1, #huge)            { } /* (1,0,0)  because of #huge        */\n:not(.a, #b)              { } /* (1,0,0)  max of args, :not adds 0 */\narticle:has(.flag)        { } /* (0,1,1)  type + class inside :has */\n\n/* :where() is ALWAYS (0,0,0) -> the override-friendly escape hatch */\n:where(#app .deep .nesting .here) a { } /* (0,0,1) only the 'a' counts */\n\n/* Inline + !important sit OUTSIDE the (a,b,c) selector math */\n/* <div style=\"color:red\">  -> beats any selector for color   */\n.x { color: blue !important; } /* beats normal rules regardless of (a,b,c) */"
+      },
+      {
+        "caption": "DevTools console: read & compute specificity programmatically",
+        "lang": "js",
+        "code": "// List every author rule that targets an element, with its selector text.\nconst el = document.querySelector('.btn-danger');\nfor (const sheet of document.styleSheets) {\n  let rules; try { rules = sheet.cssRules; } catch { continue; } // skip CORS sheets\n  for (const r of rules) {\n    if (r.selectorText && el.matches(r.selectorText)) {\n      console.log(r.selectorText, '->', r.style.cssText);\n    }\n  }\n}\n// Then expand the Computed pane for 'background' to see who won."
+      }
+    ],
+    "properties": [
+      {
+        "name": "ID selector (#id)",
+        "values": "#app, #header",
+        "description": "Adds 1 to column a. One ID outweighs unlimited classes/types. The most common source of 'why can't I override this' bugs in legacy CSS."
+      },
+      {
+        "name": "Class / attribute / pseudo-class",
+        "values": ".btn, [disabled], :hover, :nth-child(2)",
+        "description": "Each adds 1 to column b. The everyday building block. Note attribute selectors count the same as classes, and pseudo-classes (except :where) too."
+      },
+      {
+        "name": "Type / pseudo-element",
+        "values": "div, h1, ::before, ::marker",
+        "description": "Each adds 1 to column c, the lowest weight. Easy to be out-specified, so type-only rules are good low-priority defaults."
+      },
+      {
+        "name": ":where()",
+        "values": ":where(.a, #b, div)",
+        "description": "Always contributes (0,0,0) regardless of contents. The key tool for shipping easily-overridable styles; wrap reset/design-system selectors in it."
+      },
+      {
+        "name": ":is() / :not() / :has()",
+        "values": ":is(h1, #x), :not(.a, #b), :has(> img)",
+        "description": "Contribute the specificity of their MOST specific argument. A stray #id inside :is()/:not() silently inflates specificity — a classic gotcha."
+      },
+      {
+        "name": "Inline style attribute",
+        "values": "style=\"color: red\"",
+        "description": "Sits above all selector specificity (conceptual d/1000s column). Only an author !important declaration can beat it."
+      },
+      {
+        "name": "!important",
+        "values": "color: red !important;",
+        "description": "Jumps the declaration to a higher origin tier, bypassing normal specificity entirely. Reverses cascade-layer order. Use as a last resort, not a fix."
+      },
+      {
+        "name": "@layer",
+        "values": "@layer base, theme, utilities;",
+        "description": "Resolves BEFORE specificity. A later layer beats an earlier one even if its selector is less specific — often the real reason a 'more specific' rule lost."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The (a,b,c) weight columns and how comparison short-circuits",
+        "ascii": "      a            b                    c\n  +-------+  +--------------+  +-------------------+\n  |  IDs  |  |  classes     |  |  types /          |\n  |       |  |  attrs       |  |  pseudo-elements  |\n  |       |  |  pseudo-cls  |  |                   |\n  +-------+  +--------------+  +-------------------+\n   high  <-----------------------------------> low\n\n  Compare 'a' first. Only on a TIE move to 'b', then 'c'.\n\n   #id .x .y .z      -> (1,3,0)   WINS\n   .a.b.c.d.e.f.g    -> (0,7,0)   loses  (1 > 0 in column a)\n\n   * and  > + ~  and :where()  all add 0.\n   inline style  ->  sits ABOVE the whole triple."
+      },
+      {
+        "caption": "Full cascade priority — specificity is only step 3",
+        "ascii": "  Two rules set the SAME property. Browser walks:\n\n  (1) ORIGIN + IMPORTANCE\n      author !important  >  author normal  >  UA normal ...\n          |  if same tier, go down\n          v\n  (2) CASCADE LAYERS\n      unlayered normal > later layer > earlier layer\n      (!important: layer order REVERSED)\n          |  if same layer\n          v\n  (3) SPECIFICITY   (a,b,c) compared column by column\n          |  if EXACTLY equal\n          v\n  (4) SOURCE ORDER  -> last matching rule wins"
+      },
+      {
+        "caption": "Chrome DevTools Styles pane — reading strikethroughs",
+        "ascii": "  +-- Styles ------------------------- [+] [:hov] ---+\n  | element.style { }                                |\n  |                                                  |\n  | .toolbar .btn {            app.css:42  (0,2,0)   |\n  |     background: #2563eb;   <-- WINNER (no line)  |\n  | }                                                |\n  |                                                  |\n  | .btn-danger {              app.css:88  (0,1,0)   |\n  |     b̶a̶c̶k̶g̶r̶o̶u̶n̶d̶:̶ ̶#̶d̶c̶2̶6̶2̶6̶;̶  <-- lost   |\n  |     color: #fff;          <-- this one applied   |\n  | }                                                |\n  |                                                  |\n  | button {                  user agent stylesheet  |\n  |     a̶p̶p̶e̶a̶r̶a̶n̶c̶e̶:̶ ̶a̶u̶t̶o̶;̶                  |\n  | }                                                |\n  +--------------------------------------------------+\n   Rules listed top=highest priority. Struck = overridden."
+      },
+      {
+        "caption": "Chrome DevTools Computed pane — expand a property to see all setters",
+        "ascii": "  +-- Computed -------- [ ] Show all -- filter:bg ---+\n  | v background-color   rgb(37, 99, 235)            |\n  |     +-- .toolbar .btn          app.css:42   ✓    |\n  |     |   background: #2563eb                      |\n  |     +-- .b̶t̶n̶-̶d̶a̶n̶g̶e̶r̶          app.css:88        |\n  |         b̶a̶c̶k̶g̶r̶o̶u̶n̶d̶:̶ ̶#̶d̶c̶2̶6̶2̶6̶           |\n  | > color               rgb(255, 255, 255)         |\n  | > appearance          auto                       |\n  +--------------------------------------------------+\n   The ✓ marks the winner; losers below are struck.\n   This is the fastest 'who beat me?' view."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "How do you read a Chrome DevTools Styles pane to find out why a property didn't apply?",
+        "a": "Inspect the element and look at the **Styles** pane on the right. Rules are listed in **cascade order**: the highest-priority matching rules at the top, then less specific author rules, then the user-agent stylesheet at the bottom. Any declaration that *lost* the cascade for its property is rendered with a **strikethrough**. So I scan for my property, find the version that is struck through (mine, that lost), then look *above* it for the non-struck rule that won — its selector and source file tell me exactly what to fight.\\n\\nFor a second opinion I switch to the **Computed** pane, filter for the property, and expand it: it lists *every* rule that set that property in priority order with a checkmark on the winner and strikethroughs on the rest, plus the source location. That single expander answers 'who won and who did I beat' without manually counting specificity.",
+        "level": "junior"
+      },
+      {
+        "q": "Compute the specificity of `#main .list li.active a:hover` and of `:is(.list, #x) a`. Which wins?",
+        "a": "First selector, walk it: `#main` → a+1; `.list` → b+1; `li` → c+1; `.active` → b+1; `a` → c+1; `:hover` → b+1. Total **(1,3,2)**.\\n\\nSecond: `:is(.list, #x)` takes the **most specific argument**, which is `#x` → (1,0,0); then `a` → c+1. Total **(1,0,1)**.\\n\\nCompare column a: tie (1 = 1). Column b: 3 vs 0 → the first selector wins. So `#main .list li.active a:hover` applies. The teaching point: `:is()` quietly imported `#x`'s ID weight, which can make a deceptively simple-looking selector much heavier than it reads. If I'd wanted the `:is()` rule to stay overridable I'd have used `:where()` instead, giving (0,0,1).",
+        "level": "mid"
+      },
+      {
+        "q": "A rule with HIGHER specificity is being overridden by one with LOWER specificity. Give every mechanism that can cause this and how you'd confirm each in DevTools.",
+        "a": "Specificity is only step 3 of the cascade, so several things outrank it:\\n\\n1. **`!important`** on the lower-specificity rule. It jumps to the author-important tier above all normal declarations. Confirm: in Styles the winning declaration shows the `!important` flag; the Computed expander puts it on top.\\n2. **Cascade layers.** Layers resolve *before* specificity. An unlayered rule beats any layered rule; a later `@layer` beats an earlier one regardless of specificity. Confirm: DevTools shows a `@layer name` annotation in the rule header; check declaration order of `@layer` statements.\\n3. **Origin/importance ordering** generally — e.g. a user `!important` or a transition/animation value can win. Confirm: the rule shows as coming from a different origin, or the value is animated.\\n4. **Inline styles** (`element.style`) beat selectors. Confirm: top entry in Styles is `element.style`.\\n5. **The 'more specific' rule doesn't actually match** the element (typo, wrong combinator, element not in expected state). Confirm: it would appear under the **Filter → 'Show inherited' is off** and not be listed at all, or appear greyed; `$0.matches('sel')` in the console returns false.\\n6. **`all: revert` / `unset`** or a reset later in source resetting the property.\\n\\nMy workflow: open Computed, expand the property, read the ordered list top-to-bottom — the annotations (layer name, !important, origin) tell me which mechanism fired, not just that I lost.",
+        "level": "senior"
+      },
+      {
+        "q": "You inherit a 200k-line stylesheet riddled with `#id` selectors and `!important`. Design a strategy to make it overridable again without rewriting everything at once.",
+        "a": "I'd attack it with **cascade layers** because they let me reorder priority *without* touching specificity. Concretely:\\n\\n1. Wrap the legacy stylesheet in a low-priority layer: `@layer legacy { ...existing... }`. Declare my layer order once at the top: `@layer legacy, theme, components, utilities;`. Now anything I write *unlayered* or in a later layer beats the legacy rules regardless of their `#id` weight — because layer ordering precedes specificity. This neutralizes the ID-soup problem for normal declarations instantly.\\n2. The leftover hard cases are legacy `!important` rules, since `!important` reverses layer order and still outranks normal declarations. I triage those: for each, either remove the `!important` at the source (best), or, where I can't yet, match it with a more specific *or* `!important` rule in a later-priority context. I track these in a 'specificity debt' list.\\n3. Going forward, new styles ship in `:where()`-wrapped or layered selectors so they're low-specificity by default and easy to override.\\n4. I verify each migration in DevTools' Computed pane and with visual regression tests, because reordering the cascade can surface previously-masked bugs.\\n\\nThe key insight is that layers convert an unwinnable specificity arms race into a *declaration-order* problem, which is tractable and incremental.",
+        "level": "senior"
+      },
+      {
+        "q": "What's the difference between `:is()`, `:where()`, and `:not()` for specificity, and when does each matter in debugging?",
+        "a": "`:where()` always contributes **(0,0,0)** — its contents are free. `:is()` and `:not()` contribute the **specificity of their most specific argument** (and `:not()`/`:is()` themselves add nothing extra). `:has()` behaves like `:is()` for its arguments too.\\n\\nIn debugging, the trap is `:is()`/`:not()` smuggling in an ID. `:is(a, #foo)` is (1,0,0) even though you wrote it to target links — so a rule that *looks* lightweight is actually heavier than your `.class` override, and you can't figure out why your override fails until you expand the selector. `:where()` is the deliberate fix: design systems wrap defaults in `:where(...)` so consumers can override with a single class. When I see a rule winning that I can't explain, checking whether a functional pseudo-class inflated the count is on my checklist — and rewriting an over-specific internal selector with `:where()` is often the cleanest fix.",
+        "level": "mid"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Class override silently losing to a descendant selector",
+        "html": "<div class=\"toolbar\">\n  <button class=\"btn btn-danger\">Delete</button>\n</div>",
+        "css": ".toolbar .btn { background: #2563eb; } /* (0,2,0) */\n.btn-danger    { background: #dc2626; } /* (0,1,0) — loses! */\n\n/* Fix A: match the context (recommended, stays explicit) */\n.toolbar .btn-danger { background: #dc2626; } /* (0,2,0), later -> wins */\n\n/* Fix B: keep the danger rule context-free using a layer */\n@layer base, variants;\n@layer base     { .toolbar .btn { background: #2563eb; } }\n@layer variants { .btn-danger   { background: #dc2626; } } /* layer wins */",
+        "explanation": "The classic descendant-vs-single-class miss. `.toolbar .btn` is `(0,2,0)`; `.btn-danger` is only `(0,1,0)`, so the blue background wins even though the danger rule comes later — source order never gets consulted because specificity already decided.\\n\\n**Debugging it:** inspect the button, see `background: #dc2626` struck through under `.btn-danger`, and the live blue under `.toolbar .btn`. The (0,2,0) vs (0,1,0) annotation makes the cause obvious.\\n\\n**Fix A** matches the descendant context so both are (0,2,0) and source order finally breaks the tie in danger's favor. **Fix B** sidesteps specificity entirely: in the `variants` layer the danger rule wins because `variants` is declared after `base`, regardless of its lower specificity. Layers are the more scalable answer when many variants exist."
+      },
+      {
+        "title": "Untangling !important + inline + layers with the Computed pane",
+        "html": "<a id=\"cta\" class=\"link\" style=\"color: orange\" href=\"#\">Buy</a>",
+        "css": "@layer theme, overrides;\n@layer theme     { #cta { color: navy; } }          /* (1,0,0) layered */\n@layer overrides { .link { color: teal !important; } } /* important */\na.link { color: green; }                              /* (0,1,1) unlayered */",
+        "explanation": "Four declarations fight for `color` on one element. Reasoning through the cascade order:\\n\\n1. **Importance/origin first.** `.link { color: teal !important }` is the only `!important` author rule, so it wins outright — *before* specificity or inline are even considered. Result: **teal**.\\n2. Without that `!important`, the inline `style=\"color: orange\"` would win (inline beats all selectors).\\n3. Without inline, the *unlayered* `a.link { color: green }` would beat both layered rules, because unlayered normal declarations outrank layered ones.\\n4. The `#cta` (1,0,0) rule, despite the highest selector specificity, is near the *bottom* of the priority list here because it's layered and not important.\\n\\nIn DevTools you'd expand `color` in the **Computed** pane and read the ordered list: teal (with the !important flag) on top and checked, orange/green/navy struck below. This example is the whole point of specificity debugging — selector weight is frequently *not* the deciding factor, and the Computed expander shows the true order at a glance."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming the most specific selector always wins, then being baffled when it loses.",
+        "fix": "Remember specificity is step 3 of 4. Check origin/importance and cascade layers first. Expand the property in the Computed pane to see the *real* priority order and any !important / @layer annotations."
+      },
+      {
+        "mistake": "Reaching for !important to win a fight you could win by matching specificity.",
+        "fix": "Inspect the winning rule's specificity in DevTools and match or barely exceed it (e.g. add the parent context). Reserve !important for true exceptions like utility classes — and even then prefer cascade layers."
+      },
+      {
+        "mistake": "Forgetting that :is()/:not()/:has() inherit their most specific argument's weight.",
+        "fix": "Audit functional pseudo-classes for stray IDs/heavy args. If a default should stay overridable, wrap it in :where(), which is always (0,0,0)."
+      },
+      {
+        "mistake": "Counting an ID-heavy selector as 'lots of classes' — e.g. thinking (0,5,0) can beat (1,0,0).",
+        "fix": "Columns never carry over. One ID beats any number of classes. Compare column a first; only on a tie move to b. Use the specificity-calculator demo to verify."
+      },
+      {
+        "mistake": "Editing CSS blindly and refreshing instead of inspecting which rule actually applied.",
+        "fix": "Always inspect first. The struck-through declarations in the Styles pane and the Computed expander tell you the winner's selector and source line before you change anything."
+      },
+      {
+        "mistake": "Mistaking a non-matching selector for a specificity problem (typo, wrong combinator, wrong state).",
+        "fix": "Confirm the rule even matches: in the console run $0.matches('your selector'). If false it's not specificity — fix the selector. Toggle :hov in DevTools to test stateful selectors."
+      }
+    ],
+    "performance": "Specificity itself has a negligible *runtime* cost — selector matching is dominated by how expensive each selector is to evaluate, not by its `(a,b,c)` weight. However, specificity *debt* has real second-order performance and maintenance costs.\\n\\nDeeply nested, ID-anchored, descendant-heavy selectors (`#app .a .b .c .d span`) are both high-specificity *and* slower to match because the engine evaluates them right-to-left and may walk many ancestors. They also bloat the CSSOM and make every override require an even heavier selector, which compounds. Flat, low-specificity selectors (single class, or `:where()`-wrapped) match faster and keep the stylesheet small.\\n\\nDuring debugging, the practical perf tip is to use DevTools efficiently rather than reload-spamming. Toggling a declaration's checkbox in the Styles pane triggers only a **recalc style** (and a reflow/repaint if it's a layout/paint property) for the affected subtree — far cheaper than a full reload. The **Performance** panel's *Recalculate Style* events show how much time selector matching costs; if that spikes, over-broad or over-specific selectors are a likely culprit. Cascade layers add **zero** runtime overhead — they're resolved at cascade time — so refactoring an arms race into layers improves maintainability without a perf penalty."
+    ,
+    "browserCompat": "The specificity algorithm and `!important` are universal and have been since the earliest CSS — no compatibility concerns. The modern debugging-relevant features:\\n\\n- **`:where()` / `:is()`** — Baseline, widely available in all current Chrome, Edge, Firefox, and Safari. `:where()` zero-specificity behaviour is reliable everywhere you'd ship in 2026.\\n- **`:has()`** — Baseline since late 2023 across Chromium, Firefox, and Safari; safe to rely on, including its specificity-of-most-specific-argument behaviour.\\n- **`@layer` (cascade layers)** — Baseline since 2022, supported in all current evergreen browsers. The reversed `!important` layer ordering is implemented consistently. Only ancient/non-evergreen engines lack it; for those a layered stylesheet's rules are simply ignored, so provide a fallback if you must support them.\\n\\n**DevTools specifics:** Chrome/Edge DevTools show per-rule specificity on selector hover and a full priority-ordered Computed expander; Firefox's Inspector shows strikethroughs and an Inactive-CSS hint (it explains *why* a property has no effect, e.g. 'display: inline so width is ignored') which is excellent for ruling out non-specificity causes. Safari's Web Inspector also shows overridden declarations struck through. All three reliably display `@layer` and `!important` annotations in current versions."
+    ,
+    "bestPractices": [
+      "Inspect before you edit: read the Styles strikethroughs and expand the property in the Computed pane to identify the true winner and its source line.",
+      "Keep author specificity flat and low — prefer single classes; reserve IDs for JS hooks and fragment anchors, not styling.",
+      "Wrap design-system and reset selectors in :where() so consumers can override with one class.",
+      "Use @layer to manage priority by intent (reset < base < components < utilities) instead of escalating selector weight.",
+      "Treat !important as a smell. If you need it, document why; prefer matching specificity or a later layer.",
+      "Audit :is()/:not()/:has() for accidental ID inflation; use :where() when the rule must stay overridable.",
+      "When a 'more specific' rule loses, check the cascade in order: importance, then layers, then specificity, then source order — don't assume.",
+      "Verify a confusing selector actually matches with $0.matches('selector') in the console before blaming specificity."
+    ],
+    "relatedConcepts": ["specificity", "cascade", "cascade-layers", "selectors", "inheritance", "devtools", "cssom"],
+    "exercises": [
+      "Given `nav#top ul li.active a` and `.menu a.current`, compute both triples by hand, then verify each with the specificity-calculator demo. State which wins and why.",
+      "In DevTools, find an element where your style is struck through. Without using !important, make it win by editing only the selector. Screenshot the before/after Styles pane.",
+      "Take three conflicting `color` rules (one inline, one !important, one #id) on a single element and predict the rendered color before opening the Computed pane to check. Explain any surprise.",
+      "Refactor an ID-and-descendant selector (#app .card .title) into a flat class while keeping the same visual result and lowering specificity. Confirm with the Computed pane.",
+      "Wrap a reset rule in :where() and demonstrate that a later single-class rule now overrides it where it previously couldn't.",
+      "Build a tiny @layer base, components example where a (0,1,0) component rule overrides a (1,0,0) base rule, and explain in one sentence why layers beat specificity here."
+    ],
+    "miniChallenge": {
+      "prompt": "The 'Save' button must render with a green background, but it's showing blue. You may NOT add !important and you may NOT change the HTML. Fix the CSS so the green rule wins, and keep the fix scalable (imagine many button variants). Explain in a comment which cascade stage your fix exploits.",
+      "starterHtml": "<div class=\"toolbar\">\n  <button class=\"btn btn-save\">Save</button>\n  <button class=\"btn\">Cancel</button>\n</div>",
+      "starterCss": ".toolbar .btn { background: #2563eb; color: #fff; } /* (0,2,0) */\n.btn-save     { background: #16a34a; }              /* (0,1,0) loses */",
+      "solution": "/* Option 1 — cascade LAYERS (scales best): layer order beats specificity */\n@layer base, variants;\n@layer base {\n  .toolbar .btn { background: #2563eb; color: #fff; }\n}\n@layer variants {\n  .btn-save { background: #16a34a; } /* later layer wins regardless of (0,1,0) */\n}\n/* Fix exploits STAGE 2: cascade layers resolve before specificity. */\n\n/* Option 2 — match specificity in the same context (simple, explicit) */\n.toolbar .btn { background: #2563eb; color: #fff; }\n.toolbar .btn-save { background: #16a34a; } /* (0,2,0), later -> wins on source order */",
+      "hint": "Specificity is only step 3 of the cascade. Either raise the green rule to the same (a,b,c) as the blue one so source order breaks the tie, OR put it in a later @layer so layer ordering decides before specificity is ever compared. Inspect the button and expand 'background' in the Computed pane to confirm the winner flipped."
+    },
+    "cheatSheet": [
+      {"item": "(a, b, c)", "note": "a=IDs, b=classes/attrs/pseudo-classes, c=types/pseudo-elements. Compare a, then b, then c."},
+      {"item": "Columns don't carry", "note": "(1,0,0) > (0,99,0). One ID beats any number of classes."},
+      {"item": "Zero-weight", "note": "* , > + ~ , and :where() all add nothing."},
+      {"item": ":is/:not/:has", "note": "Take the specificity of their MOST specific argument."},
+      {"item": ":where()", "note": "Always (0,0,0) — the override-friendly escape hatch."},
+      {"item": "Inline style", "note": "Beats all selectors; only !important overrides it."},
+      {"item": "!important", "note": "Jumps origin tier; bypasses normal specificity; reverses layer order."},
+      {"item": "@layer", "note": "Resolves BEFORE specificity. Later layer wins; unlayered beats layered."},
+      {"item": "Cascade order", "note": "origin/importance -> layers -> specificity -> source order."},
+      {"item": "DevTools Styles", "note": "Top = highest priority. Strikethrough = that declaration lost."},
+      {"item": "DevTools Computed", "note": "Expand a property -> ordered list of all setters, checkmark = winner."},
+      {"item": "Does it even match?", "note": "$0.matches('selector') in console — false means it's not a specificity bug."},
+      {"item": "Firefox Inactive CSS", "note": "Greys a property and explains why it has no effect (rules out non-specificity causes)."}
+    ],
+    "summary": "- **Specificity is one tie-breaker, not the whole cascade.** Order is origin/importance → cascade layers → specificity → source order; check them in that order when debugging.\\n- **(a,b,c):** a=IDs, b=classes/attrs/pseudo-classes, c=types/pseudo-elements; compare column by column and columns never carry. `*`, combinators, and `:where()` are free.\\n- **Functional pseudo-classes bite:** `:is()/:not()/:has()` inherit their most specific argument; a stray `#id` inflates weight. Use `:where()` to stay overridable.\\n- **DevTools is the debugger:** read strikethroughs in the Styles pane, and expand the property in the Computed pane to see the true priority-ordered winner with @layer/!important annotations.\\n- **Fix the right way:** match specificity or use `@layer`, not `!important`. Layers turn an unwinnable specificity arms race into a tractable declaration-order problem."
+  },
+  "demos": ["specificity-calculator"]
+}

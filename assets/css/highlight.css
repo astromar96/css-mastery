@@ -1,0 +1,30 @@
+/* Token theme for the built-in highlighter (app.js → hl()) */
+.tok-comment { color: var(--muted-solid); font-style: italic; }
+.tok-sel     { color: #e0a44f; }   /* css selectors */
+.tok-prop    { color: var(--accent); }
+.tok-val     { color: #46c882; }
+.tok-num     { color: #d98e6a; }
+.tok-unit    { color: #d98e6a; }
+.tok-str     { color: #c98ae0; }
+.tok-at      { color: #ff6a9e; font-weight: 600; }   /* @media, @keyframes */
+.tok-fn      { color: #59b6ec; }    /* rgb(), calc() */
+.tok-punc    { color: var(--text-2); }
+.tok-imp     { color: #ff6a5e; font-weight: 700; }   /* !important */
+
+/* html */
+.tok-tag     { color: #ff6a9e; }
+.tok-attr    { color: #e0a44f; }
+.tok-bracket { color: var(--muted-solid); }
+
+/* js */
+.tok-key     { color: #ff6a9e; }
+.tok-bool    { color: #d98e6a; }
+
+[data-theme="light"] .tok-sel  { color: #9a6212; }
+[data-theme="light"] .tok-val  { color: #1f8a4c; }
+[data-theme="light"] .tok-str  { color: #9333c4; }
+[data-theme="light"] .tok-at   { color: #d6286e; }
+[data-theme="light"] .tok-tag  { color: #d6286e; }
+[data-theme="light"] .tok-fn   { color: #1a73b8; }
+[data-theme="light"] .tok-num,
+[data-theme="light"] .tok-unit { color: #b45a26; }

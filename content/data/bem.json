@@ -1,0 +1,186 @@
+{
+  "id": "bem",
+  "category": "architecture",
+  "title": "BEM",
+  "icon": "🧱",
+  "level": "intermediate",
+  "summary": "A flat, low-specificity class naming convention — Block__Element--Modifier — that makes CSS scalable, predictable, and grep-able.",
+  "tags": ["bem", "naming-convention", "css-architecture", "specificity", "scalability", "maintainability", "methodology"],
+  "sections": {
+    "definition": "BEM stands for **Block, Element, Modifier** — a naming *convention* for CSS classes (not a tool, library, or compiler). You encode a component's structure directly into class names so the markup tells you exactly what each class is and where it belongs.\n\nThe canonical syntax is `block__element--modifier`:\n\n- **Block** — a standalone, reusable component. `card`, `menu`, `button`, `search-form`.\n- **Element** — a part of a block that has no meaning on its own, joined with two underscores. `card__title`, `menu__item`, `search-form__input`.\n- **Modifier** — a flag that changes appearance or state, joined with two dashes. `button--primary`, `menu__item--active`, `card--featured`.\n\nThe whole point is that every styling class is a **single, flat class selector** (`.card__title`, specificity 0-1-0) instead of a descendant chain (`.card .header h2`, specificity 0-1-1 and brittle). Reading `<button class=\"button button--primary\">` tells you the block, the variant, and nothing hidden. BEM trades verbose class names for predictability — and at scale that trade is almost always worth it.",
+    "whyItExists": "Before conventions like BEM, large CSS codebases drifted into the same failure mode: deeply nested, location-dependent selectors. You'd write `.sidebar .widget ul li a.active` to win a specificity war, and now that rule is welded to one exact DOM shape. Move the markup, reuse the widget elsewhere, or try to override one thing, and it breaks. Every new feature added a more specific selector, specificity crept upward, and eventually someone reached for `!important` just to ship.\n\nThe core problems were: **global scope** (every selector can hit any element on the page), **specificity wars** (overrides require ever-higher specificity), **location coupling** (`.sidebar a` only works in the sidebar), and **fear of deletion** (nobody knows what a selector touches, so dead CSS accumulates forever).\n\nBEM (popularized by Yandex around 2010) solves these with discipline, not technology. **Before:** `.nav ul li a { } .nav ul li a:hover { } .nav .current a { }` — nested, fragile, hard to override. **After:** `.nav__link { } .nav__link:hover { } .nav__link--current { }` — flat, self-documenting, equal specificity so the cascade order (source order) does the work. Because names are unique and descriptive, classes are also trivially **grep-able**: search `nav__link` and you find every use in HTML, CSS, and JS. The cost is longer class names; the benefit is a stylesheet you can reason about, extend, and delete from without fear.",
+    "howItWorks": "BEM has no runtime. It works purely through how the CSS cascade and specificity algorithm treat class selectors, so understanding *why* it scales means understanding the mechanics it deliberately exploits.\n\n1. **Flat, equal specificity.** Every BEM rule is a single class selector with specificity `(0,1,0)`. When two rules have equal specificity, the cascade falls back to **source order** — the later rule wins. BEM leans on this entirely: a modifier (`.button--primary`) is written *after* the base (`.button`) in the stylesheet, so it wins without needing higher specificity. No descendant combinators, no IDs, no `!important`.\n\n2. **No specificity creep.** Because you never nest (`.card .card__title` is an anti-pattern in BEM — you'd just write `.card__title`), specificity stays pinned at one class everywhere. Overrides are always possible with another single class. This keeps the cascade legible: the winner is predictable from source order alone.\n\n3. **Pseudo-global namespacing.** The `block__element` prefix makes class names statistically unique across the whole codebase. There's no real scoping (it's still global CSS), but `card__title` won't collide with `modal__title`, so you get the *practical* benefit of scoping with zero tooling. This is what CSS Modules and scoped styles later automated.\n\n4. **State via modifier classes, toggled in JS.** Dynamic state is a class you add/remove: `el.classList.toggle('menu__item--active')`. The CSS for `.menu__item--active` already exists statically; JS only flips the class. This separates structure (CSS) from behavior (JS).\n\n5. **Mixes, not nesting.** To combine behaviors you put multiple block/element classes on one node (a 'mix'): `<div class=\"card search-result\">`. Each contributes its own flat rules. You compose by adding classes, never by deepening selectors.\n\nThe net effect: the browser's style resolution stays in the cheapest, most predictable regime — class matching, equal specificity, source-order tiebreak — which is also the easiest for humans to predict.",
+    "syntax": [
+      {
+        "caption": "Block, Element, Modifier — the canonical naming pattern",
+        "lang": "css",
+        "code": "/* BLOCK: a standalone, reusable component */\n.card { }\n\n/* ELEMENT: a part of the block, joined with __ (two underscores) */\n.card__title { }\n.card__body { }\n.card__footer { }\n\n/* MODIFIER: a variant/state, joined with -- (two dashes) */\n.card--featured { }          /* modifies the block */\n.card__title--large { }      /* modifies an element */\n\n/* Modifier styles go AFTER the base so source order wins\n   (equal specificity, later rule applies) */\n.button { background: #e5e7eb; color: #111; }\n.button--primary { background: #6d28d9; color: #fff; }"
+      },
+      {
+        "caption": "The matching HTML — base class + modifier class together",
+        "lang": "html",
+        "code": "<article class=\"card card--featured\">\n  <h2 class=\"card__title card__title--large\">Title</h2>\n  <p class=\"card__body\">Body text...</p>\n  <footer class=\"card__footer\">\n    <button class=\"button button--primary\">Buy</button>\n    <button class=\"button\">Cancel</button>\n  </footer>\n</article>\n\n<!-- A 'mix': two blocks on one node compose flat rules -->\n<div class=\"card search-result\">...</div>"
+      },
+      {
+        "caption": "Toggling state and generating BEM names from JS",
+        "lang": "js",
+        "code": "// State is a modifier class flipped at runtime; CSS already exists\nconst item = document.querySelector('.menu__item');\nitem.classList.toggle('menu__item--active');\n\n// A tiny helper to build BEM names safely (block, element, modifier)\nconst bem = (block, element, modifier) => {\n  let cls = block;\n  if (element) cls += `__${element}`;\n  if (modifier) cls += `--${modifier}`;\n  return cls;\n};\nbem('card', 'title', 'large'); // 'card__title--large'\n\n// Build the two-class string (base + modifier) most components need\nconst withMod = (base, ...mods) =>\n  [base, ...mods.map((m) => `${base}--${m}`)].join(' ');\nwithMod('button', 'primary', 'lg'); // 'button button--primary button--lg'"
+      }
+    ],
+    "properties": [
+      {
+        "name": "Block",
+        "values": "lowercase, hyphenated: `search-form`, `menu`, `card`",
+        "description": "A standalone, reusable, context-independent component. Names the thing, not its look or location. Carries no positioning/margins that assume a parent — those belong to the mix or parent's element."
+      },
+      {
+        "name": "Element (`__`)",
+        "values": "`block__element`: `card__title`, `menu__item`",
+        "description": "A constituent part that only makes sense inside its block. Joined with two underscores. Never nest element names (`block__a__b` is wrong) — keep the chain flat even when the DOM is deep."
+      },
+      {
+        "name": "Modifier (`--`)",
+        "values": "`block--mod` / `block__el--mod`: `button--primary`, `menu__item--active`",
+        "description": "A flag for a variant or state. Joined with two dashes. Key-value form is allowed: `card--theme-dark`. Always applied ALONGSIDE the base class, never instead of it."
+      },
+      {
+        "name": "Mix",
+        "values": "multiple classes on one node: `class=\"card search-result\"`",
+        "description": "Composition technique: place several blocks/elements on one element so each contributes flat rules. Replaces nesting and Sass `@extend` for combining behaviors without raising specificity."
+      },
+      {
+        "name": "Specificity (per rule)",
+        "values": "always `(0,1,0)` — one class",
+        "description": "Every BEM styling selector is a single class. Equal specificity everywhere means the cascade resolves by source order, which is why modifiers must come after bases in the file."
+      },
+      {
+        "name": "Separators",
+        "values": "`__` element, `--` modifier (two-dash / two-underscore is canonical)",
+        "description": "The 'Two Dashes' style. Alternatives exist (camelCase elements, single-dash) but the double separators visually distinguish block-name hyphens from BEM joins: `search-form__input--big`."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Anatomy of a BEM class name",
+        "ascii": "   block__element--modifier\n   │    │ │     │ │\n   │    │ │     │ └─ modifier: a variant or state\n   │    │ │     └─── '--' joins the modifier\n   │    │ └───────── element: a part of the block\n   │    └─────────── '__' joins the element\n   └─────────────── block: the standalone component\n\n   .card__title--large   →  specificity (0,1,0)"
+      },
+      {
+        "caption": "Nested-selector CSS vs flat BEM (specificity stays flat)",
+        "ascii": "  TRADITIONAL (specificity climbs, location-coupled)\n  .sidebar .widget ul li a.active   (0,4,2)  ✖ brittle\n  .sidebar .widget h3               (0,2,1)\n  └─ override war → reach for !important\n\n  BEM (every rule one class, source order decides)\n  .widget__link              (0,1,0)\n  .widget__link--active      (0,1,0)  ← later → wins\n  .widget__title             (0,1,0)\n  └─ override = just add another single class ✓"
+      },
+      {
+        "caption": "Block / Element / Modifier mapped onto a card component",
+        "ascii": "  ┌─ .card  .card--featured ────────────┐  ← BLOCK (+MODIFIER)\n  │  ┌─ .card__title ────────────────┐ │  ← ELEMENT\n  │  │  Featured Product            │ │\n  │  └──────────────────────────┘ │\n  │  ┌─ .card__body ───────────────┐ │  ← ELEMENT\n  │  └─────────────────────────┘ │\n  │  ┌─ .card__footer ────────────┐   │  ← ELEMENT\n  │  │ [.button .button--primary] │   │  ← MIX (another block)\n  │  └──────────────────────┘   │\n  └────────────────────────────┘"
+      },
+      {
+        "caption": "Chrome DevTools Styles pane — a BEM element selected",
+        "ascii": "  Elements                    Styles  Computed  Layout\n  ───────────────────────┌───────────────────────────\n  <h2 class=\"card__title       element.style { }\n     card__title--large\">      ────────────────────────\n                                .card__title--large {  card.css:42\n  +.cls  toggles:               font-size: 1.5rem;\n  [✓] .card__title           }\n  [✓] .card__title--large    .card__title {          card.css:36\n                                font-weight: 700;\n  No purple wavy underline      color: #111;\n  = no overridden / dead       }\n  declarations (flat wins)     Inherited from article.card\n                                (nothing relevant)\n  Both rules show, neither\n  is struck through → no\n  specificity conflict."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What do the parts of a BEM class name mean, and what do `__` and `--` separate?",
+        "a": "BEM = **Block, Element, Modifier**.\n\n- **Block** is a standalone, reusable component (`card`).\n- **Element** is a part of that block that has no standalone meaning, joined with **two underscores** (`card__title`).\n- **Modifier** is a variant or state flag, joined with **two dashes** (`card--featured`, `card__title--large`).\n\nThe double separators exist so the hyphens inside a multi-word block name (`search-form`) aren't confused with the modifier join: `search-form__input--big` parses unambiguously. A modifier is always applied **alongside** the base class, never instead of it: `class=\"button button--primary\"`.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does BEM keep every selector at a single class, and how does that relate to specificity and the cascade?",
+        "a": "Because a single class has specificity `(0,1,0)`, and if you make *every* rule a single class, all your rules have **equal specificity**. When specificity ties, the cascade resolves by **source order** — the later rule wins.\n\nThat's the whole trick. A modifier like `.button--primary` is written *after* `.button` in the stylesheet, so it overrides the base **without needing higher specificity**. You never write `.card .card__title` (that would be `(0,2,0)` and start a creep). The benefits:\n\n- **No specificity wars.** Any override is achievable with another single class.\n- **No `!important`.** You only need it when specificity is unmanageable; BEM removes that situation.\n- **Predictable overrides.** The winning rule is determined by where it sits in the file, which is easy to reason about. BEM deliberately keeps the cascade in its simplest, most legible regime.",
+        "level": "mid"
+      },
+      {
+        "q": "How do you decide whether something is a new Block or an Element of an existing Block? Give the rule of thumb and an example.",
+        "a": "The deciding question is: **can this thing be lifted out and reused on its own, in a different context?**\n\n- If **yes**, it's a **Block**. A `button` inside a `card__footer` is still a `button` anywhere — so it's its own block, not `card__button`. You compose with a mix: `class=\"card__footer\"` on the wrapper, `class=\"button button--primary\"` on the button.\n- If **no** (it only makes sense inside this block), it's an **Element**. A `card__title` has no meaning outside a card, so it's an element.\n\nKey senior nuances:\n\n1. **Don't reflect DOM depth in the name.** Even if the title is wrapped three divs deep, it's still `card__title`, never `card__header__title`. BEM elements are flat — the `__` chain has at most one element segment.\n2. **A block can contain other blocks** (composition), but an element belongs to exactly one block.\n3. When you find yourself wanting `block__el__el`, that's the signal the inner thing should be its own block, or the element name should be flattened (`card__title`, `card__subtitle`).\n\nGetting this boundary right is what separates BEM that scales from BEM that turns into `page__section__row__col__widget__title`.",
+        "level": "senior"
+      },
+      {
+        "q": "What is a 'mix' in BEM, why is it preferred over Sass `@extend` or descendant nesting, and what are the trade-offs?",
+        "a": "A **mix** is placing **multiple block/element classes on a single DOM node** so it plays several roles at once: `<div class=\"card search-result\">`. The node *is* a card (gets card styling) and *is* a search-result (gets layout/positioning for the results list). Each class contributes its own **flat** rules.\n\n**Why preferred over `@extend`:** Sass `@extend` copies a selector into another's selector list at compile time, which silently **groups selectors**, can balloon output size, reorders rules in ways that surprise the cascade, and couples components together invisibly. A mix keeps the relationship explicit in the HTML and the CSS flat — what you see in the markup is what you get.\n\n**Why preferred over nesting:** Descendant selectors (`.search-results .card`) couple the card's styling to its location and raise specificity. A mix keeps the card reusable and specificity pinned at one class.\n\n**Trade-offs / when to be careful:**\n- A mix mixes *concerns* on one node, so you must keep each block single-responsibility: `card` should own its internal look; `search-result` should own only positioning/external geometry, not restyle the card's internals. Mixing those responsibilities recreates coupling.\n- More classes in the HTML (verbosity), which is the general BEM cost.\n- It's the right primitive for composition; reach for it instead of inventing a `search-result-card` block that duplicates card styles.",
+        "level": "senior"
+      },
+      {
+        "q": "When would you NOT use BEM, and how does it compare to CSS Modules, utility-first/Tailwind, and scoped styles in a modern component framework?",
+        "a": "BEM is a **convention** that solves global-scope and specificity problems with naming discipline. In a 2026 component-based app, the tooling often solves the *same* problems automatically, which changes the calculus.\n\n**Where BEM is still excellent:**\n- Plain HTML/CSS, design systems shared across frameworks, server-rendered templates (Rails/Django/PHP), email, anything without a build step that scopes CSS.\n- Teams that want explicit, grep-able, framework-agnostic class names.\n\n**Versus CSS Modules:** CSS Modules give you *real* local scope by hashing class names (`card_title__a1b2c`) at build time. You get BEM's anti-collision benefit for free and can use short names (`.title`). The cost is a build step and that names aren't human-readable in the DOM. Many teams write BEM-ish names *inside* modules for readability.\n\n**Versus utility-first / Tailwind:** Tailwind moves styling into the markup as atomic classes (`class=\"text-xl font-bold text-violet-700\"`). No naming problem because there are barely any custom names, and the CSS is largely static and reusable. The trade-off is verbose, harder-to-read markup and styling decisions living in HTML. BEM keeps a clean semantic class and styling in CSS; Tailwind optimizes for speed of authoring and tiny shipped CSS.\n\n**Versus scoped styles (Vue `<style scoped>`, Angular ViewEncapsulation, Svelte):** The framework scopes styles to the component automatically via generated attributes/hashes, so naming collisions are a non-issue and you don't need the `block__element` prefix at all.\n\n**Senior take:** Don't bolt full BEM onto a framework that already scopes CSS — you'd be paying the verbosity tax for a problem you no longer have. Use BEM where scope and specificity are genuinely unmanaged (global CSS, shared design systems). The *principles* (flat specificity, single-responsibility components, state-as-class, no location coupling) are universal even when the exact `__`/`--` syntax isn't.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "A reusable card block with element and modifier",
+        "html": "<article class=\"card card--featured\">\n  <h2 class=\"card__title\">Featured Plan</h2>\n  <p class=\"card__body\">Everything in Pro, plus priority support.</p>\n  <div class=\"card__footer\">\n    <button class=\"button button--primary\">Choose</button>\n    <button class=\"button\">Compare</button>\n  </div>\n</article>\n\n<article class=\"card\">\n  <h2 class=\"card__title\">Basic Plan</h2>\n  <p class=\"card__body\">The essentials to get started.</p>\n  <div class=\"card__footer\">\n    <button class=\"button button--primary\">Choose</button>\n  </div>\n</article>",
+        "css": ".card {\n  border: 1px solid #e5e7eb;\n  border-radius: 12px;\n  padding: 20px;\n  background: #fff;\n}\n/* Modifier AFTER base → equal specificity, source order wins */\n.card--featured {\n  border-color: #6d28d9;\n  box-shadow: 0 6px 24px rgba(109, 40, 217, 0.18);\n}\n.card__title { margin: 0 0 8px; font-size: 1.25rem; }\n.card__body  { margin: 0 0 16px; color: #4b5563; }\n.card__footer { display: flex; gap: 8px; }\n\n/* 'button' is its OWN block (reusable anywhere), not card__button */\n.button {\n  border: 0; border-radius: 8px; padding: 10px 16px;\n  background: #e5e7eb; color: #111; cursor: pointer;\n}\n.button--primary { background: #6d28d9; color: #fff; }",
+        "explanation": "`card` is the **block**; `card__title`, `card__body`, `card__footer` are its **elements**; `card--featured` is a **modifier** applied alongside `card`. Notice `button` is its *own block*, not `card__button`, because a button is reusable anywhere — we compose it inside the footer as a mix. Every selector is a single class `(0,1,0)`, so `.card--featured` wins purely by coming after `.card` in source order. Reusing the card elsewhere requires no new selectors and risks no collisions."
+      },
+      {
+        "title": "Element + modifier for state, toggled from JavaScript",
+        "html": "<nav class=\"tabs\">\n  <button class=\"tabs__tab tabs__tab--active\">Overview</button>\n  <button class=\"tabs__tab\">Pricing</button>\n  <button class=\"tabs__tab\">Reviews</button>\n</nav>",
+        "css": ".tabs { display: flex; gap: 4px; border-bottom: 2px solid #e5e7eb; }\n.tabs__tab {\n  border: 0; background: none; padding: 10px 16px;\n  color: #6b7280; cursor: pointer;\n  border-bottom: 2px solid transparent;\n  margin-bottom: -2px; /* overlap the container border */\n}\n.tabs__tab:hover { color: #111; }\n/* Active state is a MODIFIER on the element, defined after the base */\n.tabs__tab--active {\n  color: #6d28d9;\n  border-bottom-color: #6d28d9;\n  font-weight: 600;\n}",
+        "explanation": "State lives in CSS *statically* as the `tabs__tab--active` modifier; JavaScript only flips the class. A click handler would do `tabs.querySelectorAll('.tabs__tab').forEach(t => t.classList.remove('tabs__tab--active'))` then `clicked.classList.add('tabs__tab--active')`. This cleanly separates structure (CSS) from behavior (JS), keeps state changes a single `classList` operation, and the modifier overrides the base via source order — no `!important`, no specificity bump. `:hover` is just a pseudo-class on the flat element selector, still `(0,1,1)` and harmless because nothing competes for it."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Reflecting DOM nesting in element names: `.card__header__title` or `.menu__list__item__link`.",
+        "fix": "BEM elements are **flat** — at most one `__element` segment after the block. Use `.card__title`, `.menu__link` regardless of how deep the actual DOM is. If a part feels like it needs two element levels, it usually wants to be its own block, or the name should be flattened (`card__title`, `card__subtitle`)."
+      },
+      {
+        "mistake": "Using a modifier class alone, without the base: `<button class=\"button--primary\">`.",
+        "fix": "A modifier only *adjusts* the base; it doesn't redeclare it. Always include both: `<button class=\"button button--primary\">`. Otherwise the element loses all the shared `.button` styling and you'll be tempted to duplicate it into the modifier."
+      },
+      {
+        "mistake": "Nesting BEM selectors to 'be safe': `.card .card__title` or `.card__footer .button--primary`.",
+        "fix": "Nesting defeats the entire point — it raises specificity `(0,2,0)` and re-introduces location coupling, so future overrides need even more specificity. Keep selectors as single classes: `.card__title`, `.button--primary`. Let source order, not nesting, resolve conflicts."
+      },
+      {
+        "mistake": "Putting external geometry (margins, position, grid placement) inside the block itself: `.card { margin-left: 24px; }`.",
+        "fix": "A block must be context-independent so it's reusable. Outer spacing/positioning belongs to the *parent's element* or a mix: the parent applies `.layout__card { margin-left: 24px; }` to the same node (`class=\"card layout__card\"`), or uses gap on the container. The block owns only its internal look."
+      },
+      {
+        "mistake": "Making everything a block, ending up with `.page`, `.page__section`, `.page__section--blue`, `.page__widget`... — BEM as a single mega-block.",
+        "fix": "Identify genuinely reusable, standalone components as blocks (`card`, `button`, `tabs`). Don't model the whole page as one block's elements. If a part is reusable elsewhere, promote it to its own block and compose with mixes."
+      }
+    ],
+    "performance": "BEM has **zero runtime cost** — it's a naming convention, not code; nothing ships to the browser except the class strings you already needed. Its performance story is entirely about *style resolution* and *bundle size*.\n\n**Selector matching:** Browsers match selectors **right-to-left**. A single class selector (`.card__title`) is the cheapest possible match — the engine looks up the rule by the element's class in a hash bucket and is done. Deep descendant selectors (`.a .b .c .d`) force the engine to walk ancestors to confirm a match, which is more work per element. By eliminating descendant chains, BEM keeps selector matching in its fastest regime. In practice selector matching is rarely a real-world bottleneck on modern engines, but BEM never makes it worse, and on very large DOMs the difference is measurable.\n\n**Specificity and recalc:** Flat, equal specificity doesn't change paint or layout, but it keeps the cascade simple, which means fewer surprising overrides and less dead CSS — and dead CSS *is* a real cost (more bytes to download, parse, and build into the CSSOM). Because BEM names are unique and grep-able, dead-code elimination and tools like PurgeCSS/coverage work reliably, keeping the shipped stylesheet lean.\n\n**Bundle size trade-off:** Long class names add bytes to the **HTML**, repeated per element. This is almost always negligible after gzip/brotli (repeated substrings compress extremely well) and is dwarfed by the savings from not duplicating styles. Compared to utility-first CSS, BEM ships fewer total class *tokens* but more custom *rules*; the two converge once compression is applied.\n\n**DevTools tie-in:** Open the **Coverage** tab (Chrome DevTools, Cmd/Ctrl+Shift+P -> 'Show Coverage') to see unused CSS — BEM's unique names make it easy to confirm which blocks are dead and safe to delete.",
+    "browserCompat": "There is **nothing to support** — BEM is a naming convention using ordinary class attributes and class selectors, which have worked in every browser since the dawn of CSS. It is 100% compatible everywhere, including legacy and email clients, because it relies only on `class=\"...\"` and `.class { }`, both of which are foundational, universally-supported features.\n\nThe only compatibility considerations are in *tooling you might pair with BEM*, not BEM itself:\n\n- **CSS Nesting** (native `&` nesting, Baseline since 2023) lets you author BEM more concisely (`.card { &__title { } &--featured { } }`) — that nesting syntax is the thing with a support story, not BEM. The compiled/flattened output is still plain class selectors.\n- **Sass/PostCSS** are common companions for generating BEM names; they compile to plain CSS, so support is again about your build target, not BEM.\n- BEM-as-convention imposes **no minimum browser version** and needs no polyfills, prefixes, or feature flags. It's as safe as it gets.",
+    "bestPractices": [
+      "Name blocks by **what they are**, never by how they look or where they sit: `card`, `alert`, `nav` — not `red-box`, `left-column`, `big-title`. Looks change; identity doesn't.",
+      "Keep selectors **flat** — one class per rule, no descendant chains, no nesting BEM classes inside each other. Let equal specificity + source order resolve everything.",
+      "Always pair a modifier with its base in the markup (`class=\"button button--primary\"`), and write modifier rules **after** the base in the stylesheet so source order makes them win.",
+      "Decide block-vs-element by reusability: if it can stand alone elsewhere it's a **block** (compose via a mix), if it only exists inside the parent it's an **element**. Never let element names mirror DOM depth.",
+      "Keep blocks **context-independent** — put external margins/positioning on the parent's element or a mix, so a block can be dropped anywhere unchanged.",
+      "Use **modifiers for state** (`--active`, `--disabled`, `--loading`) and toggle them with `classList`; keep the actual styling static in CSS and behavior in JS.",
+      "If you adopt native CSS nesting or Sass to author BEM, only nest the `&__el` / `&--mod` *suffix* form — never nest unrelated descendant selectors, which would silently raise specificity.",
+      "Don't force BEM where the platform already scopes styles (CSS Modules, Vue `scoped`, Svelte). Keep BEM's *principles* (flat specificity, single-responsibility, no location coupling) and drop the verbose prefixes when scoping is automatic."
+    ],
+    "relatedConcepts": ["specificity", "cascade", "css-modules", "utility-first", "tailwind", "design-tokens", "theming", "devtools", "css-variables"],
+    "exercises": [
+      "Take this nested, location-coupled CSS and rewrite it in BEM with flat single-class selectors: `.profile .header img.avatar { } .profile .header h2 { } .profile .header h2.muted { }`. Produce the new HTML and CSS, and state the specificity of each selector before and after.",
+      "Build a `pagination` block with elements `pagination__item` and `pagination__link`, plus modifiers `pagination__item--current` and `pagination__item--disabled`. Write the HTML for pages 1-5 with page 3 current and the Next button disabled, and the CSS so current/disabled override the base purely via source order.",
+      "Refactor a button that's styled as `.card__button` so the button becomes its own reusable block and is composed into the card as a mix. Show the before/after HTML and explain why the block version is more reusable.",
+      "Implement an accordion: a `accordion` block, `accordion__item`, `accordion__header`, `accordion__panel`, and a `accordion__item--open` modifier. Write a few lines of JS that toggle the `--open` modifier on click, and ensure only one item can be open at a time.",
+      "Audit a stylesheet of your choice with Chrome DevTools' Coverage tab. Find one block whose classes are unused, confirm via a grep of the HTML/JS, and delete it. Note how BEM's unique names made the deletion safe."
+    ],
+    "miniChallenge": {
+      "prompt": "Convert this nested, specificity-heavy navigation into clean BEM. Requirements: every selector must be a single class (specificity 0-1-0), the active link must win over the base link via source order (no nesting, no !important), and links must visually respond on hover. Rename classes and rewrite the CSS accordingly.",
+      "starterHtml": "<nav class=\"nav\">\n  <ul class=\"list\">\n    <li class=\"item current\"><a href=\"#\">Home</a></li>\n    <li class=\"item\"><a href=\"#\">Docs</a></li>\n    <li class=\"item\"><a href=\"#\">Pricing</a></li>\n  </ul>\n</nav>",
+      "starterCss": "/* Brittle: deep, location-coupled, climbing specificity */\n.nav ul li a { color: #6b7280; text-decoration: none; }\n.nav ul li a:hover { color: #111; }\n.nav ul li.current a { color: #6d28d9; font-weight: 700; }",
+      "solution": "<!-- HTML: flat BEM names, modifier alongside base -->\n<nav class=\"nav\">\n  <ul class=\"nav__list\">\n    <li class=\"nav__item\">\n      <a class=\"nav__link nav__link--current\" href=\"#\">Home</a>\n    </li>\n    <li class=\"nav__item\">\n      <a class=\"nav__link\" href=\"#\">Docs</a>\n    </li>\n    <li class=\"nav__item\">\n      <a class=\"nav__link\" href=\"#\">Pricing</a>\n    </li>\n  </ul>\n</nav>\n\n/* CSS: every rule one class; modifier AFTER base wins by source order */\n.nav__list { list-style: none; display: flex; gap: 16px; margin: 0; padding: 0; }\n.nav__item { }\n.nav__link { color: #6b7280; text-decoration: none; }   /* (0,1,0) */\n.nav__link:hover { color: #111; }                         /* (0,1,1) */\n.nav__link--current { color: #6d28d9; font-weight: 700; } /* (0,1,0), later */",
+      "hint": "Make `nav` the block; `nav__list`, `nav__item`, `nav__link` the elements; and `nav__link--current` the modifier. Put the modifier rule *after* `.nav__link` so equal specificity is broken by source order — no descendant selectors needed."
+    },
+    "cheatSheet": [
+      {"item": "block", "note": "Standalone, reusable component. Lowercase, hyphenated: `search-form`, `card`."},
+      {"item": "block__element", "note": "Part of a block, joined with TWO underscores. Flat — never `block__a__b`."},
+      {"item": "block--modifier", "note": "Variant/state, joined with TWO dashes. Applied ALONGSIDE the base class."},
+      {"item": "block__el--mod", "note": "Modifier on an element: `card__title--large`, `menu__item--active`."},
+      {"item": "Specificity", "note": "Every BEM rule = one class = (0,1,0). Ties resolved by source order."},
+      {"item": "Modifier order", "note": "Write modifier rules AFTER base rules so the later rule wins (no !important)."},
+      {"item": "Mix", "note": "Multiple classes on one node to compose: `class=\"card search-result\"`."},
+      {"item": "Block vs element", "note": "Reusable alone -> block; only meaningful inside -> element."},
+      {"item": "State", "note": "Toggle a `--modifier` with `classList`; keep styling static in CSS."},
+      {"item": "Anti-pattern", "note": "No nesting (`.card .card__title`), no DOM-depth names, no lone modifier."},
+      {"item": "Runtime cost", "note": "Zero — pure naming. Cheapest selector match; grep-able for dead-code removal."}
+    ],
+    "summary": "- **BEM = Block__Element--Modifier**: a class naming convention (no tooling) that encodes component structure into names so markup is self-documenting.\n- **Every selector is one flat class** (specificity 0-1-0); equal specificity means **source order** decides, so modifiers written after bases win without nesting or `!important`.\n- It kills **specificity wars, location coupling, and global collisions** with discipline rather than technology — the practical benefits of scoping with zero build step.\n- Core rules: keep element names **flat** (one `__` segment), pair modifiers **with** the base, keep blocks **context-independent**, and **compose with mixes** instead of nesting or `@extend`.\n- Zero runtime cost and 100% browser support; long names compress away and make dead CSS easy to find and delete.\n- In framework apps that already scope CSS (CSS Modules, Vue `scoped`, Tailwind), keep BEM's **principles** but drop the verbose prefixes where scoping is automatic."
+  },
+  "demos": ["live-editor"]
+}

@@ -1,0 +1,168 @@
+{
+  "id": "pe-selection",
+  "category": "pseudo",
+  "title": "::selection",
+  "icon": "🖍️",
+  "level": "beginner",
+  "summary": "Style the chunk of a page the user has highlighted — text color, background, and a tiny allow-list of other props.",
+  "tags": ["selection", "pseudo-element", "highlight", "text", "user-experience", "branding"],
+  "sections": {
+    "definition": "`::selection` is a pseudo-element that targets the portion of a document the user has actively highlighted — the text you drag-select with a mouse, double-click, or `Ctrl/Cmd+A`. Whatever rules you put inside it override the browser's default highlight (usually a blue background with white text) for the matched elements.\n\nThink of it as a thin styling layer painted *on top of* selected content. You don't get to restyle the whole element when it's selected; you only get to tweak a few specific properties (mainly `color` and `background-color`) for the exact characters inside the selection range.\n\nIt is part of the CSS Pseudo-Elements Level 4 spec, where it's defined as a *highlight pseudo-element*, the same family as `::target-text`, `::spelling-error`, and `::grammar-error`. Highlight pseudo-elements share an unusual, restricted rendering model that makes `::selection` behave differently from normal pseudo-elements like `::before`.\n\nKey gotcha up front: `::selection` only accepts a small allow-list of properties. Setting `font-size`, `margin`, or `display` on it does nothing — the spec deliberately forbids anything that would change layout while text is selected."
+  ,
+    "whyItExists": "Before `::selection`, the highlight color was entirely the operating system's job. On Windows it was the system 'Highlight' color, on macOS the accent color — and there was zero way for a web page to influence it. A site with a dark theme and a deep navy background could end up with selected text that was navy-on-navy and completely unreadable, because the OS highlight assumed a light page.\n\n`::selection` solved two real problems: **readability** (making sure highlighted text stays legible against your specific design) and **branding** (matching the highlight to your accent color so the selection feels native to the product rather than to the user's desktop theme).\n\nThe feature shipped early as the vendor-prefixed `::-moz-selection` in Firefox and unprefixed `::selection` in WebKit/Blink. For years the safe pattern was to write both. As of 2026 the unprefixed form is Baseline and widely supported, so the prefix is legacy — but you'll still see `::-moz-selection` in old codebases and it's harmless to keep for very long-tail support."
+  ,
+    "howItWorks": "Highlight pseudo-elements use a special painting model called the **highlight overlay**. Rather than creating a new box (the way `::before` does), the browser keeps the original text rendering and paints an extra overlay over the selected range during the paint phase. This is why `::selection` can never affect layout: positions, sizes, and line breaks are already computed before the overlay is drawn.\n\nThe resolution works in three conceptual steps:\n\n1. **Originating element matching.** `::selection` is attached to a real (originating) element via the selector before it, e.g. `p::selection`. The rule applies to selected text whose nearest originating element matches that selector.\n2. **Property restriction (the allow-list).** Only `color`, `background-color`, `text-decoration` (and its longhands), `text-shadow`, `cursor`, `caret-color`, `outline`, and a few text properties are honored. Everything else is dropped.\n3. **Highlight inheritance.** Per the Level 4 spec, highlight pseudo-elements inherit through the *highlight pseudo-element chain*, not the normal element tree. In practice this means `::selection` set on `html` or `body` cascades down to descendants' selections — but a property you set on `p::selection` does NOT automatically come from `div::selection` on its parent; it comes from the parent's *selection* styles. Browsers historically implemented this inconsistently, so the reliable pattern is to set it once high up (e.g. `::selection`) and override per-component as needed.\n\nOne more mechanic: if you set `background-color` but not `color`, the browser keeps the existing text color, which can produce low-contrast results. Always think of the pair together."
+  ,
+    "syntax": [
+      {
+        "caption": "Basic global selection styling (modern, unprefixed)",
+        "lang": "css",
+        "code": "::selection {\n  background-color: #ffb703;\n  color: #1d1d1d;\n}"
+      },
+      {
+        "caption": "Scoped to specific elements + legacy Firefox prefix",
+        "lang": "css",
+        "code": "/* Modern, unprefixed — applies to selected text in <p> */\np::selection {\n  background-color: rebeccapurple;\n  color: white;\n}\n\n/* Legacy: Firefox once required this prefixed form.\n   You CANNOT group it with the unprefixed selector — if any\n   selector in a list is invalid, the whole rule is dropped. */\np::-moz-selection {\n  background-color: rebeccapurple;\n  color: white;\n}"
+      },
+      {
+        "caption": "Allowed extras: text-shadow and text-decoration on selection",
+        "lang": "css",
+        "code": "::selection {\n  color: #fff;\n  background: #0066ff;\n  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);\n  text-decoration: underline wavy #fff;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "color",
+        "values": "<color>",
+        "description": "The text (foreground) color of the highlighted glyphs. The single most important property for keeping selected text readable."
+      },
+      {
+        "name": "background-color",
+        "values": "<color> (note: NOT background shorthand, NO images)",
+        "description": "The highlight color behind the text. Only solid colors work — gradients and background-image are ignored by the highlight overlay."
+      },
+      {
+        "name": "text-decoration",
+        "values": "underline | line-through | wavy | <color> ... (and longhands)",
+        "description": "Adds or changes decoration on selected text. Honored in modern browsers; one of the few non-color properties allowed."
+      },
+      {
+        "name": "text-shadow",
+        "values": "<shadow>",
+        "description": "Drop shadow on the selected glyphs. Allowed and useful for keeping text legible over a busy highlight color."
+      },
+      {
+        "name": "cursor",
+        "values": "pointer | text | crosshair | ...",
+        "description": "Mouse cursor shown over selected content. Allowed by the spec, though rarely needed in practice."
+      },
+      {
+        "name": "caret-color",
+        "values": "<color> | auto",
+        "description": "Color of the text-insertion caret within the selection (relevant in editable fields). Part of the allow-list."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How the highlight overlay paints on top of existing text",
+        "ascii": "Normal text flow (layout already final):\n  +---------------------------------------------+\n  | The quick brown fox jumps over the lazy dog |\n  +---------------------------------------------+\n\nUser drags to select \"brown fox jumps\":\n  +---------------------------------------------+\n  | The quick [#brown fox jumps#] over the dog  |\n  +---------------------------------------------+\n             |____ overlay painted on top ____|\n             only color/background/decoration\n             change — NO reflow, NO box created"
+      },
+      {
+        "caption": "Allow-list: what ::selection honors vs ignores",
+        "ascii": "  PROPERTY            HONORED?\n  ------------------  ----------\n  color               yes\n  background-color     yes\n  text-decoration     yes\n  text-shadow         yes\n  cursor / caret-color yes\n  ------------------  ----------\n  font-size            NO  (would reflow)\n  margin / padding     NO  (layout)\n  display              NO  (layout)\n  background-image      NO  (overlay = solid only)\n  transform / opacity   NO"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does the `::selection` pseudo-element do, and how would you change the highlight color of all selected text on a page?",
+        "a": "`::selection` styles the part of the page the user has highlighted. To recolor selection site-wide:\n\n```css\n::selection {\n  background-color: #ffd166;\n  color: #1d1d1d;\n}\n```\n\nA staff-level follow-up I'd add unprompted: always set **both** `color` and `background-color`. If you only set the background, the original text color is preserved, which frequently yields unreadable low-contrast text (e.g. dark text on your new dark highlight).",
+        "level": "junior"
+      },
+      {
+        "q": "Why can't you set `font-size`, `padding`, or `display` on `::selection`? What CAN you set?",
+        "a": "Because `::selection` is a **highlight pseudo-element**. The browser doesn't create a new box for it; it paints a highlight overlay on top of text whose layout is already final. Selection happens after layout, and the user can change the selection range constantly by dragging — re-running layout on every mouse move would be catastrophic for performance and would cause text to jump around. So the spec restricts the allow-list to non-layout, paint-only properties.\n\nThe honored set is essentially: `color`, `background-color`, `text-decoration` (+ longhands), `text-shadow`, `text-emphasis-color`, `cursor`, `caret-color`, and `outline`. Anything that affects geometry — `font-size`, `margin`, `padding`, `display`, `transform`, `position` — is silently ignored. Also note `background-color` only takes solid colors; `background-image`/gradients don't paint.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the prefixing history of `::selection` and why you must NOT combine `::selection` and `::-moz-selection` in one selector list.",
+        "a": "WebKit/Blink shipped `::selection` unprefixed early; Firefox shipped it as `::-moz-selection` before standardizing. Historically you wrote both to cover all browsers.\n\nThe critical detail is CSS's **invalid-selector rule**: per the spec, if *any* selector in a comma-separated list is invalid/unrecognized, the entire rule (the whole declaration block) is dropped. A browser that doesn't recognize `::-moz-selection` would therefore throw away your `::selection` styles too if they're grouped. So you must write them as **separate rules**:\n\n```css\n::selection { background: gold; color: #000; }\n::-moz-selection { background: gold; color: #000; }\n```\n\nAs of 2026 the unprefixed form is Baseline across all current engines, so the `-moz-` rule is now legacy and usually unnecessary — but understanding the why behind the separation is the real test here.",
+        "level": "senior"
+      },
+      {
+        "q": "How does inheritance and the cascade work for `::selection`, and how would you let a dark-mode component override the global selection color?",
+        "a": "Highlight pseudo-elements inherit through a special **highlight inheritance chain** (CSS Pseudo-Elements L4), not the ordinary element inheritance you're used to. The practical, reliable model: set a global default once, then override per-scope with a more specific originating selector.\n\n```css\n/* global default */\n::selection { background: #2563eb; color: #fff; }\n\n/* dark surface overrides it for its descendants */\n.surface-dark ::selection {\n  background: #fbbf24;\n  color: #111;\n}\n```\n\nNote `\n.surface-dark ::selection` (descendant combinator) targets selected text *inside* dark surfaces. Specificity follows normal rules on the originating part of the selector, so `.surface-dark ::selection` beats `::selection`. Two senior-level caveats: (1) historically browsers had bugs where unspecified properties didn't inherit predictably, so be explicit and set both color and background in each override rather than relying on partial inheritance; (2) `::selection` does **not** participate in `:hover`/state — it reflects only what's selected, so don't try to combine it with interaction states.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Brand-colored selection with readable contrast",
+        "html": "<article class=\"prose\">\n  <h2>Try selecting this text</h2>\n  <p>Drag your cursor across these words to see a custom highlight.\n     We set both the background and the text color so the result\n     stays readable — that is the rule people most often forget.</p>\n  <p class=\"warn\">This paragraph uses its own selection color to\n     signal something different.</p>\n</article>",
+        "css": ".prose::selection,\n.prose *::selection {\n  background-color: #ffb703;\n  color: #1d1d1d;\n  text-shadow: none;\n}\n\n.warn::selection {\n  background-color: #d00000;\n  color: #ffffff;\n}\n\n.prose { font-family: system-ui, sans-serif; line-height: 1.5; }",
+        "explanation": "Notice two things. First, we set `color` and `background-color` together so selected text is never low-contrast. Second, `.warn::selection` overrides the global brand highlight for just that paragraph — selection styles cascade by the originating element's specificity, so the more specific rule wins. The `*::selection` makes sure nested inline elements (links, `<strong>`) inherit the same highlight."
+      },
+      {
+        "title": "Dark-mode aware selection + decoration",
+        "html": "<div class=\"card light\">\n  <p>Light card — select me. The highlight matches the light theme.</p>\n</div>\n<div class=\"card dark\">\n  <p>Dark card — select me. A different highlight keeps text legible.</p>\n</div>",
+        "css": ".card { padding: 1rem; border-radius: 8px; margin: 0.5rem 0;\n  font-family: system-ui, sans-serif; }\n.light { background: #f8f9fa; color: #1d1d1d; }\n.dark  { background: #1d1d1d; color: #f8f9fa; }\n\n.light ::selection {\n  background: #4361ee;\n  color: #ffffff;\n}\n\n.dark ::selection {\n  background: #ffd60a;\n  color: #1d1d1d;\n  text-decoration: underline;\n}",
+        "explanation": "Each surface scopes its own `::selection` via a descendant combinator (`.dark ::selection`). The dark card flips to a bright highlight with dark text so the selection is never invisible, and adds an allowed `text-decoration` for extra emphasis. This pattern scales to real theming systems where the highlight should track the surface, not the OS."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Setting only `background-color` and leaving the original text color, producing unreadable low-contrast selected text (e.g. dark text on a dark highlight).",
+        "fix": "Always set `color` and `background-color` as a pair, and verify contrast (aim for WCAG-ish legibility) for every theme/surface."
+      },
+      {
+        "mistake": "Grouping `::selection` and `::-moz-selection` in one comma-separated rule. A browser that rejects one selector drops the whole rule, killing your styles everywhere.",
+        "fix": "Write them as separate rules. In 2026 you can usually drop `::-moz-selection` entirely since unprefixed is Baseline."
+      },
+      {
+        "mistake": "Expecting `font-size`, `padding`, `transform`, gradients, or `background-image` to work on `::selection`. They're silently ignored.",
+        "fix": "Stick to the allow-list: `color`, `background-color`, `text-decoration`, `text-shadow`, `cursor`, `caret-color`, `outline`. For solid highlight only — no gradients."
+      }
+    ],
+    "performance": "`::selection` is essentially free from a layout standpoint. By design it can only set paint-only properties, so changing it never triggers reflow — the text geometry is already computed and the highlight is drawn as an overlay during the paint phase. Selecting text repaints the affected lines, which is cheap and something the browser already does for the default highlight anyway.\n\nThe only thing to watch is `text-shadow` on selection: very large blur radii painted over a large selection (e.g. `Ctrl+A` on a long article) add per-glyph shadow rasterization on each selection change. It's rarely a real problem, but keep shadows tight (small blur) if you apply them. To measure, use DevTools Performance: drag-select a large block and confirm you only see Paint events, not Layout/Reflow. There's no compositing or memory concern here — `::selection` does not create a layer."
+  ,
+    "browserCompat": "Unprefixed `::selection` is **Baseline / widely available** in 2026 across Chrome, Edge, Firefox, and Safari (desktop and mobile). The honored property allow-list (`color`, `background-color`, `text-decoration`, `text-shadow`, `cursor`, `caret-color`) is consistent across current engines.\n\nNotable history/quirks: Firefox required `::-moz-selection` before it standardized — still valid but no longer necessary. Older WebKit ignored `text-shadow` on selection; modern Safari honors it. Mobile Safari applies selection styling, but the iOS selection UI (handles, magnifier, the callout menu) is OS-drawn and cannot be styled with `::selection` — you can only change the highlighted text's color/background. `background-image`/gradients have never worked on `::selection` in any engine and that's per spec, not a bug. When in doubt about a specific property, check caniuse rather than assuming. The legacy prefix is harmless to ship but adds noise; drop it unless you have measured need for ancient browsers."
+  ,
+    "bestPractices": [
+      "Always set `color` AND `background-color` together so selected text stays legible in every theme.",
+      "Set a sensible global `::selection` once, then override per-surface (light/dark, brand vs. warning) with more specific originating selectors.",
+      "Use `*::selection` (or scope-wide selectors) when nested inline elements like links and `<strong>` need to inherit the same highlight.",
+      "Keep `text-shadow` blur small if you use it on selection, and prefer it to rescue contrast over busy highlight colors rather than for decoration.",
+      "Don't try to set layout properties (`font-size`, `margin`, `display`, `transform`) — they're ignored; reach for `::before`/`::after` if you truly need a box.",
+      "In 2026, drop `::-moz-selection` from new code; if you keep it for legacy, write it as a separate rule, never grouped with `::selection`.",
+      "Verify the selection contrast in dark mode specifically — the default blue highlight is the most common dark-theme readability bug.",
+      "Don't overdo branding: a wildly off-brand or near-invisible selection harms usability more than it helps; keep it close to a recognizable highlight."
+    ],
+    "relatedConcepts": ["pe-before-after", "pe-target-text", "pe-first-line", "pe-placeholder", "specificity", "inheritance"],
+    "exercises": [
+      "Add a global `::selection` rule that sets a yellow background (#ffe066) with black text, and confirm selecting any text on the page uses it.",
+      "Create two themed cards (light and dark) and give each its own `::selection` colors via descendant selectors so highlighted text is readable in both.",
+      "Try setting `font-size: 2rem` and `padding: 10px` inside `::selection` and observe that nothing changes — then document which properties were ignored.",
+      "Make links inside a paragraph use a different selection color than the surrounding body text, using a more specific originating selector.",
+      "Add an allowed `text-decoration: underline wavy` to selection on a heading and verify it appears only while selected.",
+      "Build a 'highlighter pen' look: bright translucent-looking solid background with dark text and a subtle `text-shadow`, scoped to `.note` paragraphs."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a themed reader where the selection highlight automatically matches the surface: a light panel selects with brand blue + white text, a dark panel selects with amber + near-black text. Selected links inside either panel must use a distinct color so they remain identifiable while highlighted.",
+      "starterHtml": "<section class=\"panel light\">\n  <p>Light reading panel. Select this text and these\n     <a href=\"#\">inline links</a> too.</p>\n</section>\n<section class=\"panel dark\">\n  <p>Dark reading panel. Select this text and these\n     <a href=\"#\">inline links</a> too.</p>\n</section>",
+      "starterCss": ".panel { padding: 1rem; border-radius: 10px; margin: 0.5rem 0;\n  font-family: system-ui, sans-serif; line-height: 1.6; }\n.light { background: #f1f3f5; color: #1d1d1d; }\n.dark  { background: #14181f; color: #e9ecef; }\n.panel a { color: inherit; text-decoration: underline; }\n\n/* TODO: add selection styling for each panel and for links */",
+      "solution": ".panel { padding: 1rem; border-radius: 10px; margin: 0.5rem 0;\n  font-family: system-ui, sans-serif; line-height: 1.6; }\n.light { background: #f1f3f5; color: #1d1d1d; }\n.dark  { background: #14181f; color: #e9ecef; }\n.panel a { color: inherit; text-decoration: underline; }\n\n/* Light panel: brand blue highlight, white text */\n.light ::selection {\n  background: #2563eb;\n  color: #ffffff;\n}\n\n/* Dark panel: amber highlight, near-black text */\n.dark ::selection {\n  background: #fbbf24;\n  color: #111111;\n}\n\n/* Links keep a distinct selection color in BOTH panels.\n   More specific originating selector wins over the panel rule. */\n.light a::selection {\n  background: #1d4ed8;\n  color: #ffe066;\n}\n.dark a::selection {\n  background: #f97316;\n  color: #111111;\n}",
+      "hint": "Scope with descendant combinators like `.dark ::selection`, and remember that `a::selection` is more specific on the originating part, so it beats the panel-wide rule for selected links."
+    },
+    "cheatSheet": [
+      {"item": "::selection { background: gold; color: #000; }", "note": "Global highlight — always set both color + background."},
+      {"item": "p::selection { ... }", "note": "Scope to an element type."},
+      {"item": ".dark ::selection { ... }", "note": "Descendant combinator scopes selection to a theme/surface."},
+      {"item": "::-moz-selection { ... }", "note": "Legacy Firefox prefix — separate rule, not grouped. Drop in 2026."},
+      {"item": "Allowed: color, background-color, text-decoration, text-shadow, cursor, caret-color, outline", "note": "Paint-only allow-list."},
+      {"item": "Ignored: font-size, margin, padding, display, transform, background-image/gradient", "note": "Layout + non-solid backgrounds never apply."},
+      {"item": "background-color only takes solid <color>", "note": "No gradients or images on the highlight overlay."},
+      {"item": "No reflow — paint-only", "note": "Cheap; only watch big text-shadow blur on huge selections."}
+    ],
+    "summary": "- `::selection` styles the user's highlighted text, overriding the OS default highlight — set it for both readability and branding.\n- It's a highlight pseudo-element: paint-only, never affects layout, so only `color`, `background-color`, `text-decoration`, `text-shadow`, `cursor`, `caret-color`, and `outline` are honored.\n- Always set `color` and `background-color` together; setting only the background is the #1 cause of unreadable selected text, especially in dark mode.\n- Scope per surface with descendant/element selectors (`.dark ::selection`, `a::selection`); normal specificity applies to the originating part.\n- `background-color` is solid-only — no gradients or images. Layout props are silently dropped.\n- The unprefixed form is Baseline in 2026; `::-moz-selection` is legacy and must be a separate rule if kept (a bad selector in a list drops the whole rule)."
+  },
+  "demos": ["live-editor"]
+}

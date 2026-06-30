@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CSS Mastery — Illustrated, interactive CSS for senior interviews</title>
+  <meta name="description" content="An illustrated, interactive guide to mastering CSS from beginner to senior level: Flexbox, Grid, the cascade, modern CSS, rendering performance, and 100+ topics with live demos." />
+  <meta name="color-scheme" content="dark light" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%234f7cff'/%3E%3Ctext x='50' y='70' font-size='58' text-anchor='middle' fill='white' font-family='monospace'%3E%7B%7D%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="assets/css/highlight.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <button id="menuToggle" class="icon-btn" aria-label="Toggle navigation" aria-expanded="false">
+      <span class="burger"></span>
+    </button>
+
+    <a class="brand" href="#/">
+      <span class="brand-logo">{ }</span>
+      <span class="brand-text">CSS&nbsp;Mastery</span>
+    </a>
+
+    <div class="search-wrap">
+      <span class="search-icon" aria-hidden="true">🔍</span>
+      <input id="search" type="search" placeholder="Search 109 topics…  ( press / )"
+             autocomplete="off" spellcheck="false" aria-label="Search topics" />
+      <kbd class="search-kbd">/</kbd>
+      <div id="searchResults" class="search-results" role="listbox" hidden></div>
+    </div>
+
+    <div class="topbar-actions">
+      <a class="progress-pill" href="#/" id="progressPill" title="Your progress">
+        <svg class="ring" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+          <circle class="ring-bg" cx="11" cy="11" r="9"></circle>
+          <circle class="ring-fg" cx="11" cy="11" r="9"></circle>
+        </svg>
+        <span id="progressText">0/109</span>
+      </a>
+      <button id="themeToggle" class="icon-btn" aria-label="Toggle light/dark theme" title="Toggle theme">
+        <span class="theme-icon">🌙</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar" aria-label="Topic navigation">
+      <nav id="nav"></nav>
+    </aside>
+    <div id="scrim" class="scrim" hidden></div>
+
+    <main id="main" class="content" tabindex="-1">
+      <div class="loading">Loading the CSS Mastery library…</div>
+    </main>
+  </div>
+
+  <button id="toTop" class="to-top" aria-label="Back to top" hidden>↑</button>
+
+  <!-- Content bundle (generated) → interactive demos → app engine -->
+  <script src="assets/js/content-data.js"></script>
+  <script src="assets/js/demos.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+{
+  "id": "inheritance",
+  "category": "core",
+  "title": "Inheritance",
+  "icon": "🧬",
+  "level": "beginner",
+  "summary": "How some CSS properties flow from a parent to its descendants, and how to control, force, or stop that flow.",
+  "tags": ["inheritance", "inherit", "initial", "unset", "revert", "computed-value", "cascade"],
+  "sections": {
+    "definition": "Inheritance is the mechanism by which the computed value of certain CSS properties on an element is passed down to its descendants in the DOM tree. If you set `color: navy` on `<body>`, every paragraph, span, and list item inside it tends to render in navy too — not because you wrote a rule for each, but because `color` is an *inherited property*.\n\nNot every property inherits. Typography- and text-related properties (`color`, `font-family`, `font-size`, `line-height`, `letter-spacing`, `text-align`, `visibility`, `cursor`, `list-style`) inherit by default. Box-model and layout properties (`margin`, `padding`, `border`, `width`, `background`, `display`, `position`) do **not** inherit — they would make layout chaos if they did.\n\nDeeper: inheritance operates on **computed values**, and it is one specific step inside the broader value-resolution pipeline. For each element/property pair the browser first runs the cascade to pick a *cascaded value*. If there is no cascaded value, an inherited property falls back to its parent's computed value; a non-inherited property falls back to its *initial value*. The keywords `inherit`, `initial`, `unset`, and `revert` let you opt into either behavior explicitly for any property.\n\nInheritance is not the cascade and it is not specificity. The cascade decides which declaration *wins* for an element; inheritance only fills in a value when the cascade produced *nothing* for that element (or when you explicitly ask for it with `inherit`)."
+  ,
+    "whyItExists": "Inheritance exists so you can style by intent instead of by repetition. Before it, every text-bearing element would need its own `color` and `font` declaration. With inheritance you declare typography once near the root and let it cascade down the document, which is exactly how a designer thinks: 'the body text is 16px dark gray' rather than 'each of these 4,000 nodes is 16px dark gray.'\n\nThe split between inherited and non-inherited properties is deliberate. Text styling should flow downward because text is naturally nested (a `<strong>` inside a `<p>` inside an `<article>` should share the document's font). Layout and box properties must *not* flow downward, because a child that automatically inherited its parent's `width`, `padding`, or `border` would produce nonsensical, compounding layouts. So the CSS spec assigns each property an 'Inherited: yes/no' bit, chosen to match how humans reason about documents.\n\nThe explicit keywords (`inherit`, `initial`, `unset`, `revert`) were added so authors are never stuck with the default. You can force a non-inherited property to take the parent value (`border-color: inherit`), or sever an inherited one (`color: initial`). This became essential for component encapsulation, resets, and `all: revert` style isolation."
+  ,
+    "howItWorks": "Inheritance is one stage of CSS value processing. For every element and every property the browser resolves a value through these stages, in order:\n\n1. **Declared values** — all declarations that match the element (from author, user, and user-agent style sheets).\n2. **Cascaded value** — the cascade sorts the declared values by origin/importance, then cascade layers, then specificity, then source order, and picks at most one winner. There may be zero winners.\n3. **Specified value** — if there is a cascaded value, it becomes the specified value. If there is **no** cascaded value, this is where inheritance kicks in:\n   - If the property is **inherited**, the specified value = the parent's **computed** value (the root element uses the initial value, since it has no parent).\n   - If the property is **non-inherited**, the specified value = the property's **initial** value.\n4. **Computed value** — relative values are resolved as far as possible without layout (e.g. `em`/relative `font-size` → `px`, relative `url()` → absolute). The computed value is the one that gets inherited by children.\n5. **Used / actual value** — resolved during/after layout (e.g. a percentage width → pixels, an `auto` → a concrete number).\n\nTwo precise consequences engineers must internalize:\n\n- **Children inherit the computed value, not the declared value.** `font-size: 80%` on a parent computes to, say, `12.8px`; a child set to `font-size: inherit` (or any inherited fallback) receives `12.8px`, not `80%`. With `line-height` there is a famous exception: a *unitless* `line-height` is inherited as the raw number (the multiplier), while `line-height: 1.5em` or `150%` is inherited as a fixed computed length.\n- **The four keywords are escape hatches:** `inherit` (take parent's computed value for this property), `initial` (use the property's spec-defined initial value), `unset` (acts as `inherit` for inherited properties, `initial` for non-inherited ones), and `revert` (roll back to the value the cascade would produce from the previous origin — typically the user-agent stylesheet). `revert-layer` rolls back to the previous cascade layer. The shorthand `all: <keyword>` applies the keyword to (almost) every property at once."
+  ,
+    "syntax": [
+      {
+        "caption": "The four universal CSS-wide keywords, valid on any property",
+        "lang": "css",
+        "code": "/* Force this property to take the parent's COMPUTED value */\n.child { color: inherit; }\n\n/* Reset this property to its spec-defined INITIAL value */\n.child { color: initial; }      /* color's initial value is canvastext/black */\n\n/* inherit if the property normally inherits, else initial */\n.child { color: unset; }        /* => behaves like inherit (color inherits) */\n.child { border: unset; }       /* => behaves like initial (border doesn't) */\n\n/* Roll back to the value from the previous cascade origin (usually UA) */\n.child { display: revert; }     /* e.g. a <div> reverts to block */\n\n/* Nuke EVERYTHING on an element back to a clean slate */\n.widget { all: unset; }         /* great starting point for components */\n.widget { all: revert; }        /* back to browser defaults */"
+      },
+      {
+        "caption": "Forcing a normally non-inherited property to inherit (a common real pattern)",
+        "lang": "css",
+        "code": "/* By default background, border, and box-sizing do NOT inherit.\n   Sometimes you explicitly want them to follow the parent. */\n.theme-card {\n  background: #1e293b;\n  border: 2px solid #38bdf8;\n}\n\n/* Make these children explicitly adopt the card's values */\n.theme-card .swatch {\n  background: inherit;          /* picks up #1e293b */\n  border-color: inherit;       /* picks up #38bdf8 */\n}\n\n/* Make box-sizing inherit so a single root rule controls everything */\nhtml { box-sizing: border-box; }\n*, *::before, *::after { box-sizing: inherit; }"
+      },
+      {
+        "caption": "Custom properties (CSS variables) inherit by default — this powers theming",
+        "lang": "css",
+        "code": ":root {\n  --brand: #6d28d9;        /* declared once, inherited everywhere */\n  --space: 16px;\n}\n\n.button { color: var(--brand); padding: var(--space); }\n\n/* Override the variable for a subtree; descendants pick it up */\n.alert { --brand: #dc2626; }\n.alert .button { color: var(--brand); }  /* now red, via inheritance */\n\n/* @property can make a custom property NON-inheriting if needed */\n@property --angle {\n  syntax: '<angle>';\n  initial-value: 0deg;\n  inherits: false;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "inherit",
+        "values": "CSS-wide keyword",
+        "description": "Sets the property to the computed value of the same property on the parent element. The only way to make a non-inherited property follow its parent."
+      },
+      {
+        "name": "initial",
+        "values": "CSS-wide keyword",
+        "description": "Sets the property to its spec-defined initial value (e.g. color → canvastext, display → inline). Note: a property's initial value is NOT the same as the browser's default styling for an element."
+      },
+      {
+        "name": "unset",
+        "values": "CSS-wide keyword",
+        "description": "Acts as inherit for inherited properties and as initial for non-inherited ones. The 'do the natural thing' reset."
+      },
+      {
+        "name": "revert",
+        "values": "CSS-wide keyword",
+        "description": "Rolls the property back to the value it would have from the previous cascade origin (author → user → user-agent). Unlike initial, this respects browser defaults such as h1 being bold and large."
+      },
+      {
+        "name": "revert-layer",
+        "values": "CSS-wide keyword",
+        "description": "Rolls back to the value from the previous cascade layer within the same origin. Used with @layer for scoped resets. Widely supported as of 2026."
+      },
+      {
+        "name": "all",
+        "values": "initial | inherit | unset | revert | revert-layer",
+        "description": "Shorthand that applies a CSS-wide keyword to every property except 'unicode-bidi', 'direction', and custom properties. `all: unset` is a powerful component reset."
+      },
+      {
+        "name": "(inherited properties)",
+        "values": "color, font-*, line-height, letter-spacing, word-spacing, text-align, text-indent, text-transform, white-space, visibility, cursor, list-style, quotes, direction, custom properties",
+        "description": "Properties that inherit by default. Mostly typography/text and a few inheritable behaviors. Custom properties (--*) inherit unless declared otherwise via @property."
+      },
+      {
+        "name": "(non-inherited properties)",
+        "values": "margin, padding, border, width, height, background, display, position, top/right/bottom/left, float, overflow, z-index, opacity, flex, grid-*",
+        "description": "Box-model, layout, and visual-effect properties do NOT inherit by default; each falls back to its initial value when the cascade produces nothing."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Inherited (color) flows down the tree; non-inherited (border) does not",
+        "ascii": "body { color: navy; border: 2px solid red; }\n\n         body  ──────────── color:navy  border:red\n          |                  (declared)  (declared)\n          v\n        article  ─────────── color:navy  border:NONE\n          |                  (inherited) (initial)\n          v\n          p  ─────────────── color:navy  border:NONE\n          |                  (inherited) (initial)\n          v\n        strong ───────────── color:navy  border:NONE\n                             (inherited) (initial)\n\nLegend: 'inherited' = parent's computed value flows down\n        'initial'   = property resets, border does NOT flow"
+      },
+      {
+        "caption": "Where inheritance sits in the value-resolution pipeline",
+        "ascii": "  Declared values (all matching rules)\n          |  cascade: origin > layer > specificity > order\n          v\n  Cascaded value  ──── exists? ──yes──> use it\n          |                                  |\n          | no cascaded value               |\n          v                                 |\n  +---------------------------+             |\n  | property inherits?        |             |\n  |   yes -> parent computed  |             |\n  |   no  -> initial value    |             |\n  +-------------+-------------+             |\n                |  <----------------------- +\n                v\n          Specified value\n                |  resolve em/%, relative urls...\n                v\n          Computed value  (THIS is what children inherit)\n                |  layout\n                v\n          Used / Actual value"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "Which CSS properties inherit by default, and which don't? Give the rule of thumb.",
+        "a": "**Rule of thumb:** text/typography properties inherit; box-model and layout properties do not.\n\n**Inherit by default:** `color`, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `letter-spacing`, `word-spacing`, `text-align`, `text-indent`, `text-transform`, `white-space`, `visibility`, `cursor`, `list-style`, `quotes`, `direction`, and all custom properties (`--*`).\n\n**Do NOT inherit:** `margin`, `padding`, `border`, `width`, `height`, `background`, `display`, `position`, `top/right/bottom/left`, `overflow`, `float`, `z-index`, `opacity`, `transform`, and all flex/grid properties.\n\nThe reasoning: text is naturally nested so flowing styles down matches author intent, whereas a child auto-inheriting its parent's `width` or `padding` would compound into broken layouts. Each property's spec page has an 'Inherited: yes/no' line — that's the authoritative source.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the difference between `inherit`, `initial`, `unset`, and `revert`.",
+        "a": "All four are CSS-wide keywords valid on any property.\n\n- **`inherit`** — force the property to take the **parent element's computed value**. The only way to make a non-inherited property (like `border-color`) follow its parent.\n- **`initial`** — reset to the property's **spec-defined initial value**, e.g. `display: initial` → `inline` (NOT block), `color: initial` → `canvastext`. Crucially this is the *property's* initial value, not the browser's default styling for that element.\n- **`unset`** — context-sensitive: behaves like `inherit` for inherited properties and like `initial` for non-inherited ones. The 'natural reset.'\n- **`revert`** — roll back to the value from the **previous cascade origin**. From author styles it usually reveals the user-agent value, so `display: revert` on a `<div>` gives `block` and `h1` stays bold/large. This is what you usually want for 'undo my styles, keep the browser's.'\n\nGotcha worth stating: `display: initial` is `inline`, but `display: revert` respects the UA stylesheet (a `<div>` → `block`). Candidates frequently confuse `initial` with 'browser default' — they are different.",
+        "level": "mid"
+      },
+      {
+        "q": "Why does a child element inherit `12.8px` and not `80%` when the parent has `font-size: 80%`? And how is `line-height` special?",
+        "a": "Because **inheritance transfers the computed value, not the declared/specified value.** The parent's `80%` is resolved against *its* parent's font-size during the computed-value step — say `16px * 0.8 = 12.8px`. That `12.8px` is the parent's computed `font-size`, and that is exactly what an inheriting child receives. The child never sees the literal `80%`.\n\nThis matters because relative units don't 'stack as percentages' the way people fear — by the time a value is inherited it's already an absolute length, so a child doesn't re-apply the 80% again unless the child *itself* declares a relative value.\n\n**`line-height` exception:** if you set a **unitless** `line-height` (e.g. `line-height: 1.5`), the *number itself* is inherited, and each descendant multiplies it by its own font-size. But if you set `line-height: 1.5em` or `150%`, that resolves to a fixed length at the point of declaration and that **computed length** is inherited — so a smaller child can end up with cramped or overly large line spacing. **Best practice: always use unitless `line-height`** so it scales correctly through inheritance.",
+        "level": "senior"
+      },
+      {
+        "q": "You're building a reusable web component / widget that must not absorb the host page's styles, yet you don't control that page's CSS. How do you isolate it, and what are the trade-offs of `all: unset`, `all: revert`, Shadow DOM, and `@layer`?",
+        "a": "**The problem:** inherited properties (`color`, `font`, `line-height`, etc.) and global selectors from the host page leak into your widget.\n\n**Tooling, from lightest to strongest:**\n\n1. **`all: revert` / `all: unset` on the root** — `all: revert` rolls every property back to UA defaults; `all: unset` resets non-inherited props to initial and *re-inherits* inherited ones from the host (so it does NOT fully isolate — host `color`/`font` still flow in). Cheap, but `all` is a sledgehammer and you must re-declare everything you actually want. Note `all` doesn't touch `direction`, `unicode-bidi`, or custom properties.\n\n2. **`@layer`** — put your widget styles in a named layer so host author styles in later layers can still override or be overridden predictably; pair with `revert-layer` to undo within a layer. Helps with *specificity wars*, not with *inheritance leakage*.\n\n3. **Shadow DOM** — the real answer for encapsulation. It blocks selector matching across the boundary entirely. **But inheritance still crosses the shadow boundary**: inherited properties (color, font) flow from the host into the shadow tree unless you stop them. So combine Shadow DOM with `:host { all: initial }` or explicit resets to seal inherited props too. CSS custom properties also pierce the boundary intentionally — that's the supported theming hook (`--my-widget-color`).\n\n**Staff-level synthesis:** Shadow DOM + a `:host` reset of inherited properties + a small, documented set of custom properties for theming is the modern (2026) gold standard. `all: revert` alone is fine for a quick scoped reset inside your own app where you trust the surrounding cascade, but it cannot stop inheritance the way a shadow boundary plus an explicit inherited-property reset can.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Inherited vs non-inherited, side by side",
+        "html": "<section class=\"parent\">\n  Parent text\n  <p class=\"child\">Child paragraph (inherits color + font, not border)</p>\n  <p class=\"child forced\">Child that forces border to inherit</p>\n</section>",
+        "css": ".parent {\n  color: #6d28d9;            /* inherits -> children turn purple */\n  font-family: Georgia, serif; /* inherits */\n  border: 3px solid #6d28d9; /* does NOT inherit */\n  padding: 16px;\n}\n.child {\n  /* no color/font set: both flow down via inheritance */\n  background: #f5f3ff;\n  padding: 8px;\n  /* no border here -> stays at initial (none) */\n}\n.child.forced {\n  border: inherit;           /* explicitly pulls the parent's border */\n}",
+        "explanation": "Notice the first `.child` is purple in Georgia with **no border** — `color` and `font-family` inherited, but `border` reset to its initial value `none`. The second child added `border: inherit`, which is the *only* way to make a non-inherited property follow the parent. This is the core mental model: inherited props flow automatically; non-inherited props need an explicit `inherit`."
+      },
+      {
+        "title": "The four keywords on one property",
+        "html": "<div class=\"box\">\n  <a class=\"k inherit\" href=\"#\">inherit</a>\n  <a class=\"k initial\" href=\"#\">initial</a>\n  <a class=\"k unset\" href=\"#\">unset</a>\n  <a class=\"k revert\" href=\"#\">revert</a>\n</div>",
+        "css": ".box { color: crimson; font-size: 20px; }\n.k { display: block; margin: 6px 0; }\n\n/* color inherits by default, so: */\n.inherit { color: inherit; }  /* crimson (parent's computed color) */\n.initial { color: initial; }  /* canvastext (~black), the spec initial */\n.unset   { color: unset;   }  /* = inherit for color -> crimson */\n.revert  { color: revert;  }  /* UA link color -> the default blue */",
+        "explanation": "All four links target the *same* property (`color`) so you can see the divergence. `inherit` and `unset` both yield crimson (because `color` is an inherited property). `initial` ignores the parent and uses the spec value (~black). `revert` peels back to the user-agent stylesheet, revealing the browser's default link color (blue/purple). Run this in the live editor and toggle the parent `color` to watch which links track it."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming `initial` means 'the browser default for this element' — e.g. expecting `display: initial` to make a `<div>` block.",
+        "fix": "`initial` is the *property's* spec initial value, and `display`'s initial value is `inline`. Use `display: revert` (or just set `display: block`) when you want the browser's default behavior back. Reserve `initial` for when you genuinely want the CSS-spec default."
+      },
+      {
+        "mistake": "Setting `line-height` with a unit (`line-height: 1.5em` or `150%`) on a container and expecting children to scale.",
+        "fix": "Unit-based line-height computes to a fixed length that gets inherited verbatim, so a smaller child gets the parent's large spacing. Use a **unitless** `line-height: 1.5`; the multiplier is inherited and each element multiplies by its own font-size."
+      },
+      {
+        "mistake": "Trying to style child text by setting `color`/`font` on a non-text container property, or expecting `background`, `width`, or `padding` to flow to children.",
+        "fix": "Only inherited properties flow automatically. `background`, `width`, `padding`, `border`, `display`, etc. do not inherit. If you truly need a child to copy one, set it explicitly with `inherit` (e.g. `border-color: inherit`) — but usually you should just declare the value where it belongs."
+      },
+      {
+        "mistake": "Believing inheritance overrides the cascade — e.g. expecting an inherited `color: navy` from `<body>` to beat a `.muted { color: gray }` rule directly on the element.",
+        "fix": "Any directly-matching declaration (even specificity 0-0-1) beats an inherited value, because inheritance only supplies a value when the cascade produced *nothing* for that element. A directly-set value always wins over an inherited one regardless of how specific the ancestor rule was."
+      }
+    ],
+    "performance": "Inheritance itself is effectively free at author-time: it does not add rules or selectors to match, it's just a value-resolution fallback the engine performs per element/property during style computation. Using inheritance to avoid thousands of repeated declarations actually keeps your stylesheet smaller and faster to parse than spelling out `color`/`font` on every node.\n\nWhere a real (small) cost shows up is **style recalculation (recalc)**. When you change an inherited property high in the tree — say toggling `color` or a custom property on `:root` or `<body>` — the browser must recompute the computed value for that property on the element *and all descendants that inherit it*. The larger the subtree, the more nodes get re-styled. Custom properties are the most common trigger: a single `--brand` change on `:root` invalidates every descendant that reads it. This is style recalc, not layout — it won't reflow unless the changed property affects geometry (e.g. `font-size`, `line-height`).\n\nMitigations and measurement: scope frequently-changing custom properties to the smallest subtree that needs them rather than `:root`; mark a custom property `inherits: false` via `@property` when descendants don't need it, so changing it doesn't invalidate the whole subtree; and consider `contain: style` to bound recalc to a subtree. Measure with the Chrome DevTools Performance panel — look for 'Recalculate Style' events and their 'Elements affected' count — or the Performance Monitor's style recalcs/sec. For 99% of pages this is a non-issue; it only matters for very large DOMs or high-frequency animated custom properties.",
+    "browserCompat": "Inheritance and the `inherit`/`initial` keywords are ancient and universally supported — they predate even IE's CSS2 support and work everywhere. `unset` and `revert` are Baseline 'widely available': `unset` since ~2015, `revert` since ~2021 (the last holdout was older Edge/IE which are gone). `all` is widely supported. `revert-layer` shipped with cascade layers and is Baseline (Chrome/Edge 99+, Firefox 97+, Safari 15.4+, ~2022) — widely available in 2026, but verify on caniuse if you must support very old enterprise browsers.\n\nCustom-property inheritance is universal in every evergreen browser. `@property` (which lets you set `inherits: false` and register types) is Baseline as of 2024 (Firefox was the last to ship, 128+) — safe in 2026 but treat `inherits` registration as a progressive enhancement if you support legacy Firefox ESR.\n\nMobile Safari quirks: inheritance behaves correctly, but be aware iOS Safari applies its own UA styles to form controls (`input`, `select`, `textarea`) that historically did **not** inherit `font-family`/`font-size` from the page — you often need an explicit `input, select, textarea { font: inherit; }` to make form text match body text. This is a long-standing cross-browser form-control quirk, most visible on iOS.",
+    "bestPractices": [
+      "Set typography (`color`, `font-family`, `font-size`, unitless `line-height`) once on `:root`/`body` and let inheritance distribute it instead of repeating per-component.",
+      "Always use **unitless** `line-height` so the multiplier inherits and scales with each element's own font-size.",
+      "Add `input, button, select, textarea { font: inherit; }` to your reset — form controls don't inherit font by default in several browsers (notably iOS Safari).",
+      "Reach for `inherit` only when you intentionally want a non-inherited property to copy the parent (e.g. `border-color: inherit`, `background: inherit`); otherwise just declare the value where it belongs.",
+      "Prefer `revert` over `initial` when you want 'undo my styles, keep the browser's' — `initial` ignores UA defaults and frequently surprises (e.g. `display: initial` is `inline`).",
+      "Use custom properties for anything thematic: they inherit by default, so a single override on a subtree re-themes everything below it.",
+      "Scope frequently-changing custom properties to the smallest relevant subtree (not always `:root`) to limit style-recalc fan-out; use `@property { inherits: false }` when descendants shouldn't pick a variable up.",
+      "Don't fight the cascade with inheritance: remember a directly-matching declaration always beats an inherited value, no matter the ancestor rule's specificity."
+    ],
+    "relatedConcepts": ["cascade", "specificity", "css-variables", "typography", "css-syntax", "selectors", "computed-styles"],
+    "exercises": [
+      "Create a `<body>` with `color`, `font-family`, and unitless `line-height` set once. Add nested article/p/strong elements with no typography rules and confirm in DevTools' Computed tab that each child shows the value as 'inherited from body'.",
+      "Take a `.card` with a `background` and `border`. Add a `.swatch` child and make it visually match the card using only `background: inherit` and `border: inherit`. Then remove the keywords and observe what resets to the initial value.",
+      "Build one selector targeting four links and apply `inherit`, `initial`, `unset`, and `revert` to `color` (one per link). Set the parent `color` to a custom value and write down, before running, what each link's color will be — then verify.",
+      "Demonstrate the line-height trap: give a container `font-size: 24px; line-height: 2em`, nest a `font-size: 12px` child, and observe the cramped spacing. Switch the container to unitless `line-height: 2` and explain the difference using computed values.",
+      "Define `--accent` on `:root`, use it via `var(--accent)` in a button, then redefine `--accent` on a `.danger` wrapper. Confirm buttons inside `.danger` re-theme purely through custom-property inheritance — no extra button rules.",
+      "Apply `all: revert` to a heavily-styled `<button>` and document exactly which of its properties changed and which (custom properties, direction) were untouched."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a themeable 'note' component. The base note uses a brand color and matching border/icon. A `.note--danger` variant must re-theme the entire note — text, border, and an inherited accent — by changing ONE custom property, with no per-element color rules in the variant. Also ensure the inner `<button>` adopts the note's font.",
+      "starterHtml": "<div class=\"note\">\n  <span class=\"note__icon\">i</span>\n  <p class=\"note__text\">Heads up: this is a note.</p>\n  <button class=\"note__action\">Dismiss</button>\n</div>\n\n<div class=\"note note--danger\">\n  <span class=\"note__icon\">!</span>\n  <p class=\"note__text\">Danger: something went wrong.</p>\n  <button class=\"note__action\">Dismiss</button>\n</div>",
+      "starterCss": ".note {\n  /* TODO: define a single themeable custom property here */\n  font-family: system-ui, sans-serif;\n  padding: 12px 16px;\n  /* TODO: color + border should derive from the custom property */\n  border-left: 4px solid; /* color comes from where? */\n  background: #f8fafc;\n}\n.note__icon { font-weight: 700; }\n.note__action { /* TODO: make this inherit the note's font */ }\n\n.note--danger {\n  /* TODO: re-theme with ONE declaration only */\n}",
+      "solution": ".note {\n  --note-accent: #2563eb;            /* the single themeable knob */\n  font-family: system-ui, sans-serif;\n  padding: 12px 16px;\n  color: var(--note-accent);         /* inherited by icon + text */\n  border-left: 4px solid var(--note-accent);\n  border-color: var(--note-accent);  /* border-left-color tracks the var */\n  background: #f8fafc;\n}\n.note__icon { font-weight: 700; }    /* color inherited from .note */\n.note__text { }                      /* color inherited from .note */\n.note__action {\n  font: inherit;                     /* adopt the note's font family/size */\n  color: inherit;                    /* button text tracks the accent too */\n  background: transparent;\n  border: 1px solid currentColor;    /* border follows the inherited color */\n  cursor: pointer;\n}\n.note--danger {\n  --note-accent: #dc2626;            /* ONE declaration re-themes everything */\n}",
+      "hint": "Inherited properties flow down for free; custom properties inherit too. Put the color on the container as a variable, read it where the border/icon/button need it, and override just the variable in the variant. Use `currentColor` so the button border follows the inherited text color automatically."
+    },
+    "cheatSheet": [
+      { "item": "inherit", "note": "Take the parent's computed value. Only way to make a non-inherited property follow its parent." },
+      { "item": "initial", "note": "Spec initial value (NOT the browser default). e.g. display:initial == inline." },
+      { "item": "unset", "note": "inherit for inherited props, initial for the rest. The neutral reset." },
+      { "item": "revert", "note": "Roll back to the previous cascade origin (usually UA defaults). Best 'undo my CSS'." },
+      { "item": "revert-layer", "note": "Roll back to the previous @layer in the same origin." },
+      { "item": "all: <kw>", "note": "Apply a CSS-wide keyword to every property at once (skips direction, unicode-bidi, --*)." },
+      { "item": "Inherited by default", "note": "color, font-*, line-height, letter/word-spacing, text-align, visibility, cursor, list-style, --*." },
+      { "item": "NOT inherited", "note": "margin, padding, border, width/height, background, display, position, overflow, opacity, transform, flex/grid." },
+      { "item": "Children inherit COMPUTED values", "note": "font-size:80% inherits as the resolved px, not '80%'." },
+      { "item": "line-height: 1.5 (unitless)", "note": "Inherits the multiplier so it scales per element. Avoid em/% line-height." },
+      { "item": "*, *::before, *::after { box-sizing: inherit }", "note": "Single root rule controls box-sizing everywhere via forced inheritance." },
+      { "item": "input, button, select, textarea { font: inherit }", "note": "Form controls don't inherit font by default — fix in your reset." },
+      { "item": "Cascade beats inheritance", "note": "A directly-matching declaration always wins over an inherited value, any specificity." }
+    ],
+    "summary": "- Inheritance passes a parent's **computed value** down to descendants — but only for **inherited properties** (mostly typography: `color`, `font-*`, unitless `line-height`, custom properties).\n- It's a **fallback step in value resolution**, not the cascade: a value is inherited only when the cascade produced nothing, and any directly-matching declaration beats an inherited value.\n- Four keywords control it on any property: `inherit` (parent's value), `initial` (spec default — *not* browser default), `unset` (inherit-or-initial), `revert` (back to UA defaults).\n- Children inherit *computed* values, so `font-size: 80%` arrives as resolved px; use **unitless `line-height`** so the multiplier scales correctly.\n- Custom properties inherit by default, which is the foundation of theming — override one variable on a subtree to re-theme everything below it.\n- Watch the gotchas: `display: initial` is `inline` (use `revert`), form controls need `font: inherit`, and changing an inherited property high in the tree triggers style recalc across its subtree."
+  },
+  "demos": ["live-editor"]
+}

@@ -1,0 +1,204 @@
+{
+  "id": "scroll-behavior",
+  "category": "advanced",
+  "title": "Scroll Behavior",
+  "icon": "🧈",
+  "level": "beginner",
+  "summary": "Control how scrolling animates, snaps, anchors, and chains using pure CSS — smooth, snappy, and jank-free.",
+  "tags": ["scroll", "scroll-behavior", "scroll-snap", "overscroll", "smooth-scroll", "ux"],
+  "sections": {
+    "definition": "`scroll-behavior` is a CSS property that decides whether a programmatic scroll jumps instantly or glides smoothly. Set it to `smooth` on a scroll container (or the root) and any scroll triggered by the browser — clicking an in-page `#anchor` link, focusing an element, or calling `element.scrollTo()` — animates instead of teleporting.\n\nMore broadly, \"scroll behavior\" as a topic is the family of CSS features that let you shape the *feel* of scrolling without JavaScript: `scroll-behavior` for animation, scroll snapping (`scroll-snap-type`) for carousels and paged layouts, `overscroll-behavior` for stopping scroll chaining and pull-to-refresh, and scroll-margin/scroll-padding for fixed-header offsets.\n\nThe key mental model: these properties are *declarative hints to the scroller*. You are not animating pixels yourself — you are telling the browser's compositor how it should respond when a scroll happens. That is why they stay smooth even on slow main threads."
+,
+    "whyItExists": "Before `scroll-behavior`, every animated scroll was hand-rolled JavaScript: a `requestAnimationFrame` loop, an easing function, and `window.scrollTo(0, y)` on each frame. It was easy to get wrong (janky on slow CPUs, broke with user input, fought the browser's own scrolling) and shipped in nearly every site as a `smoothScroll` helper or a jQuery plugin.\n\nThe broader scroll-behavior family solves problems that used to require even more JS. Carousels and full-page sliders needed scroll listeners plus snap math; `scroll-snap-type` replaced that with two CSS lines. Modal/sidebar scroll \"leaking\" into the page behind needed event capturing and `preventDefault`; `overscroll-behavior: contain` fixed it declaratively. Fixed headers hiding anchor targets needed JS offset math; `scroll-margin-top` solved it.\n\nMoving this to CSS matters because the browser runs scrolling on the compositor thread, off the main thread. A CSS smooth scroll keeps animating even when JavaScript is busy; a JS scroll loop stutters the moment the main thread is blocked."
+,
+    "howItWorks": "When something asks the page to scroll to a position, the browser performs a *scroll-into-view* or *scrolling box scroll* operation. It first computes the target scroll offset, then consults the **computed `scroll-behavior`** of the relevant scrolling box (or the root for window scrolls). If that value is `auto`, it sets the offset instantly. If it is `smooth`, it starts a user-agent-defined smooth-scroll animation toward the target.\n\nResolution details that trip people up:\n\n- **`scroll-behavior` only affects scrolls the UA initiates on behalf of an API or navigation** — anchor links, `:target` jumps, `scrollIntoView()`, `scrollTo()`/`scrollBy()`, focus, and `tabindex` navigation. It does **not** affect the user dragging the scrollbar or flicking a touchpad; those are already \"instant\" input-driven scrolls.\n- The property is read on the **scrolling element that will actually move**. For `window.scrollTo`, that is the document scrolling element (`html`), so you set `html { scroll-behavior: smooth }`. For an overflow container, you set it on that container.\n- **Scroll snapping** runs separately: after any scroll settles, the snap algorithm picks the nearest valid snap position among descendant `scroll-snap-align` boxes and re-scrolls to it, honoring `scroll-behavior` for the snap motion.\n- **`overscroll-behavior`** is consulted at the *boundary* of a scroll container. When a scroll reaches the edge, the browser decides whether the leftover delta chains to the parent (`auto`) or is absorbed (`contain`/`none`). `none` additionally suppresses bounce/pull-to-refresh.\n- **Scroll anchoring** (`overflow-anchor`) is a related but distinct mechanism: it adjusts the scroll offset automatically when content above the viewport changes size, so the visible content doesn't jump. It is on by default."
+,
+    "syntax": [
+      {
+        "caption": "Smooth scrolling for the whole page (most common usage)",
+        "lang": "css",
+        "code": "html {\n  scroll-behavior: smooth;\n}\n\n/* Now clicking <a href=\"#section\"> animates instead of jumping. */\n\n/* Respect users who don't want motion */\n@media (prefers-reduced-motion: reduce) {\n  html {\n    scroll-behavior: auto;\n  }\n}"
+      },
+      {
+        "caption": "Per-container smooth scroll + the JS that it affects",
+        "lang": "css",
+        "code": ".chat {\n  height: 400px;\n  overflow-y: auto;\n  scroll-behavior: smooth; /* applies to this box's scrolls */\n}"
+      },
+      {
+        "caption": "scrollIntoView lets you override behavior per call",
+        "lang": "js",
+        "code": "// Honors CSS scroll-behavior unless you pass an option:\ndocument.querySelector('#pricing').scrollIntoView({\n  behavior: 'smooth',  // 'auto' | 'smooth' | 'instant'\n  block: 'start',      // vertical alignment\n  inline: 'nearest'    // horizontal alignment\n});\n\n// scrollTo also takes behavior:\nlist.scrollTo({ top: 0, behavior: 'smooth' });"
+      },
+      {
+        "caption": "A horizontal scroll-snap carousel",
+        "lang": "css",
+        "code": ".carousel {\n  display: flex;\n  gap: 16px;\n  overflow-x: auto;\n  scroll-snap-type: x mandatory;\n  scroll-padding: 16px; /* keeps snap point off the edge */\n  scroll-behavior: smooth;\n}\n.carousel > * {\n  flex: 0 0 80%;\n  scroll-snap-align: start;\n}"
+      },
+      {
+        "caption": "Stop scroll chaining and pull-to-refresh on a panel",
+        "lang": "css",
+        "code": ".sidebar {\n  overflow-y: auto;\n  overscroll-behavior-y: contain; /* don't scroll the page behind */\n}\n\nbody {\n  overscroll-behavior: none; /* kill bounce/pull-to-refresh */\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "scroll-behavior",
+        "values": "auto | smooth",
+        "description": "How UA-initiated scrolls of this box animate. `auto` = instant jump (default); `smooth` = animated. Ignored for user drag/wheel input."
+      },
+      {
+        "name": "scroll-snap-type",
+        "values": "none | [ x | y | block | inline | both ] [ mandatory | proximity ]",
+        "description": "Turns a container into a snap container. `mandatory` always rests on a snap point; `proximity` only snaps when already close."
+      },
+      {
+        "name": "scroll-snap-align",
+        "values": "[ none | start | end | center ]{1,2}",
+        "description": "Set on snap children; defines which edge/center of the child aligns to the snapport. First value = block axis, second = inline."
+      },
+      {
+        "name": "scroll-padding",
+        "values": "[ auto | <length> | <percentage> ]{1,4}",
+        "description": "Insets the snapport / scroll-into-view area on the container. Use `scroll-padding-top` to offset for a fixed header."
+      },
+      {
+        "name": "scroll-margin",
+        "values": "<length>{1,4}",
+        "description": "Set on target elements; outsets their snap/scroll-into-view box. `scroll-margin-top` is the modern fix for anchors hidden under a sticky header."
+      },
+      {
+        "name": "overscroll-behavior",
+        "values": "[ auto | contain | none ]{1,2}",
+        "description": "Controls boundary behavior. `contain` stops scroll chaining to ancestors; `none` also disables bounce/pull-to-refresh."
+      },
+      {
+        "name": "overflow-anchor",
+        "values": "auto | none",
+        "description": "Scroll anchoring. `auto` (default) keeps visible content stable when content above resizes; `none` opts a subtree out."
+      },
+      {
+        "name": "scroll-snap-stop",
+        "values": "normal | always",
+        "description": "On snap children. `always` forces a fast fling to stop at this item instead of skipping past it."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "auto vs smooth: how a click on #c resolves the scroll offset",
+        "ascii": "Click <a href=\"#c\">  ->  target offset computed = 1200px\n\nscroll-behavior: auto          scroll-behavior: smooth\n+-----------+                  +-----------+\n| viewport  | y=0              | viewport  | y=0\n+-----------+                  +-----------+\n     |                              |  animate frames\n     | JUMP (1 frame)               |  v 200\n     v                              |  v 600\n+-----------+ y=1200               |  v 1000\n| #c at top |                      v  v 1200\n+-----------+                  +-----------+\n                               | #c at top |\n                               +-----------+"
+      },
+      {
+        "caption": "scroll-snap-type: x mandatory with snap-align: center",
+        "ascii": "snapport (the .carousel viewport)\n+======================================+\n|        |############|                |\n|        |#  slide 2 #|                |  <- rests centered\n|        |############|                |\n+======================================+\n  ^snap     ^snap         ^snap\n  point     point         point\n\nflick right -> scroll settles -> snaps to nearest center\n  [s1] ... [s2] ... [s3] ... [s4]\n           ^^^^  chosen (closest snap-align: center)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `scroll-behavior: smooth` do, and what kinds of scrolling does it affect?",
+        "a": "It makes **UA-initiated** scrolls of that scrolling box animate smoothly instead of jumping instantly. That covers in-page anchor navigation (`<a href=\"#x\">`), `:target` activation, focus/tab navigation, and the scripted APIs `scrollIntoView`, `scrollTo`, and `scrollBy` when they don't override `behavior`.\n\nCritically, it does **not** affect direct user input — dragging the scrollbar, mouse wheel, trackpad, or touch. Those scrolls are driven by the input itself. So `scroll-behavior` is about *programmatic/navigation* scrolls, not the user's own scrolling. You set it on the element that actually scrolls: `html` for window scrolls, or the overflow container for a scrollable div.",
+        "level": "junior"
+      },
+      {
+        "q": "Why prefer CSS `scroll-behavior: smooth` over a JS `requestAnimationFrame` smooth-scroll loop?",
+        "a": "Three reasons. **Performance/threading:** CSS smooth scrolling is handled by the browser's scrolling machinery, which runs on the compositor thread; it keeps animating even when the main thread is blocked by JS. A `requestAnimationFrame` loop runs on the main thread and stutters the moment you do heavy work.\n\n**Correctness:** the UA implementation handles edge cases for free — interruption by user input, resize/layout changes mid-animation, momentum, and clamping at boundaries. Hand-rolled loops routinely fight user input or overshoot.\n\n**Maintainability and a11y:** it's two declarations, it composes with `prefers-reduced-motion`, and it doesn't ship an easing library. The remaining reason to use JS is when you need a *custom* easing curve or duration the UA doesn't expose, or fine-grained control like canceling on the first user gesture — but even then, prefer `scrollTo({behavior:'smooth'})` first.",
+        "level": "mid"
+      },
+      {
+        "q": "An anchor link scrolls a section to the very top, but it's hidden behind a 64px sticky header. How do you fix it without JavaScript?",
+        "a": "There are two clean, declarative fixes:\n\n1. **`scroll-margin-top` on the targets.** This outsets each section's scroll-into-view box so the browser stops 64px earlier:\n```css\n:target, section[id] { scroll-margin-top: 64px; }\n```\nUse this when only certain elements are link targets.\n\n2. **`scroll-padding-top` on the scroll container** (usually the root). This insets the whole scrollport, so *any* scroll-into-view (and snap) reserves room at the top:\n```css\nhtml { scroll-padding-top: 64px; }\n```\nUse this when you have a global fixed header.\n\nBoth beat the old hacks (invisible `::before` spacer with negative margin, or a JS scroll offset). A senior answer also notes: prefer `scroll-padding-top: var(--header-h)` tied to the actual header height, and that this same property fixes snap-point alignment under fixed headers.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through building an accessible, performant horizontal carousel with only CSS, and the gotchas.",
+        "a": "Container gets `overflow-x: auto` and `scroll-snap-type: x mandatory`; children get `flex: 0 0 <size>` and `scroll-snap-align: center` (or `start`). Add `scroll-padding` so snap points aren't flush with the edge, and `scroll-behavior: smooth` so prev/next buttons animate.\n\n```css\n.carousel { display:flex; gap:16px; overflow-x:auto; scroll-snap-type:x mandatory; scroll-padding:16px; }\n.carousel > * { flex:0 0 80%; scroll-snap-align:center; }\n```\n\nGotchas a senior raises:\n- **`mandatory` vs `proximity`:** mandatory can trap users mid-scroll on long/variable content; use `proximity` when items are tall or sparse.\n- **`scroll-snap-stop: always`** prevents a fast fling from skipping multiple slides — important for paged UX.\n- **Accessibility:** snap CSS gives no keyboard or screen-reader semantics. Add real controls — focusable items, arrow-key handling, `aria-roledescription=\"carousel\"`/`aria-label`, and a `prefers-reduced-motion` branch that drops smooth scroll.\n- **`overscroll-behavior-x: contain`** stops a horizontal flick from triggering browser back-swipe.\n- **Layout:** use `flex: 0 0` (not `width`) so items don't shrink, and remember snap targets must be direct descendants the algorithm can see.",
+        "level": "senior"
+      },
+      {
+        "q": "What is `overscroll-behavior` and `overflow-anchor`, and when does each matter in production?",
+        "a": "**`overscroll-behavior`** governs what happens at a scroll container's edge. By default (`auto`), leftover scroll *chains* to the parent — so flicking a scrolled-to-the-bottom modal scrolls the page behind it, and pulling down at the top can trigger pull-to-refresh. `contain` absorbs the overflow within the container (no chaining), and `none` also disables the bounce/pull-to-refresh glassy effect. Use `overscroll-behavior: contain` on modals, drawers, dropdowns, and chat panes; use `none` on app shells where pull-to-refresh would be destructive.\n\n**`overflow-anchor`** (scroll anchoring) is the browser silently adjusting the scroll offset so content you're reading doesn't jump when something *above* the viewport changes height — e.g. a late-loading ad or image, or items prepended to an infinite list. It's `auto` by default and usually a win. You set `overflow-anchor: none` to opt out in rare cases where it conflicts with your own scroll-restoration logic (e.g. a virtualized list that manages offsets manually). A senior knows these are different layers: one handles *boundaries*, the other handles *content shifts*.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Smooth in-page navigation with fixed-header offset",
+        "html": "<header class=\"bar\">Sticky Header</header>\n<nav class=\"toc\">\n  <a href=\"#a\">Intro</a>\n  <a href=\"#b\">Details</a>\n  <a href=\"#c\">End</a>\n</nav>\n<main>\n  <section id=\"a\"><h2>Intro</h2><p>Scroll or click a link.</p></section>\n  <section id=\"b\"><h2>Details</h2><p>Notice the smooth glide.</p></section>\n  <section id=\"c\"><h2>End</h2><p>Header never covers the title.</p></section>\n</main>",
+        "css": "html { scroll-behavior: smooth; scroll-padding-top: 56px; }\nbody { margin: 0; font-family: system-ui, sans-serif; }\n.bar {\n  position: sticky; top: 0; height: 56px; z-index: 10;\n  display: flex; align-items: center; padding: 0 16px;\n  background: #1e293b; color: #fff;\n}\n.toc { position: sticky; top: 56px; display: flex; gap: 16px;\n  padding: 8px 16px; background: #f1f5f9; }\n.toc a { color: #2563eb; text-decoration: none; }\nsection { min-height: 70vh; padding: 24px; border-bottom: 1px solid #e2e8f0; }\nh2 { margin-top: 0; }\n@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }",
+        "explanation": "Two lines on `html` do all the work: `scroll-behavior: smooth` animates the anchor jumps, and `scroll-padding-top: 56px` reserves space so each `<h2>` lands *below* the sticky header instead of behind it. The reduced-motion query disables the animation for users who request it — always pair smooth scroll with that query."
+      },
+      {
+        "title": "Snap carousel with prev/next buttons",
+        "html": "<div class=\"wrap\">\n  <button class=\"nav prev\" onclick=\"track.scrollBy({left:-track.clientWidth*0.8, behavior:'smooth'})\">‹</button>\n  <ul class=\"track\" id=\"track\">\n    <li>1</li><li>2</li><li>3</li><li>4</li><li>5</li>\n  </ul>\n  <button class=\"nav next\" onclick=\"track.scrollBy({left:track.clientWidth*0.8, behavior:'smooth'})\">›</button>\n</div>",
+        "css": ".wrap { position: relative; max-width: 480px; margin: 24px auto; }\n.track {\n  list-style: none; margin: 0; padding: 0 16px;\n  display: flex; gap: 16px;\n  overflow-x: auto;\n  scroll-snap-type: x mandatory;\n  scroll-padding: 16px;\n  scroll-behavior: smooth;\n  overscroll-behavior-x: contain;\n}\n.track li {\n  flex: 0 0 80%;\n  scroll-snap-align: center;\n  scroll-snap-stop: always;\n  display: grid; place-items: center;\n  height: 160px; border-radius: 12px;\n  background: #2563eb; color: #fff; font-size: 2rem;\n}\n.nav {\n  position: absolute; top: 50%; transform: translateY(-50%);\n  width: 36px; height: 36px; border: none; border-radius: 50%;\n  background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2);\n  cursor: pointer; font-size: 1.2rem; z-index: 2;\n}\n.prev { left: 0; } .next { right: 0; }",
+        "explanation": "`scroll-snap-type: x mandatory` plus `scroll-snap-align: center` makes each card settle centered. `scroll-snap-stop: always` ensures a single fling moves exactly one card. The buttons just call `scrollBy({behavior:'smooth'})` — the snapping then locks onto the nearest card automatically. `overscroll-behavior-x: contain` stops a horizontal swipe from triggering browser back-navigation."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Putting `scroll-behavior: smooth` on `body` and expecting window scrolls to animate.",
+        "fix": "Window/document scrolls read the property from the document scrolling element, which is `html`. Set `html { scroll-behavior: smooth }` (or the specific overflow container that actually scrolls), not `body`."
+      },
+      {
+        "mistake": "Expecting `scroll-behavior: smooth` to animate the user's mouse wheel or scrollbar drag.",
+        "fix": "It only affects UA/scripted scrolls (anchors, focus, scrollIntoView, scrollTo). For custom wheel-driven easing you need JS — but reconsider whether you really should override native wheel behavior."
+      },
+      {
+        "mistake": "Shipping smooth scroll globally with no `prefers-reduced-motion` fallback.",
+        "fix": "Large scroll animations can cause motion sickness. Wrap it: `@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }`, and pass `behavior:'auto'` in JS for those users."
+      },
+      {
+        "mistake": "Using `scroll-snap-type: mandatory` on long or variable-height content, trapping the user between snap points.",
+        "fix": "Use `proximity` instead so the page only snaps when the user is already near a snap point; reserve `mandatory` for true paged/full-bleed layouts."
+      },
+      {
+        "mistake": "Anchor targets hidden under a sticky header, then 'fixing' it with a JS scroll offset or invisible spacer hacks.",
+        "fix": "Use `scroll-padding-top` on the scroll container or `scroll-margin-top` on the targets — declarative, correct, and it also fixes snap alignment."
+      }
+    ],
+    "performance": "Smooth scrolling is cheap and runs on the compositor: it animates the scroll offset, which typically only repaints the newly exposed region and re-composites, without triggering layout. That's the whole point — the animation survives a busy main thread. The cost you can introduce is in *what scrolls into view*: heavy `position: fixed`/`sticky` elements, large `box-shadow`/`filter`/`backdrop-filter` layers, and elements that repaint per frame will make any scroll (smooth or not) expensive.\n\nScroll snapping itself is essentially free; it only computes a target offset after a scroll settles. `overscroll-behavior` and `overflow-anchor` are pure offset/boundary logic with negligible cost — and `overflow-anchor: auto` actively *prevents* layout-shift jank from late-loading content.\n\nWhen to worry: long pages with many `will-change`/large composited layers, or scroll-linked effects driven by JS scroll listeners (those *do* run on the main thread). Measure with DevTools Performance: record a scroll, look for long 'Layout'/'Recalculate Style' bars and dropped frames in the Frames track; the Layers panel and 'Paint flashing' / 'Layer borders' rendering flags show what re-composites. Prefer CSS `scroll-behavior` over a `scroll` event + `scrollTo` loop precisely because the latter forces main-thread work every frame."
+,
+    "browserCompat": "`scroll-behavior`, `scroll-snap-type`/`scroll-snap-align`, `scroll-padding`, `scroll-margin`, `overscroll-behavior`, and `overflow-anchor` are all Baseline / widely supported across current Chrome, Edge, Firefox, and Safari, and on mobile — they are safe to use without prefixes in 2026. Always verify the exact target matrix on caniuse for your support floor.\n\nNotable history and quirks: the modern CSS Scroll Snap module (the `scroll-snap-type: x mandatory` syntax) superseded an older 2015 spec with different keywords — only the modern syntax is relevant now. `overflow-anchor` (scroll anchoring) shipped in Chromium/Firefox and later Safari; if you target very old Safari, treat it as a progressive enhancement. Mobile Safari quirks worth remembering: `overscroll-behavior: none` to disable bounce/pull-to-refresh historically lagged and behaved inconsistently versus Chrome on Android, so test it on real iOS; and momentum scrolling is on by default (the old `-webkit-overflow-scrolling: touch` is no longer needed). Smooth scrolling honors the OS 'reduce motion' setting in some UAs, but don't rely on that — gate it yourself with `prefers-reduced-motion`."
+,
+    "bestPractices": [
+      "Set `scroll-behavior: smooth` on `html` (or the real scroll container), never on `body` for window scrolls.",
+      "Always pair smooth scroll with `@media (prefers-reduced-motion: reduce) { scroll-behavior: auto }` and pass `behavior:'auto'` in JS for those users.",
+      "Use `scroll-padding-top: var(--header-h)` for a global fixed header; use `scroll-margin-top` when only specific elements are targets.",
+      "Prefer CSS scroll snap over JS scroll listeners for carousels and paged layouts; add `scroll-snap-stop: always` for one-item-per-fling paging.",
+      "Choose `proximity` over `mandatory` for tall or variable-height content to avoid trapping the user.",
+      "Add `overscroll-behavior: contain` to modals, drawers, dropdowns, and chat panes so their scroll doesn't leak to the page behind.",
+      "Don't rely on snap CSS for accessibility — add keyboard controls, focus management, and ARIA roles to carousels.",
+      "Leave `overflow-anchor: auto` (the default) on; only disable it when you manage scroll offsets yourself (e.g. virtualized lists)."
+    ],
+    "relatedConcepts": ["overflow", "position-sticky", "container-queries", "transitions", "prefers-reduced-motion", "viewport-units"],
+    "exercises": [
+      "Add `scroll-behavior: smooth` to a multi-section page so a table-of-contents nav animates to each section, then add `scroll-padding-top` to offset a 64px sticky header.",
+      "Wrap your smooth scroll in a `prefers-reduced-motion: reduce` media query and confirm with the OS/DevTools 'emulate reduce motion' setting that the animation turns off.",
+      "Build a horizontal image carousel using `scroll-snap-type: x mandatory` and `scroll-snap-align: center`; then switch to `proximity` and describe how the feel changes.",
+      "Add prev/next buttons that call `scrollBy({ behavior: 'smooth' })` and add `scroll-snap-stop: always` so each click advances exactly one card.",
+      "Create a modal with an internal scrolling list and prove that `overscroll-behavior: contain` stops the page behind it from scrolling when you reach the list's end.",
+      "Build a vertical full-page slider with `scroll-snap-type: y mandatory` and `height: 100svh` sections, then make it keyboard-navigable."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a vertical, full-viewport 'paged' scroller: three colored panels that each snap to fill the screen, scroll smoothly, and don't let an over-scroll at the ends chain to the document. The starter CSS is missing the scroll behavior — finish it.",
+      "starterHtml": "<main class=\"pager\">\n  <section class=\"panel p1\">One</section>\n  <section class=\"panel p2\">Two</section>\n  <section class=\"panel p3\">Three</section>\n</main>",
+      "starterCss": ".pager {\n  height: 100svh;\n  overflow-y: auto;\n  /* TODO: snapping, smooth, overscroll */\n}\n.panel {\n  height: 100svh;\n  display: grid; place-items: center;\n  font-size: 3rem; color: #fff;\n  /* TODO: make each panel a snap point */\n}\n.p1 { background: #ef4444; }\n.p2 { background: #3b82f6; }\n.p3 { background: #10b981; }",
+      "solution": ".pager {\n  height: 100svh;\n  overflow-y: auto;\n  scroll-snap-type: y mandatory;\n  scroll-behavior: smooth;\n  overscroll-behavior-y: contain;\n}\n.panel {\n  height: 100svh;\n  display: grid; place-items: center;\n  font-size: 3rem; color: #fff;\n  scroll-snap-align: start;\n  scroll-snap-stop: always;\n}\n.p1 { background: #ef4444; }\n.p2 { background: #3b82f6; }\n.p3 { background: #10b981; }\n@media (prefers-reduced-motion: reduce) {\n  .pager { scroll-behavior: auto; }\n}",
+      "hint": "The container needs `scroll-snap-type: y mandatory`; each panel needs `scroll-snap-align: start`. Add `scroll-snap-stop: always` for true one-panel-per-swipe, and `overscroll-behavior-y: contain` to stop chaining."
+    },
+    "cheatSheet": [
+      { "item": "html { scroll-behavior: smooth; }", "note": "Animate anchor jumps, scrollIntoView, scrollTo for window scrolls." },
+      { "item": "html { scroll-padding-top: 64px; }", "note": "Reserve space so targets land below a fixed header." },
+      { "item": "section { scroll-margin-top: 64px; }", "note": "Per-target header offset for anchor links / snap." },
+      { "item": "scroll-snap-type: x mandatory; (child) scroll-snap-align: center;", "note": "Horizontal carousel that locks onto cards." },
+      { "item": "scroll-snap-type: y proximity;", "note": "Gentle snapping for tall/variable content — won't trap the user." },
+      { "item": "scroll-snap-stop: always;", "note": "On snap children: one item per fling/click." },
+      { "item": "overscroll-behavior: contain;", "note": "Stop scroll chaining (modals, drawers, chat panes)." },
+      { "item": "overscroll-behavior: none;", "note": "Also kills bounce / pull-to-refresh." },
+      { "item": "el.scrollIntoView({ behavior:'smooth', block:'start' })", "note": "Per-call override of CSS scroll-behavior." },
+      { "item": "@media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }", "note": "Accessibility: disable smooth scroll on request." },
+      { "item": "overflow-anchor: auto;", "note": "Default — keeps content stable when stuff above resizes; rarely set to none." }
+    ],
+    "summary": "- `scroll-behavior: smooth` animates **UA/scripted** scrolls (anchors, focus, scrollIntoView, scrollTo) — not the user's wheel/drag — and runs on the compositor, so it stays smooth under a busy main thread.\n- Set it on `html` for window scrolls or on the actual overflow container; always provide a `prefers-reduced-motion: reduce` fallback.\n- Fix sticky-header-hidden anchors declaratively with `scroll-padding-top` (container) or `scroll-margin-top` (targets).\n- Build carousels and paged UIs with `scroll-snap-type` + `scroll-snap-align` (+ `scroll-snap-stop: always`); pick `proximity` over `mandatory` for variable content.\n- Use `overscroll-behavior: contain/none` to stop scroll chaining and pull-to-refresh; leave `overflow-anchor: auto` on to prevent layout-shift jank.\n- These are declarative hints to the scroller — prefer them over hand-rolled JS scroll loops."
+  },
+  "demos": ["live-editor"]
+}

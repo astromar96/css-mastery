@@ -1,0 +1,169 @@
+{
+  "id": "pc-checked",
+  "category": "pseudo",
+  "title": ":checked",
+  "icon": "☑️",
+  "level": "intermediate",
+  "summary": "Matches checkboxes, radios, and <option>s that are toggled on — the hook behind CSS-only toggles, tabs, and accordions.",
+  "tags": ["checked", "pseudo-class", "forms", "checkbox", "radio", "ui-state"],
+  "sections": {
+    "definition": "`:checked` is a state-based pseudo-class that matches form controls which are currently \"on\": a checked `<input type=\"checkbox\">`, a selected `<input type=\"radio\">`, and a selected `<option>` inside a `<select>`. If the control isn't toggled on, it simply doesn't match.\n\nIt's a *dynamic* (mutable) pseudo-class: the match flips the instant the user toggles the control, or when JavaScript flips the `.checked` property — no extra class needed. Crucially, `:checked` reflects the *current* state, not the HTML `checked` attribute (which only sets the initial state). So a box can have the `checked` attribute yet not match `:checked` after the user unchecks it, and vice versa.\n\nIt applies to exactly three element kinds. It does NOT match arbitrary elements, `aria-checked` widgets, or `<input type=\"text\">`. For ARIA toggle buttons you target `[aria-checked=\"true\"]` instead. Because the matched element is usually the (often visually hidden) native control, the real power comes from combinators — `:checked + label`, `:checked ~ .panel` — letting one control's state style siblings and descendants of siblings entirely in CSS.",
+    "whyItExists": "Before `:checked`, reflecting a control's on/off state in the UI required JavaScript: listen for `change`, toggle a class, re-render. That's fine, but it couples presentation to script and breaks before hydration or when JS fails. `:checked` lets the browser's own form state drive styling declaratively.\n\nIt also unlocked the famous \"checkbox hack\": because a checkbox holds boolean state natively and `:checked` exposes it to selectors, you can build toggles, dropdown menus, tabs, accordions, modals, and even tree views with zero JavaScript. The pattern leans on the general/next-sibling combinators to project that state onto nearby content. While modern HTML gives us `<details>`/`<summary>` and the `popover` attribute for many of these, `:checked` remains the most flexible no-JS state primitive — and the canonical way to *restyle* the controls themselves (custom checkboxes/radios/switches) once you hide the native box with `appearance: none`.",
+  "howItWorks": "When the browser builds the render tree, every form control carries internal state. `:checked` is evaluated against the control's live \"checkedness\" flag, which the UA maintains and mutates on user interaction or scripted `el.checked = true`. Setting `el.checked` does not change the `checked` *attribute* in the DOM, but it does change what `:checked` matches — this is why `[checked]` (attribute selector) and `:checked` (state) can disagree.\n\nMatching is part of normal selector matching, evaluated right-to-left like any selector. For a rule like `:checked + label`, the engine finds elements matching `label`, then walks to the immediately preceding sibling and tests `:checked`. State changes invalidate style for the affected subtree and trigger the usual style → layout → paint pipeline only for what actually changed. Radio buttons share state within a `name` group: selecting one unchecks the others, so multiple elements' `:checked` status updates in a single interaction.\n\nKey resolution details:\n- Specificity of `:checked` is one pseudo-class (0,1,0) — same weight as `.class`.\n- It works regardless of whether the control is visible; `appearance: none` or even `position: absolute; opacity: 0` controls still match.\n- The indeterminate state (set via JS `el.indeterminate = true`) matches `:indeterminate`, NOT `:checked`, even though the box looks dashed.\n- For `<option>`, `:checked` reflects current selection; in a multiple `<select>` several options can match at once.",
+  "syntax": [
+    {
+      "caption": "Core selector forms and the combinator patterns that make it useful",
+      "lang": "css",
+      "code": "/* Style the control itself when on */\ninput[type=\"checkbox\"]:checked { accent-color: rebeccapurple; }\n\n/* Style the label next to a checked control (adjacent sibling) */\ninput:checked + label { font-weight: 700; }\n\n/* Style a panel further down the sibling list (general sibling) */\n#toggle:checked ~ .panel { display: block; }\n\n/* Negate: style when NOT checked */\ninput[type=\"radio\"]:not(:checked) + label { opacity: 0.6; }\n\n/* Selected options in a multi-select */\nselect[multiple] option:checked { background: gold; }"
+    },
+    {
+      "caption": "Custom checkbox/switch: hide the native control, draw your own via the label",
+      "lang": "html",
+      "code": "<label class=\"switch\">\n  <input type=\"checkbox\" class=\"switch__input\" />\n  <span class=\"switch__track\"><span class=\"switch__thumb\"></span></span>\n  <span class=\"switch__text\">Enable notifications</span>\n</label>"
+    },
+    {
+      "caption": "Reading and reacting to state in JS without breaking :checked styling",
+      "lang": "js",
+      "code": "const box = document.querySelector('#agree');\n// Setting the property updates :checked matching immediately:\nbox.checked = true;            // now matches :checked\nconsole.log(box.matches(':checked')); // true\nconsole.log(box.hasAttribute('checked')); // false (attr unchanged)\n\n// Indeterminate is separate from checked:\nbox.indeterminate = true;     // matches :indeterminate, not :checked"
+    }
+  ],
+  "properties": [
+    {
+      "name": ":checked",
+      "values": "pseudo-class (no arguments)",
+      "description": "Matches checkbox/radio inputs that are on and <option> elements that are selected. Specificity 0,1,0."
+    },
+    {
+      "name": "accent-color",
+      "values": "auto | <color>",
+      "description": "Tints native checkbox/radio (and the check/dot) in their checked state with one line — the modern, accessible way to recolor without rebuilding the control."
+    },
+    {
+      "name": "appearance",
+      "values": "none | auto | base",
+      "description": "appearance: none strips the native widget so you can draw a custom checked visual; pair with :checked to render your own check/dot."
+    },
+    {
+      "name": ":indeterminate",
+      "values": "pseudo-class",
+      "description": "Separate state for checkboxes set via JS el.indeterminate=true (and radio groups with none selected). NOT covered by :checked."
+    },
+    {
+      "name": "[checked]",
+      "values": "attribute selector",
+      "description": "Matches the initial HTML attribute, not live state. Use :checked for current state; they can diverge after interaction."
+    },
+    {
+      "name": "+ / ~",
+      "values": "combinators",
+      "description": "Adjacent (+) and general (~) sibling combinators project a checked control's state onto labels and panels — the basis of CSS-only toggles."
+    }
+  ],
+  "visual": [
+    {
+      "caption": "Why :checked needs combinators — it matches the (hidden) input, you style the siblings",
+      "ascii": "  DOM order                Selector reach\n  ----------------------   ----------------------------\n  <input id=t> ........... :checked     (matches here)\n  <label for=t> .......... :checked + label   (+ adjacent)\n  <div class=panel> ...... :checked ~ .panel   (~ general)\n  <div class=panel> ...... :checked ~ .panel   (also this)\n\n  + reaches the NEXT sibling only.\n  ~ reaches ANY later sibling.\n  Neither can reach a PARENT or an EARLIER sibling."
+    },
+    {
+      "caption": "State vs attribute: :checked tracks live state, [checked] tracks the markup",
+      "ascii": "  Action                  [checked] attr   :checked state\n  ---------------------   --------------   --------------\n  <input checked>           present           ON\n  user clicks (off)         present           OFF   <-- diverge\n  el.checked = true (JS)    absent            ON    <-- diverge\n  el.setAttribute(...)      present       (initial only)\n\n  Rule of thumb: style with :checked, not [checked]."
+    }
+  ],
+  "interviewQuestions": [
+    {
+      "q": "What does :checked match, and which elements can it apply to?",
+      "a": "`:checked` matches form controls that are currently toggled on: a checked `<input type=\"checkbox\">`, a selected `<input type=\"radio\">`, and a selected `<option>` (including multiple options in a `multiple` select). It does **not** match text inputs, ARIA toggle buttons (`aria-checked`), or arbitrary elements, and it does **not** match the dashed indeterminate state — that's `:indeterminate`. It reflects the control's live state, so it updates the moment the user toggles or JS sets `el.checked`.",
+      "level": "junior"
+    },
+    {
+      "q": "What's the difference between :checked and the [checked] attribute selector?",
+      "a": "`[checked]` matches the **HTML attribute**, which only sets the *initial* state and doesn't change as the user interacts. `:checked` matches the **current, live state**. They diverge constantly: after a user unchecks a box that had `checked` in the markup, `[checked]` still matches but `:checked` doesn't; conversely, `el.checked = true` in JS makes `:checked` match without ever adding the attribute. For styling on/off state, always use `:checked`. Reserve `[checked]` for cases where you genuinely care about the authored markup (rare).",
+      "level": "mid"
+    },
+    {
+      "q": "Explain the 'checkbox hack'. How would you build a no-JS accordion and what are its limits?",
+      "a": "The checkbox hack uses a real checkbox (or radio) to hold boolean state, exposes it via `:checked`, and projects that state onto sibling content using `+`/`~` combinators. For an accordion: a hidden `<input type=\"checkbox\">`, a `<label>` (the clickable header, associated by `for`/`id` so clicking it toggles the input), and a `.panel` that's collapsed by default and expanded by `#id:checked ~ .panel`. Use `type=\"radio\"` with a shared `name` if you want only one section open at a time.\n\nLimits and trade-offs: (1) Combinators only reach **siblings**, never parents/earlier siblings, so DOM order is constrained. (2) Accessibility is the big one — a bare checkbox-as-disclosure doesn't announce expanded/collapsed; you'd need `aria-expanded` which requires JS, so semantically this is weaker than `<details>`/`<summary>` or a real button. (3) Animating `height:auto` is hard (use `grid-template-rows: 0fr → 1fr`, or `max-height`, or `interpolate-size`). In 2026 I'd reach for `<details>` for disclosure, a `popover` for menus/dialogs, and reserve the checkbox hack for cases needing custom-styled controls or strictly no-JS demos.",
+      "level": "senior"
+    },
+    {
+      "q": "How do you build a fully custom, accessible toggle switch with :checked? What about keyboard and focus?",
+      "a": "Keep the **native** `<input type=\"checkbox\">` in the DOM for free semantics, keyboard, and form participation; visually hide it with `appearance: none` plus zero size or `opacity:0`/`position:absolute` (do NOT use `display:none` or `visibility:hidden` — those remove it from the a11y tree and tab order). Wrap input + visual in a `<label>` so clicks and the label text are associated. Draw the track/thumb in adjacent elements and react with `:checked`: `input:checked + .track { background: green; }` and translate the thumb.\n\nFocus: the native input still receives focus, so style `input:focus-visible + .track { outline: 2px solid; outline-offset: 2px; }` to surface a visible ring on the custom visual. Add `role=\"switch\"` to the input if you want it announced as a switch rather than a checkbox (it then exposes on/off). Respect `prefers-reduced-motion` to drop the slide animation. This gives you full custom visuals while the browser handles Space-to-toggle, focus order, and form submission for free.",
+      "level": "senior"
+    }
+  ],
+  "examples": [
+    {
+      "title": "Custom toggle switch (native control, custom look)",
+      "html": "<label class=\"switch\">\n  <input type=\"checkbox\" class=\"switch__input\" />\n  <span class=\"switch__track\"><span class=\"switch__thumb\"></span></span>\n  <span class=\"switch__label\">Dark mode</span>\n</label>",
+      "css": ".switch { display: inline-flex; align-items: center; gap: .6rem; cursor: pointer; font: 16px system-ui; }\n/* Hide native box but keep it focusable & in the a11y tree */\n.switch__input { position: absolute; opacity: 0; width: 1px; height: 1px; }\n.switch__track {\n  width: 46px; height: 26px; border-radius: 999px;\n  background: #c4c9d2; position: relative;\n  transition: background .2s ease;\n}\n.switch__thumb {\n  position: absolute; top: 3px; left: 3px;\n  width: 20px; height: 20px; border-radius: 50%;\n  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3);\n  transition: transform .2s ease;\n}\n.switch__input:checked + .switch__track { background: #4f46e5; }\n.switch__input:checked + .switch__track .switch__thumb { transform: translateX(20px); }\n.switch__input:focus-visible + .switch__track {\n  outline: 2px solid #4f46e5; outline-offset: 2px;\n}\n@media (prefers-reduced-motion: reduce) {\n  .switch__track, .switch__thumb { transition: none; }\n}",
+      "explanation": "Notice the native `<input>` stays in the DOM (just visually hidden with `opacity`/tiny size, **not** `display:none`) so keyboard Space, focus order, and form submission still work. `:checked + .switch__track` recolors the track and slides the thumb via `transform` (compositor-friendly). `:focus-visible` surfaces a ring on the custom visual, and reduced-motion users get an instant toggle."
+    },
+    {
+      "title": "No-JS tabs with radio buttons",
+      "html": "<div class=\"tabs\">\n  <input type=\"radio\" name=\"tab\" id=\"t1\" class=\"tab__radio\" checked />\n  <label for=\"t1\" class=\"tab__label\">Overview</label>\n  <input type=\"radio\" name=\"tab\" id=\"t2\" class=\"tab__radio\" />\n  <label for=\"t2\" class=\"tab__label\">Specs</label>\n  <input type=\"radio\" name=\"tab\" id=\"t3\" class=\"tab__radio\" />\n  <label for=\"t3\" class=\"tab__label\">Reviews</label>\n\n  <section class=\"tab__panel\" data-for=\"t1\">Overview content.</section>\n  <section class=\"tab__panel\" data-for=\"t2\">Technical specs.</section>\n  <section class=\"tab__panel\" data-for=\"t3\">Customer reviews.</section>\n</div>",
+      "css": ".tabs { font: 15px system-ui; max-width: 420px; }\n.tab__radio { position: absolute; opacity: 0; }   /* hidden, still focusable */\n.tab__label {\n  display: inline-block; padding: .5rem 1rem; cursor: pointer;\n  border-bottom: 2px solid transparent; color: #555;\n}\n.tab__radio:checked + .tab__label {\n  color: #4f46e5; border-bottom-color: #4f46e5; font-weight: 600;\n}\n.tab__radio:focus-visible + .tab__label { outline: 2px solid #4f46e5; }\n.tab__panel { display: none; padding: 1rem 0; }\n/* Map each checked radio to its panel via general sibling + data attr */\n#t1:checked ~ [data-for=\"t1\"],\n#t2:checked ~ [data-for=\"t2\"],\n#t3:checked ~ [data-for=\"t3\"] { display: block; }",
+      "explanation": "Radios sharing `name=\"tab\"` give mutual exclusivity for free — selecting one tab deselects the rest. `:checked + .tab__label` styles the active tab; `#id:checked ~ [data-for=id]` reveals the matching panel using the general sibling combinator. Arrow keys navigate the radio group natively. For production, layer `role=\"tablist\"`/`role=\"tab\"`/`aria-selected` (needs JS) for full ARIA tab semantics — this version is the CSS skeleton."
+    }
+  ],
+  "mistakes": [
+    {
+      "mistake": "Using [checked] to style live state, then wondering why styles get 'stuck' after the user toggles.",
+      "fix": "Style with the `:checked` pseudo-class. `[checked]` only reflects the initial attribute and never updates on interaction or via `el.checked = true`."
+    },
+    {
+      "mistake": "Hiding the native control with display:none or visibility:hidden to build a custom checkbox.",
+      "fix": "That removes it from the tab order and accessibility tree, so it can't be focused, toggled by keyboard, or announced. Use `appearance:none` or visually-hidden technique (opacity:0 + 1px size or position:absolute) so the control stays operable; draw the visual in a sibling and react with `:checked`."
+    },
+    {
+      "mistake": "Expecting :checked to style a parent or earlier sibling (e.g. wrapping a card and trying to highlight the card).",
+      "fix": "Combinators only reach later siblings (`~`) or the next sibling (`+`). To style an ancestor based on a descendant control, either reorder the DOM, use `:has()` (`.card:has(:checked)`), or fall back to JS class toggling."
+    },
+    {
+      "mistake": "Assuming the indeterminate (dashed) checkbox matches :checked.",
+      "fix": "Indeterminate is a distinct state set only via JS (`el.indeterminate = true`); target it with `:indeterminate`. A box can be indeterminate and unchecked at the same time."
+    }
+  ],
+  "performance": "`:checked` is cheap to match — it's a single state flag tested during normal right-to-left selector matching, comparable to matching a class. State changes invalidate style only for the affected control and the subtree reachable by your combinators, then run the standard pipeline.\n\nThe cost lives in **what you animate on toggle**, not in the selector. Animating `transform` and `opacity` (e.g. sliding a switch thumb) stays on the compositor and is cheap. Animating `height`, `max-height`, `width`, or revealing large panels triggers layout and paint; for accordions prefer `grid-template-rows: 0fr → 1fr` or the newer `interpolate-size: allow-keywords` with `transition: height` over giant `max-height` hacks that cause janky timing. `display: none → block` is not animatable on its own (use `@starting-style` + `transition-behavior: allow-discrete` if you need it to animate). `:has()`-based variants (`.card:has(:checked)`) are also fast in modern engines but invalidate a broader scope, so keep the `:has()` subject specific. Measure with DevTools Performance panel and the 'Recalculate Style'/'Layout' rows if a toggle feels janky.",
+  "browserCompat": "`:checked` is universally supported and has been Baseline since the dawn of CSS3 selectors — every modern browser including mobile Safari handles it. No prefixes, no fallbacks needed.\n\nRelated pieces vary: `accent-color` is Baseline (widely supported across Chrome, Edge, Firefox, Safari incl. iOS). `appearance: none` for stripping native checkboxes is Baseline. `:has()` (for parent-based reactions to `:checked`) is Baseline as of late 2023 and safe in 2026, but verify if you must support very old browsers. `interpolate-size`/`calc-size()` for animating to `auto` height is newer — check current support before relying on it; `grid-template-rows: 0fr→1fr` and `@starting-style` are the broadly-safe choices. Mobile Safari quirk: very old iOS clipped custom-styled controls oddly, but with `appearance:none` + a sibling visual the modern approach is solid. As always, confirm edge details on caniuse/MDN Baseline.",
+  "bestPractices": [
+    "Style live state with `:checked`, never `[checked]` — the attribute reflects only the initial markup.",
+    "Keep the native `<input>` in the DOM and operable; hide it with `appearance:none` or the visually-hidden technique, not `display:none`/`visibility:hidden`.",
+    "Associate every control with a `<label>` (wrap it or use `for`/`id`) so clicks and screen readers work and the hit area is generous.",
+    "Surface focus on custom visuals with `:focus-visible + .visual { outline: ... }` so keyboard users see where they are.",
+    "Reach for `accent-color` first when you only need to recolor a native checkbox/radio — it's one line and stays accessible.",
+    "Use `type=\"radio\"` with a shared `name` for mutually-exclusive sets (tabs, single-open accordions); `type=\"checkbox\"` for independent toggles.",
+    "Prefer native primitives (`<details>`/`<summary>`, `popover`) for disclosure/menus; use the checkbox hack mainly for custom-styled controls or strict no-JS contexts.",
+    "Respect `prefers-reduced-motion` and animate `transform`/`opacity` rather than layout properties when reacting to `:checked`."
+  ],
+  "relatedConcepts": ["pc-indeterminate", "pc-focus-visible", "pc-not", "pc-has", "attribute-selectors", "sibling-combinators", "specificity"],
+  "exercises": [
+    "Recolor a native checkbox and radio to your brand color using only `accent-color`, then compare to a fully custom version.",
+    "Build a custom checkbox: hide the native input accessibly, draw a box in a sibling `<span>`, and render a checkmark only when `:checked`.",
+    "Create a single-open accordion using radio buttons + labels + `~` so opening one section closes the others, with no JavaScript.",
+    "Make a 'select all' UX experiment: set a parent checkbox to `indeterminate` via JS and prove it matches `:indeterminate` but not `:checked`.",
+    "Use `:has()` to add a highlighted border to a `.card` whenever a checkbox inside it is checked, then explain why `:checked ~` alone couldn't do it.",
+    "Animate an accordion panel open with `grid-template-rows: 0fr → 1fr` toggled by `:checked`, and verify it doesn't jump with reduced motion."
+  ],
+  "miniChallenge": {
+    "prompt": "Build a no-JS, accessible toggle switch that visibly slides ON when checked, recolors its track, and shows a focus ring on the custom visual when keyboard-focused. The native checkbox must remain operable (Space toggles it).",
+    "starterHtml": "<label class=\"sw\">\n  <input type=\"checkbox\" class=\"sw__input\" />\n  <span class=\"sw__track\"><span class=\"sw__thumb\"></span></span>\n  <span class=\"sw__text\">Wi-Fi</span>\n</label>",
+    "starterCss": ".sw { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; }\n.sw__track { width: 44px; height: 24px; border-radius: 99px; background: #ccc; position: relative; }\n.sw__thumb { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }\n/* TODO: hide the input accessibly */\n/* TODO: react to :checked (color + slide) */\n/* TODO: focus ring on the track */",
+    "solution": ".sw { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; font: 16px system-ui; }\n.sw__input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }\n.sw__track { width: 44px; height: 24px; border-radius: 99px; background: #ccc; position: relative; transition: background .2s ease; }\n.sw__thumb { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .2s ease; }\n.sw__input:checked + .sw__track { background: #16a34a; }\n.sw__input:checked + .sw__track .sw__thumb { transform: translateX(20px); }\n.sw__input:focus-visible + .sw__track { outline: 2px solid #16a34a; outline-offset: 2px; }\n@media (prefers-reduced-motion: reduce) { .sw__track, .sw__thumb { transition: none; } }",
+    "hint": "Hide the input with opacity:0 + 1px size (so it keeps focus and Space-toggle), then key everything off `.sw__input:checked + .sw__track`. The thumb slides with `transform: translateX(...)`, which equals trackWidth - thumbWidth - 2*gap."
+  },
+  "cheatSheet": [
+    {"item": "input:checked", "note": "Style the checkbox/radio itself when on."},
+    {"item": ":checked + label", "note": "Style the immediately-following sibling (e.g. label/track)."},
+    {"item": "#id:checked ~ .panel", "note": "Reveal/style any later sibling — the toggle/tab/accordion pattern."},
+    {"item": "accent-color: <color>", "note": "One-line recolor of a native checkbox/radio — start here."},
+    {"item": "appearance: none", "note": "Strip native widget to draw a fully custom checked visual."},
+    {"item": ".card:has(:checked)", "note": "React on an ancestor when a descendant control is on (parent reach)."},
+    {"item": ":checked vs [checked]", "note": "Live state vs initial attribute — use :checked for styling."},
+    {"item": ":indeterminate", "note": "Dashed JS-set state; separate from :checked."},
+    {"item": "select[multiple] option:checked", "note": "Style currently-selected options."},
+    {"item": "hide via opacity:0, not display:none", "note": "Keeps native control focusable & accessible."}
+  ],
+  "summary": "- `:checked` matches **live on-state** of checkboxes, radios, and `<option>`s — it updates on interaction and `el.checked=true`, unlike `[checked]` which is the initial attribute only.\n- Its power comes from **sibling combinators** (`+`, `~`): style labels, tracks, and panels from a (often hidden) control — the basis of no-JS toggles, tabs, and accordions.\n- For custom controls, hide the native input **accessibly** (`appearance:none` or visually-hidden), keep it focusable, label it, and surface `:focus-visible`.\n- Combinators can't reach parents/earlier siblings — use `:has()` (`.card:has(:checked)`) or reorder the DOM for that.\n- Don't confuse `:checked` with `:indeterminate`; reach for `accent-color` for quick native recoloring; prefer `<details>`/`popover` for disclosure when JS-free semantics matter.\n- Animate `transform`/`opacity` on toggle for smooth, compositor-friendly transitions; respect `prefers-reduced-motion`."
+  },
+  "demos": ["live-editor"]
+}

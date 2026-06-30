@@ -1,0 +1,174 @@
+{
+  "id": "grid-areas",
+  "category": "grid",
+  "title": "Grid Areas",
+  "icon": "🗺️",
+  "level": "intermediate",
+  "summary": "Name regions of a grid with grid-template-areas and place items by name — readable, visual, refactor-friendly layout.",
+  "tags": ["grid", "grid-template-areas", "grid-area", "named-areas", "layout", "responsive"],
+  "sections": {
+    "definition": "A **grid area** is a rectangular region of a CSS grid that you can give a *name* and then place an item into by that name. Instead of saying \"this element spans column lines 1 through 3 and row lines 2 through 4,\" you draw your layout as an ASCII picture with `grid-template-areas` and say \"this element is the `sidebar`.\"\n\nThere are two halves to the feature. On the container, `grid-template-areas` paints a visual map of named cells. On a child, `grid-area: <name>` (or the four-value line-based form) opts that child into a named region. The browser turns the named map into ordinary line numbers under the hood — named areas are pure sugar over line-based placement, but extremely *readable* sugar.\n\nEvery named area must form a single, unbroken **rectangle**. You cannot describe an L-shape or a donut with one name; the layout engine rejects non-rectangular areas and the whole `grid-template-areas` declaration becomes invalid. This rectangle rule is the single most important thing to internalize.\n\nNamed areas also silently create **implicit named lines**: an area `main` generates lines `main-start` and `main-end` on both axes, which you can target with `grid-row`/`grid-column` even for items that aren't placed by area name."
+  ,
+    "whyItExists": "Before grid, multi-region page layouts were assembled from floats, `position: absolute`, `display: table`, or nested flexbox. Each had a tax: floats needed clearfix and source-order gymnastics, tables forced a rigid `<table>`-like structure into your markup semantics, and absolute positioning ripped elements out of flow so nothing else could react to them. Worst of all, the *intent* of the layout — \"header on top, sidebar left, content right, footer bottom\" — was nowhere visible in the code. You had to reverse-engineer it from margins and widths.\n\n`grid-template-areas` exists to make layout **declarative and legible**. The CSS literally looks like the page. A reviewer can read the template and see the wireframe. Better still, rearranging the layout for a different breakpoint means rewriting a few strings, not recomputing dozens of line numbers — the markup never changes, only the named map does. That decoupling of source order from visual order is the headline feature for responsive design and accessibility (DOM stays logical; visuals reflow)."
+  ,
+    "howItWorks": "When the grid layout algorithm runs, named areas are resolved into line numbers *before* item placement, so by the time auto-placement happens everything is expressed as `grid-row` / `grid-column` line ranges. The pipeline:\n\n1. **Parse the template.** Each string in `grid-template-areas` is one grid *row*; whitespace-separated tokens within a string are the cells of that row. All strings must have the same number of tokens (same column count) or the declaration is invalid and ignored.\n2. **Build named lines.** For every distinct name, the engine computes the rectangle's bounding box and creates four implicit lines: `<name>-row-start`/`-end` and `<name>-column-start`/`-end` (commonly written `<name>-start` / `<name>-end`).\n3. **Validate rectangles.** If a name's cells don't form one solid rectangle, the entire `grid-template-areas` value is invalid. A `.` token (one or more dots) marks an explicitly empty cell that belongs to no area.\n4. **Place named items.** A child with `grid-area: foo` is positioned between `foo-start` and `foo-end` on both axes. This is resolved during the placement phase alongside line-based and auto-placed items.\n5. **Size tracks, then content.** Track sizing (`grid-template-rows/columns`, `fr`, `minmax`, etc.) runs as usual; named areas only decide *where* items go, never how big tracks are. Tracks and areas are independent — you can name areas without sizing rows/columns and vice versa.\n\nA crucial subtlety: `grid-template-areas` defines *rows* (each string is a row). The number of columns is the token count per string. So the shape of your literal text is the shape of your grid."
+  ,
+    "syntax": [
+      {
+        "caption": "Define named areas on the container and place children by name",
+        "lang": "css",
+        "code": ".layout {\n  display: grid;\n  grid-template-columns: 200px 1fr;\n  grid-template-rows: auto 1fr auto;\n  grid-template-areas:\n    \"header  header\"\n    \"sidebar main\"\n    \"footer  footer\";\n  min-height: 100vh;\n  gap: 1rem;\n}\n\n.header  { grid-area: header; }\n.sidebar { grid-area: sidebar; }\n.main    { grid-area: main; }\n.footer  { grid-area: footer; }"
+      },
+      {
+        "caption": "The grid-area shorthand: name OR four line values (row-start / col-start / row-end / col-end)",
+        "lang": "css",
+        "code": "/* Form 1: a single ident = a named area */\n.hero { grid-area: hero; }\n\n/* Form 2: line-based shorthand, order is\n   row-start / column-start / row-end / column-end */\n.card {\n  grid-area: 1 / 1 / 3 / 4;   /* rows 1-3, columns 1-4 */\n}\n\n/* Equivalent longhand */\n.card {\n  grid-row-start: 1;\n  grid-column-start: 1;\n  grid-row-end: 3;\n  grid-column-end: 4;\n}\n\n/* Span syntax also works in the shorthand */\n.banner { grid-area: 2 / 1 / span 1 / span 3; }"
+      },
+      {
+        "caption": "Empty cells (dots) and using the implicit lines that named areas create",
+        "lang": "css",
+        "code": ".dashboard {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  grid-template-areas:\n    \"nav    nav    nav\"\n    \"main   main   .\"      /* the . is an empty, unnamed cell */\n    \"main   main   aside\";\n}\n\n/* main-start / main-end lines exist for free.\n   Place a tooltip flush to the main area without naming it. */\n.tooltip {\n  grid-column: main-start / main-end;\n  grid-row: main-start;\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "grid-template-areas",
+        "values": "none | <string>+",
+        "description": "Set on the grid container. Each string is one row; space-separated tokens are cells. Equal token counts required. Names create implicit -start/-end lines; `.` = empty cell. Non-rectangular name = whole value invalid."
+      },
+      {
+        "name": "grid-area (named)",
+        "values": "<custom-ident>",
+        "description": "Set on a grid item. A single name places the item into the matching named area on both axes. The most readable way to position children."
+      },
+      {
+        "name": "grid-area (line form)",
+        "values": "<row-start> / <col-start> / <row-end> / <col-end>",
+        "description": "Four-value shorthand for grid-row-start / grid-column-start / grid-row-end / grid-column-end. Accepts numbers, named lines, and `span`. Omitted trailing values default to `auto`."
+      },
+      {
+        "name": "grid-template",
+        "values": "rows / columns | \"areas\" sizes ...",
+        "description": "Shorthand that sets grid-template-rows, grid-template-columns, and grid-template-areas at once. Lets you write area strings inline with row sizes after each string and column sizes on a final line."
+      },
+      {
+        "name": "<name>-start / <name>-end",
+        "values": "implicit line names",
+        "description": "Auto-generated by every named area on both axes (e.g. `header-start`, `header-end`). Usable in grid-row/grid-column even for items not placed by area name."
+      },
+      {
+        "name": ". (dot token)",
+        "values": "\".\" or \"...\"",
+        "description": "Represents a null cell with no name. Any run of dots (no spaces inside) counts as a single empty cell. Use it to leave gaps in the named map."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "A classic holy-grail layout: header/footer span full width, sidebar + main in the middle",
+        "ascii": "grid-template-areas:\n  \"header  header  header\"\n  \"sidebar main    aside\"\n  \"footer  footer  footer\"\n\n        col 1       col 2       col 3\n      +-----------+-----------+-----------+\n row1 |         header (spans 3)          |\n      +-----------+-----------+-----------+\n row2 |  sidebar  |   main    |   aside   |\n      +-----------+-----------+-----------+\n row3 |         footer (spans 3)          |\n      +-----------+-----------+-----------+"
+      },
+      {
+        "caption": "The rectangle rule: legal vs illegal area shapes",
+        "ascii": "LEGAL (main is a 2x2 solid rectangle):\n  \"main main side\"\n  \"main main side\"\n     +---------+----+\n     |  main   |side|\n     |         |    |\n     +---------+----+\n\nILLEGAL (main is L-shaped -> whole value ignored):\n  \"main main side\"\n  \"main side side\"\n     +-----+----+----+\n     |main |main|side|\n     +-----+----+----+\n     |main |side|side|   <- not a rectangle!\n     +-----+----+----+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `grid-template-areas` do, and how do you place an element into a named area?",
+        "a": "`grid-template-areas` is set on the grid **container** and paints a textual map of the grid: each quoted string is one row, and each space-separated token in a string is a cell. Repeating the same name across adjacent cells groups them into one named **area**. You then place a child with `grid-area: <name>` and it occupies that whole region.\n\n```css\n.app {\n  display: grid;\n  grid-template-areas:\n    \"nav nav\"\n    \"side main\";\n}\n.nav  { grid-area: nav; }\n.side { grid-area: side; }\n.main { grid-area: main; }\n```\n\nThe key insight is that the CSS *looks like the layout*, and you can rearrange regions at different breakpoints by rewriting only the strings — the HTML never changes.",
+        "level": "junior"
+      },
+      {
+        "q": "Why must a named grid area be rectangular, and what happens if it isn't?",
+        "a": "The grid placement algorithm resolves each named area into a bounding box of grid lines — a single row range and a single column range. That model can only describe a rectangle. An L-shape or disjoint cells can't be expressed as one (row-start/row-end, column-start/column-end) tuple.\n\nIf any name in `grid-template-areas` fails to form one solid rectangle (or the rows have unequal token counts), the **entire `grid-template-areas` declaration is invalid and ignored** — not just the offending area. Items placed with `grid-area: <that-name>` then fall back to auto-placement, usually producing a broken layout. So a single typo in the map can silently collapse the whole thing; this is a common debugging trap. If you genuinely need a non-rectangular look, split it into multiple rectangular areas or use line-based placement plus `grid-template-areas` for the parts that are rectangular.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the relationship between `grid-template-areas` and the implicit line names it generates. How would you use them?",
+        "a": "Every named area automatically creates four **implicit named lines**: for an area called `content`, you get `content-row-start`, `content-row-end`, `content-column-start`, `content-column-end` — conventionally referenced as `content-start` and `content-end` on each axis. This means named areas and line-based placement are not separate worlds; they interoperate.\n\nPractical uses:\n- Place an item that should align to an area edge *without* occupying the whole area: `grid-column: content-start / content-end; grid-row: content-start;`.\n- Conversely, naming **lines** with `[content-start]` brackets in `grid-template-columns` will *generate the area* `content` if matching `-start`/`-end` lines exist on both axes — the inverse direction also holds, which is a genuinely surprising spec behavior worth knowing.\n\nThis matters in component libraries: you can expose stable line names (`page-start`, `page-end`) so consumers position their own elements relative to your layout without knowing the column count.",
+        "level": "senior"
+      },
+      {
+        "q": "You need the same DOM to show a 3-column desktop layout and a single stacked column on mobile, with sidebar-after-content on mobile. How do you do it, and why is this approach better than the alternatives?",
+        "a": "Define one set of children placed by area name, then redefine `grid-template-areas` (and the track templates) per breakpoint. Source order stays whatever is most logical for accessibility/SEO; the visual order is entirely controlled by the map.\n\n```css\n.page {\n  display: grid;\n  gap: 1rem;\n  grid-template-columns: 1fr;\n  grid-template-areas:\n    \"header\"\n    \"main\"\n    \"sidebar\"   /* sidebar AFTER main on mobile */\n    \"footer\";\n}\n.header  { grid-area: header; }\n.sidebar { grid-area: sidebar; }\n.main    { grid-area: main; }\n.footer  { grid-area: footer; }\n\n@media (min-width: 60rem) {\n  .page {\n    grid-template-columns: 16rem 1fr;\n    grid-template-areas:\n      \"header  header\"\n      \"sidebar main\"\n      \"footer  footer\";\n  }\n}\n```\n\nWhy it's superior: (1) **No markup duplication** — you don't render two trees and hide one with `display:none`, which would hurt performance and duplicate state. (2) **Accessibility** — DOM order (used by screen readers and tab order) is decoupled from visual order, and you can keep the DOM logical. (3) **Maintainability** — a reviewer sees the wireframe per breakpoint in plain text. The one caveat to call out in an interview: reordering visuals away from DOM order can create a *focus-order mismatch* (tab order follows DOM, eyes follow grid), so don't reorder so aggressively that keyboard navigation becomes confusing.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Holy-grail page layout with named areas",
+        "html": "<div class=\"page\">\n  <header class=\"header\">Header</header>\n  <nav class=\"sidebar\">Sidebar</nav>\n  <main class=\"main\">Main content</main>\n  <aside class=\"aside\">Aside</aside>\n  <footer class=\"footer\">Footer</footer>\n</div>",
+        "css": ".page {\n  display: grid;\n  min-height: 100%;\n  gap: 8px;\n  grid-template-columns: 140px 1fr 140px;\n  grid-template-rows: auto 1fr auto;\n  grid-template-areas:\n    \"header  header  header\"\n    \"sidebar main    aside\"\n    \"footer  footer  footer\";\n  font-family: system-ui, sans-serif;\n}\n.page > * {\n  padding: 12px;\n  border-radius: 8px;\n  color: #fff;\n}\n.header  { grid-area: header;  background: #6366f1; }\n.sidebar { grid-area: sidebar; background: #0ea5e9; }\n.main    { grid-area: main;    background: #334155; }\n.aside   { grid-area: aside;   background: #14b8a6; }\n.footer  { grid-area: footer;  background: #6366f1; }",
+        "explanation": "Notice the CSS *is* the wireframe: `header` and `footer` repeat across all three columns so they span the full width, while `sidebar`/`main`/`aside` split the middle row. `grid-template-rows: auto 1fr auto` makes the middle row absorb leftover height so the footer sticks to the bottom. The HTML order (header, sidebar, main, aside, footer) is logical for reading; placement is entirely driven by names."
+      },
+      {
+        "title": "Responsive reflow by rewriting the area map (resize the frame)",
+        "html": "<div class=\"card-grid\">\n  <div class=\"feature\">Featured</div>\n  <div class=\"a\">One</div>\n  <div class=\"b\">Two</div>\n  <div class=\"c\">Three</div>\n</div>",
+        "css": ".card-grid {\n  display: grid;\n  gap: 10px;\n  grid-template-columns: 1fr;\n  grid-template-areas:\n    \"feature\"\n    \"a\"\n    \"b\"\n    \"c\";\n  font-family: system-ui, sans-serif;\n}\n.card-grid > * {\n  padding: 20px;\n  border-radius: 10px;\n  background: #1e293b;\n  color: #e2e8f0;\n  display: grid;\n  place-items: center;\n}\n.feature { grid-area: feature; background: #7c3aed; }\n.a { grid-area: a; }\n.b { grid-area: b; }\n.c { grid-area: c; }\n\n@media (min-width: 480px) {\n  .card-grid {\n    grid-template-columns: 2fr 1fr 1fr;\n    grid-template-areas:\n      \"feature a b\"\n      \"feature c c\";\n  }\n}",
+        "explanation": "Below 480px everything stacks; above it the `feature` card grows to span both rows of the first column (it appears twice in the map, forming a 2-row rectangle), `a` and `b` sit top-right, and `c` spans the bottom-right two columns. The same four divs rearrange completely with zero markup change — only the strings differ between breakpoints."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Defining a non-rectangular area (e.g. an L-shape or staggered cells), which invalidates the *entire* `grid-template-areas` value.",
+        "fix": "Ensure each name forms one solid rectangle. If you need a complex silhouette, decompose it into multiple rectangular named areas, or use a `.` to leave a cell empty rather than forcing a name into a non-rectangular shape."
+      },
+      {
+        "mistake": "Strings with mismatched token counts, e.g. `\"a a b\"` over `\"a b\"`. Unequal columns make the whole declaration invalid.",
+        "fix": "Every string must contain the same number of tokens. Line up your area map in a monospace block and count columns; use a `.` placeholder to pad rows that have fewer real cells."
+      },
+      {
+        "mistake": "Forgetting to set `display: grid` (or `inline-grid`) on the container, so `grid-template-areas` is parsed but never establishes a grid and `grid-area` names resolve to nothing.",
+        "fix": "Always declare `display: grid` on the container. `grid-template-areas` only has meaning on an element that is a grid container."
+      },
+      {
+        "mistake": "Putting quotes/commas between area strings or naming an area with a CSS keyword. Strings are space/newline separated (no commas); `auto`, `span`, and `none` are reserved.",
+        "fix": "Separate strings only by whitespace/newlines — no commas. Pick descriptive idents (`hero`, `nav`, `userCard`) that aren't grid keywords. Names are case-sensitive, so `Main` and `main` are different."
+      }
+    ],
+    "performance": "Named areas are a *layout-time* convenience, not a runtime cost center. The browser resolves the area map into line numbers once during style/layout resolution; placing items by name vs by line number is computationally identical after that resolution — there's no per-frame penalty for using `grid-template-areas`.\n\nThe things that actually cost: (1) **Changing the template triggers a full grid relayout** of the container and reflow of descendants. Swapping `grid-template-areas` on resize or in a media query is cheap because it happens rarely; doing it every animation frame from JS is not — prefer animating `transform` on items, not retemplating the grid. (2) **Very large grids** (hundreds of tracks/items) make track sizing the dominant cost, independent of whether you used named areas. (3) Animating grid track sizes (now possible with interpolable `grid-template-*` in modern engines) is layout-driven and far heavier than compositor-only `transform`/`opacity` — use sparingly.\n\nTo measure: open DevTools Performance, record an interaction, and look for long **Layout** (\"Recalculate Layout\") bars on the grid container. The grid overlay in Chrome/Firefox/Safari DevTools (toggle the `grid` badge) also shows resolved line numbers and area names so you can confirm placement without console logs. Reflow scope is the grid container and its subtree, so keep grids reasonably shallow if you mutate them often."
+  ,
+    "browserCompat": "`grid-template-areas`, `grid-area`, and the implicit `<name>-start`/`-end` lines are part of CSS Grid Level 1 and are **Baseline: widely available** — supported in all current evergreen browsers (Chrome, Edge, Firefox, Safari) since 2017 and stable on iOS/Android. For ordinary 2026 projects you can use named areas with no prefixes and no fallback.\n\nThings to keep accurate: the old `-ms-` grid in IE 11 used a *different, non-standard* syntax (`-ms-grid-row`/`-ms-grid-column`, no named areas) and is irrelevant unless you still support IE — virtually no one should in 2026. **Subgrid** (`grid-template-columns: subgrid`) which lets a nested grid inherit parent tracks/line names is also Baseline now (Safari shipped it 2022, Chrome/Edge late 2023), but it's a distinct feature; named-area *line names* do not automatically pass into subgrids unless you opt in. **Animating** `grid-template-columns`/`-rows`/`-areas` (interpolation) landed in Chrome 2023+ and is progressively rolling out — treat smooth template animation as a progressive enhancement and verify on your targets. As always for edge cases, check caniuse / the latest Baseline data rather than assuming."
+  ,
+    "bestPractices": [
+      "Use `grid-template-areas` for **page- and section-level macro layout** (header/sidebar/main/footer); it's the most readable option and trivially responsive.",
+      "Align the area map as a monospace block so the text literally mirrors the visual layout — it doubles as documentation for reviewers.",
+      "Keep DOM order logical for accessibility and only let the area map control *visual* order; sanity-check that tab/focus order isn't surprising after reflow.",
+      "Redefine just the `grid-template-areas` (and track sizes) inside media/container queries to reflow — never duplicate markup and toggle `display:none`.",
+      "Use `.` for intentional empty cells rather than wrapper divs or invisible spacers.",
+      "Name areas after their **role** (`hero`, `nav`, `cart`), not their position (`topLeft`), so the names survive layout changes.",
+      "Prefer named areas over magic line numbers for layouts a human will read; reserve raw `grid-area: 1 / 2 / 4 / 5` line syntax for programmatic or dense, regular grids.",
+      "Lean on the auto-generated `<name>-start`/`-end` lines to position adjacent items against an area edge instead of re-deriving line numbers."
+    ],
+    "relatedConcepts": ["grid-container", "grid-template-columns", "grid-lines", "grid-placement", "subgrid", "gap", "grid-auto-flow", "flex-container", "display"],
+    "exercises": [
+      "Build a holy-grail layout (header, left sidebar, main, right aside, footer) using only `grid-template-areas`. Make header and footer span the full width and the middle row fill remaining height.",
+      "Take your holy-grail layout and add a `@media (max-width: 600px)` block that stacks everything into a single column with the sidebar appearing *after* the main content — without changing any HTML.",
+      "Create a 3x3 photo mosaic where the top-left photo is a 2x2 feature spanning four cells, and the remaining five cells are normal photos. Use one named area for the feature and dots/auto-placement for the rest.",
+      "Intentionally break a layout by making one area L-shaped, observe in DevTools that the whole `grid-template-areas` is ignored, then fix it by splitting into two rectangular areas.",
+      "Place a 'badge' element flush to the top-right corner of your `main` area using only the implicit `main-start`/`main-end` line names, without giving the badge its own named area.",
+      "Convert an existing float- or flexbox-based dashboard shell to `grid-template-areas` and compare the readability and line count of the two approaches."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a responsive app shell. On wide screens (>=720px) it must be a 2-column layout: a full-width top bar, a left nav, a main panel, and a full-width footer. On narrow screens it must stack to one column in the order: topbar, main, nav, footer. Do NOT change the HTML between breakpoints — only the area map and track sizes.",
+      "starterHtml": "<div class=\"shell\">\n  <header class=\"topbar\">Top bar</header>\n  <nav class=\"nav\">Nav</nav>\n  <main class=\"panel\">Main panel</main>\n  <footer class=\"foot\">Footer</footer>\n</div>",
+      "starterCss": ".shell {\n  display: grid;\n  gap: 8px;\n  min-height: 100%;\n  font-family: system-ui, sans-serif;\n  /* TODO: mobile-first area map + track sizes */\n}\n.shell > * { padding: 14px; border-radius: 8px; color: #fff; }\n.topbar { background: #6366f1; }\n.nav    { background: #0ea5e9; }\n.panel  { background: #334155; }\n.foot   { background: #6366f1; }\n/* TODO: assign each child to its area */\n/* TODO: desktop media query */",
+      "solution": ".shell {\n  display: grid;\n  gap: 8px;\n  min-height: 100%;\n  font-family: system-ui, sans-serif;\n  grid-template-columns: 1fr;\n  grid-template-rows: auto 1fr auto auto;\n  grid-template-areas:\n    \"topbar\"\n    \"panel\"\n    \"nav\"\n    \"foot\";\n}\n.shell > * { padding: 14px; border-radius: 8px; color: #fff; }\n.topbar { grid-area: topbar; background: #6366f1; }\n.nav    { grid-area: nav;    background: #0ea5e9; }\n.panel  { grid-area: panel;  background: #334155; }\n.foot   { grid-area: foot;   background: #6366f1; }\n\n@media (min-width: 720px) {\n  .shell {\n    grid-template-columns: 200px 1fr;\n    grid-template-rows: auto 1fr auto;\n    grid-template-areas:\n      \"topbar topbar\"\n      \"nav    panel\"\n      \"foot   foot\";\n  }\n}",
+      "hint": "Start mobile-first with a single-column map listing rows top-to-bottom (note panel comes before nav on mobile). Then in the desktop media query, give the container two columns and a new three-row map where topbar and foot each repeat across both columns."
+    },
+    "cheatSheet": [
+      {"item": "grid-template-areas: \"a a\" \"b c\";", "note": "Each string = one row; tokens = cells. Repeated name = spanned rectangle."},
+      {"item": ".x { grid-area: a; }", "note": "Place item x into named area `a` on both axes."},
+      {"item": "grid-area: 1 / 2 / 3 / 4;", "note": "Line form: row-start / col-start / row-end / col-end."},
+      {"item": "\".\" or \"...\"", "note": "Empty/null cell (any run of dots = one empty cell)."},
+      {"item": "<name>-start / <name>-end", "note": "Implicit lines auto-created by every area; usable in grid-row/grid-column."},
+      {"item": "grid-template: \"a a\" auto \"b c\" 1fr / 1fr 2fr;", "note": "Shorthand: rows + areas inline, column sizes after the slash."},
+      {"item": "Equal token count per string", "note": "Mismatched columns -> whole grid-template-areas invalid."},
+      {"item": "Rectangles only", "note": "L-shapes/disjoint cells invalidate the entire value; split into multiple areas."},
+      {"item": "Names are case-sensitive", "note": "`Main` != `main`; avoid keywords (auto, span, none)."},
+      {"item": "Reflow via media/container query", "note": "Rewrite area strings to rearrange layout with zero HTML change."}
+    ],
+    "summary": "- **Named areas** let you draw the layout as text with `grid-template-areas` on the container and place children with `grid-area: <name>` — the CSS looks like the wireframe.\n- Each quoted string is a **row**; tokens are cells; repeating a name builds a **rectangle**. Every area must be rectangular and every string must have the same token count, or the whole value is ignored.\n- A `.` is an empty cell; every area silently creates `<name>-start`/`<name>-end` **implicit lines** you can reuse for fine placement.\n- The killer feature is **responsive reflow with zero markup change**: redefine the area map per breakpoint while keeping DOM order logical for accessibility.\n- It's Baseline-widely-available with no prefixes in 2026; named areas are layout-time sugar over line-based placement with no runtime cost — but avoid retemplating the grid every animation frame."
+  },
+  "demos": ["grid-playground"]
+}

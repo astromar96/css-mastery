@@ -1,0 +1,188 @@
+{
+  "id": "cascade-layers",
+  "category": "advanced",
+  "title": "Cascade Layers (@layer)",
+  "icon": "🥞",
+  "level": "advanced",
+  "summary": "Cascade layers let you control which CSS wins by author intent, decoupling priority from specificity and source order.",
+  "tags": ["cascade", "layers", "specificity", "@layer", "css-architecture", "import"],
+  "sections": {
+    "definition": "Cascade layers are explicit, ordered buckets of CSS that the browser ranks *before* it ever looks at specificity. You declare an order like `@layer reset, base, components, utilities;` and every rule placed in a later layer beats every rule in an earlier layer — even a single class beats an ID — as long as neither uses `!important`.\n\nThink of `@layer` as a way to say \"this whole pile of CSS is more important than that whole pile,\" rather than fighting selector-by-selector. The layer a rule lives in is now a brand-new, high-priority step in the cascade.\n\nUnder the hood, layers add a new comparison rung between *origin/importance* and *specificity*. Within a single origin (your author styles), the browser first picks the winning layer, and only then compares specificity and source order among rules in that layer. Unlayered author styles are treated as a final, highest-priority layer for normal declarations.\n\nThe practical payoff: you can ship a third-party stylesheet, your reset, your design system, and your one-off overrides, and guarantee who wins without ever writing `!important` or escalating specificity with hacks like `.btn.btn.btn`."
+  ,
+    "whyItExists": "Before layers, the only tools to make CSS win were specificity and source order. That led to an arms race: a component sets `.card .title`, an override needs `.page .card .title`, the next override needs an ID or `!important`, and soon nobody can safely change anything. Third-party CSS (Bootstrap, a vendor widget) made it worse — you couldn't predict whether your styles or theirs would win without inspecting their selectors.\n\nPeople worked around this with naming conventions (BEM to keep specificity flat), ITCSS to *order* imports by increasing specificity, single-class utility frameworks, and `!important` as a sledgehammer. These conventions are fragile because the browser doesn't enforce them — one accidental descendant selector breaks the whole scheme.\n\nCascade layers make the architecture a first-class, browser-enforced feature. You declare intent (\"utilities beat components beat base\") once, and specificity battles are confined *inside* each layer where they belong. It turns a discipline problem into a language feature."
+  ,
+    "howItWorks": "The CSS cascade resolves a winning declaration by stepping through criteria in order until a winner emerges. Cascade layers insert themselves as one of these steps. The full normal-vs-important ordering (high to low priority) is:\n\n1. Transition declarations\n2. Important user-agent styles\n3. Important user styles\n4. **Important author styles** — here earlier layers win (order is *reversed* for `!important`)\n5. Animation declarations\n6. **Normal author styles** — here later layers win\n7. Normal user styles\n8. Normal user-agent styles\n\nWithin the author origin, the resolution is:\n\n- **Layer order first.** Layers are ranked by declaration order. For *normal* declarations, the last-declared layer wins. Unlayered styles act as an implicit final layer that beats all explicit layers.\n- **Specificity second.** Only after the winning layer is chosen does the browser compare selector specificity *among rules in that layer*.\n- **Source order last.** Ties within the same layer and specificity fall back to who came later in the source.\n\nKey mechanics: (1) Layer *order* is fixed the first time a layer name is seen. Re-opening a layer later adds rules to that existing position; it does not move the layer. (2) `!important` flips the layer order — important declarations in *earlier* layers beat important declarations in *later* layers, which is what makes a reset's `!important` survivable. (3) Nested layers (`@layer a.b`) form a tree; ordering applies recursively within each parent. (4) Anonymous layers (`@layer { ... }` with no name) get a unique, unaddressable slot in declaration order."
+  ,
+    "syntax": [
+      {
+        "caption": "Declare layer order up front (recommended), then fill layers in any order",
+        "lang": "css",
+        "code": "/* 1. Define the priority order once, at the top. */\n@layer reset, base, components, utilities;\n\n/* 2. Now add rules in whatever order — order is already fixed. */\n@layer base {\n  a { color: hotpink; }\n}\n\n@layer reset {\n  * { margin: 0; box-sizing: border-box; }\n}\n\n/* 'utilities' beats 'base', so links here render red, not hotpink. */\n@layer utilities {\n  a { color: red; }\n}"
+      },
+      {
+        "caption": "Import third-party CSS straight into a layer (no edits to their file)",
+        "lang": "css",
+        "code": "/* Order matters: this is also where these layers get ranked. */\n@import url(\"reset.css\") layer(reset);\n@import url(\"bootstrap.css\") layer(vendor);\n@import url(\"design-system.css\") layer(components);\n\n/* Your overrides live unlayered (or in a later layer) and win. */\n.btn { background: rebeccapurple; }"
+      },
+      {
+        "caption": "Nested layers and block syntax",
+        "lang": "css",
+        "code": "@layer framework {\n  @layer base, theme, overrides;   /* sub-order inside framework */\n\n  @layer base {\n    button { padding: .5rem 1rem; }\n  }\n  @layer overrides {\n    button { padding: .75rem 1.5rem; } /* wins within framework */\n  }\n}\n\n/* Reference a nested layer with dot notation. */\n@layer framework.theme {\n  button { background: navy; color: white; }\n}"
+      },
+      {
+        "caption": "Scoping @layer to a media/supports context, and anonymous layers",
+        "lang": "css",
+        "code": "/* Anonymous layer: no name, gets its own ordered slot. */\n@layer {\n  p { line-height: 1.6; }\n}\n\n/* A layer can wrap conditional rules. */\n@layer responsive {\n  @media (min-width: 48rem) {\n    .grid { grid-template-columns: repeat(3, 1fr); }\n  }\n}"
+      }
+    ],
+    "properties": [
+      {
+        "name": "@layer name1, name2, ...;",
+        "values": "comma-separated <layer-name> list",
+        "description": "Statement that declares layer names and fixes their order without adding rules. Put it first so order is intentional."
+      },
+      {
+        "name": "@layer name { ... }",
+        "values": "block with optional <layer-name>",
+        "description": "Block form that assigns the contained rules to a layer (creating it at this position if new). Omitting the name makes an anonymous layer."
+      },
+      {
+        "name": "@import url(...) layer(name)",
+        "values": "layer(<layer-name>) or bare layer",
+        "description": "Imports an external stylesheet into the named layer (or an anonymous layer if just `layer`). Great for ranking vendor CSS."
+      },
+      {
+        "name": "@layer parent.child",
+        "values": "dot-separated nested name",
+        "description": "Addresses a nested (sub) layer. Sub-layers are ordered relative to their siblings inside the parent."
+      },
+      {
+        "name": "Unlayered styles",
+        "values": "any rule outside @layer",
+        "description": "Implicitly highest-priority normal author styles — they beat every explicit layer. Useful for late, intentional overrides."
+      },
+      {
+        "name": "!important + layers",
+        "values": "any declaration with !important",
+        "description": "Reverses layer precedence: important rules in earlier layers beat important rules in later layers (and unlayered important is the weakest important author tier)."
+      },
+      {
+        "name": "@import conditions",
+        "values": "layer(name) supports(...) and/or media query",
+        "description": "An @import can combine a layer assignment with `supports()` and a media query, e.g. `@import url(x) layer(t) supports(display:grid) screen;`."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "Where layers sit in the cascade (normal declarations, author origin)",
+        "ascii": "Normal author styles, resolution order (top wins)\n\n  +-----------------------------------------------+\n  |  Unlayered author styles  (implicit TOP)      |\n  +-----------------------------------------------+\n  |  @layer utilities      (declared last)        |\n  +-----------------------------------------------+\n  |  @layer components                            |\n  +-----------------------------------------------+\n  |  @layer base                                  |\n  +-----------------------------------------------+\n  |  @layer reset          (declared first)       |\n  +-----------------------------------------------+\n         ^ later layer ALWAYS beats earlier layer\n           regardless of selector specificity"
+      },
+      {
+        "caption": "Decision flow: how the cascade picks a winner among two rules",
+        "ascii": "  rule A   vs   rule B\n      |            |\n      v            v\n  +--------------------------+\n  | 1. Origin & importance?  |  diff -> higher wins\n  +--------------------------+\n      | same\n      v\n  +--------------------------+\n  | 2. Layer order?          |  normal: later layer wins\n  |                          |  !important: earlier wins\n  +--------------------------+\n      | same layer\n      v\n  +--------------------------+\n  | 3. Specificity?          |  higher wins\n  +--------------------------+\n      | tie\n      v\n  +--------------------------+\n  | 4. Source order          |  last one wins\n  +--------------------------+"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is a cascade layer and what problem does it solve?",
+        "a": "A cascade layer (`@layer`) is a named, ordered bucket of CSS rules. The browser ranks layers as a step in the cascade that comes **before** specificity, so a rule in a later-declared layer beats a rule in an earlier one regardless of how specific each selector is.\n\nIt solves the specificity arms race. Before layers, the only ways to make a rule win were to raise its specificity (`.a.b.c`, IDs) or use `!important`, which made large codebases unmaintainable and made overriding third-party CSS unpredictable. Layers let you declare intent — e.g. `@layer reset, base, components, utilities` — once, and the browser enforces that utilities always beat components, etc.",
+        "level": "junior"
+      },
+      {
+        "q": "Given `@layer base, utilities;` why does `@layer base { a#id { color: blue } }` lose to `@layer utilities { a { color: red } }`?",
+        "a": "Because layer order is evaluated **before** specificity. The `utilities` layer was declared after `base`, so for normal (non-`!important`) declarations every rule in `utilities` outranks every rule in `base`. The browser never gets to compare the ID selector's specificity against the type selector's — the moment it determines the winning rule is in a higher-priority layer, the contest is over.\n\nThis is the whole point of layers: specificity only matters **within** a single layer. So `a` (specificity 0,0,1) in `utilities` beats `a#id` (specificity 1,0,1) in `base`. If you actually wanted the ID rule to win, you'd move it to `utilities` (or to unlayered styles), not bump its specificity.",
+        "level": "mid"
+      },
+      {
+        "q": "How does `!important` interact with cascade layers, and why is that design useful?",
+        "a": "`!important` **reverses** the layer ordering. For normal declarations, the last-declared layer wins; for important declarations, the *first*-declared (earliest) layer wins. There's also a tier order overall: important author beats normal author, and within important author the earliest layer ranks highest, with unlayered important being the *weakest* important author tier.\n\nThis is deliberate and useful: it means a foundational layer (say a reset, or an accessibility/forced-colors override) can use `!important` and remain un-overridable by component code that also uses `!important` in a later layer. Without the reversal, important escalations in downstream layers would always clobber foundational important rules, defeating the purpose. In practice: put 'must always win' important rules in your earliest layer.\n\nA staff-level nuance: this also means `!important` inside a layer is no longer the nuclear option it once was — it's scoped by layer order — which is exactly why layers reduce the *need* for `!important` in the first place.",
+        "level": "senior"
+      },
+      {
+        "q": "You're integrating a third-party widget whose CSS keeps overriding your design system. Design a layer strategy, and explain edge cases.",
+        "a": "**Strategy.** Declare the order explicitly and high up, before any rules: `@layer reset, vendor, tokens, components, utilities;`. Import the third-party CSS into the `vendor` layer with `@import url(\"widget.css\") layer(vendor);` (no edits to their file). Your design system goes in `components`, your atomic helpers in `utilities`, and intentional last-resort overrides can stay **unlayered** so they beat everything.\n\nBecause `vendor` is earlier than `components`, your components now win by architecture — no specificity bumps, no `!important`.\n\n**Edge cases to call out:**\n- **Their `!important`.** If the widget uses `!important`, layer order for important is reversed, so their `vendor` important rules will beat your `components` important rules. Counter by putting your must-win important overrides in an *even earlier* layer, or use unlayered + higher specificity only where truly necessary.\n- **They use `@layer` too.** If the vendor ships its own layers, importing their file into `layer(vendor)` nests their layers *under* `vendor`, so your top-level ordering still dominates them as a group. Good.\n- **They inject inline styles via JS.** Inline `style` attributes aren't part of any layer and beat all author rules except `!important`. You'd need `!important` (in an early layer) or to stop the JS.\n- **Load order / `@import` placement.** `@import` must precede other rules (except `@charset` and earlier `@layer` statements). Also, the *first* mention of a layer name fixes its order — so declare the order list before any conditional imports to avoid surprises.\n- **Unlayered creep.** Remind the team that anything left unlayered automatically wins; that's a footgun if people forget. Many teams put *everything* in layers and reserve unlayered for nothing, or for a single explicit `overrides` purpose.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "A single class beats an ID — across layers",
+        "html": "<div id=\"box\" class=\"card\">\n  <p>Layer order beats specificity. I am green, not red.</p>\n</div>",
+        "css": "@layer base, theme;\n\n@layer base {\n  /* High specificity: ID selector */\n  #box { background: crimson; color: white; }\n}\n\n@layer theme {\n  /* Low specificity: just a class, but later layer wins */\n  .card { background: seagreen; color: white; }\n}\n\n.card { padding: 1rem; border-radius: 8px; font-family: system-ui; }",
+        "explanation": "Notice `#box` (specificity 1,0,0) lives in `base` and `.card` (0,1,0) lives in the later `theme` layer. The box is **green**: the browser picks the winning layer (`theme`) before it ever compares specificity. Move the `.card` rule into `base` and the ID would win again."
+      },
+      {
+        "title": "Vendor + overrides without !important",
+        "html": "<button class=\"btn vendor-primary\">Buy now</button>",
+        "css": "@layer vendor, app;\n\n/* Pretend this came from a third-party stylesheet imported into 'vendor'. */\n@layer vendor {\n  .vendor-primary {\n    background: #888;\n    color: white;\n    border: 2px solid #555;\n    padding: .6rem 1.2rem;\n    font-size: 1rem;\n    border-radius: 4px;\n  }\n}\n\n/* Your app overrides — lower specificity, but later layer, so it wins. */\n@layer app {\n  .btn {\n    background: rebeccapurple;\n    border-color: rebeccapurple;\n    cursor: pointer;\n  }\n}",
+        "explanation": "The vendor rule `.vendor-primary` and your `.btn` have the same specificity, but you win **by layer**, not by source order tricks or `!important`. The button is purple. This is the canonical real-world use of `@layer`: tame third-party CSS by ranking it below your own."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming a higher-specificity selector still wins across layers — e.g. expecting `#id` in an earlier layer to beat `.class` in a later one.",
+        "fix": "Remember the order: layer comparison happens BEFORE specificity. If you need the ID rule to win, move it to a later (or unlayered) layer rather than relying on its specificity."
+      },
+      {
+        "mistake": "Declaring layers in the wrong order by writing the first @layer block late, expecting it to define priority.",
+        "fix": "A layer's position is fixed the FIRST time its name appears. Declare the canonical order once at the top with `@layer a, b, c;` so later blocks just fill in, regardless of where they sit."
+      },
+      {
+        "mistake": "Forgetting that unlayered styles beat all explicit layers, then being confused when a stray rule overrides your 'top' utilities layer.",
+        "fix": "Treat unlayered styles as an implicit highest-priority layer. Either put everything in layers, or deliberately reserve unlayered space for final overrides and document it."
+      },
+      {
+        "mistake": "Using `!important` inside a late layer expecting it to beat an `!important` in an early layer.",
+        "fix": "`!important` reverses layer order: earlier layers win for important declarations. Put must-win important rules in your EARLIEST layer, not your last."
+      },
+      {
+        "mistake": "Placing `@import ... layer(...)` after normal rules and having it silently dropped.",
+        "fix": "`@import` (and `@layer` statement lists) must come before any normal style rules (only `@charset` may precede). Keep all imports and the order declaration at the very top."
+      }
+    ],
+    "performance": "Cascade layers are essentially free at runtime. Layer assignment is resolved once during *style computation* (the cascade) when the stylesheet is parsed and matched, not on every frame. There is no extra reflow, repaint, or compositing cost attributable to using `@layer` — the work is the same cascade the browser already does, with one additional, cheap comparison step (layer rank) inserted before specificity.\n\nThe real performance win is *authoring* performance and bundle hygiene: because you stop fighting specificity, you can delete `!important` hacks, drop duplicated high-specificity override selectors (`.x.x.x`), and ship flatter, smaller selectors that match faster. Flatter selectors (fewer descendant combinators) also reduce selector-matching cost on large DOMs.\n\nWhen to actually measure: if you import many large vendor sheets via `@import ... layer(...)`, remember that `@import` is render-blocking and serialized (the browser must fetch the imported file before continuing), which hurts first paint — that's an `@import` cost, not a layer cost. Prefer bundling/concatenating at build time and using `@layer` blocks, or use `<link>` plus a build step, rather than chains of network `@import`s. Measure with the Performance panel (Recalculate Style timings) and Coverage tab for unused CSS; layers don't change those numbers, but cleaner architecture usually shrinks them."
+  ,
+    "browserCompat": "Cascade layers are **Baseline: Widely available**. `@layer` (block and statement forms) and `@import ... layer()` shipped in Chrome/Edge 99, Firefox 97, and Safari 15.4, all in early 2022, so as of 2026 they're safe in every evergreen browser and current mobile Safari/Chrome Android. Always verify specifics against caniuse if you support unusually old devices.\n\nGaps and caveats: there is **no graceful partial fallback** — a browser that doesn't understand `@layer` ignores the at-rule and (for the block form) drops the rules inside, so on truly ancient engines layered styles simply don't apply. If you must support pre-2022 browsers, ship a non-layered fallback or progressively enhance. The DevTools story is good: Chrome and Firefox both show the originating layer in the Styles pane and respect layer order in the computed cascade. One historical mobile Safari quirk: very early 15.4 builds had minor edge-case bugs around nested layers and `revert-layer`, long since fixed; `revert-layer` (the keyword that rolls a property back to the value from previous layers) is itself widely supported now. No vendor prefixes are needed."
+  ,
+    "bestPractices": [
+      "Declare the full layer order once at the top with a single statement: `@layer reset, base, tokens, components, utilities;` so priority is explicit and not an accident of file order.",
+      "Import third-party CSS into a dedicated, early layer: `@import url(vendor.css) layer(vendor);` — never let unmanaged vendor styles sit unlayered where they outrank yours.",
+      "Keep specificity low and consistent INSIDE each layer; layers handle cross-layer priority, so single classes are enough almost everywhere.",
+      "Reserve unlayered styles intentionally — either avoid them entirely, or treat them as a documented final `overrides` escape hatch (they beat all layers).",
+      "Put must-always-win `!important` rules (resets, a11y/forced-colors) in your EARLIEST layer, since `!important` reverses layer precedence.",
+      "Use nested layers (`@layer framework.base`) to namespace a subsystem without colliding with the top-level order.",
+      "Bundle stylesheets at build time instead of chaining network `@import`s; use `@layer { }` blocks to keep the same architecture without the render-blocking serial fetches.",
+      "Adopt `revert-layer` to undo a property back to the value from earlier layers instead of hardcoding the previous value."
+    ],
+    "relatedConcepts": ["specificity", "cascade", "inheritance", "important", "css-nesting", "css-scope", "css-imports"],
+    "exercises": [
+      "Create three layers `reset, base, theme` with `* { color: black }` in reset, `p { color: blue }` in base, and `p { color: green }` in theme. Predict the paragraph color, then verify in the browser and in DevTools' Styles pane.",
+      "Put an `#id`-based rule in an early layer and a single-class rule in a later layer that target the same element. Confirm the class wins, then swap the layer order and confirm the result flips.",
+      "Import a small third-party stylesheet (or simulate one) into `layer(vendor)` and override one of its buttons from a later `app` layer using a LOWER-specificity selector. Prove you didn't need `!important`.",
+      "Add `!important` to a declaration in your earliest layer and a conflicting `!important` in your latest layer. Observe that the earliest wins, and explain why to a teammate in one sentence.",
+      "Refactor a snippet riddled with `.nav .nav .nav a` and `!important` overrides into clean single-class rules organized by layer, removing every `!important` and high-specificity hack.",
+      "Use `revert-layer` on a property to roll an element's value back to what an earlier layer set, and contrast its effect with `revert` and `initial`."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a button that uses a 'vendor' style by default but is themed by your 'app' layer WITHOUT raising specificity or using !important. The vendor rule uses a compound selector; your override must use just a single class and still win.",
+      "starterHtml": "<button class=\"btn btn--primary\">Checkout</button>",
+      "starterCss": "/* Pretend .btn.btn--primary came from a vendor file. */\n@layer vendor {\n  .btn.btn--primary {\n    background: #6b7280;\n    color: #fff;\n    border: 1px solid #4b5563;\n    padding: .6rem 1.25rem;\n    border-radius: 6px;\n    font: 600 1rem system-ui;\n  }\n}\n\n/* TODO: declare layer order and add an 'app' layer override\n   that turns the button teal using only a single class. */\n@layer app {\n  /* your rule here */\n}",
+      "solution": "/* Declare order so 'app' outranks 'vendor'. */\n@layer vendor, app;\n\n@layer vendor {\n  .btn.btn--primary {\n    background: #6b7280;\n    color: #fff;\n    border: 1px solid #4b5563;\n    padding: .6rem 1.25rem;\n    border-radius: 6px;\n    font: 600 1rem system-ui;\n  }\n}\n\n@layer app {\n  /* Single class (0,1,0) still beats the compound vendor selector\n     (0,2,0) because 'app' is the later layer. */\n  .btn--primary {\n    background: teal;\n    border-color: #0f766e;\n  }\n}",
+      "hint": "Specificity only matters WITHIN a layer. Make sure `app` is declared after `vendor` in the order statement, then a plain `.btn--primary` is enough."
+    },
+    "cheatSheet": [
+      {"item": "@layer a, b, c;", "note": "Declare/fix order once, at the very top, before any rules."},
+      {"item": "@layer name { rules }", "note": "Add rules to a layer (creates it here if the name is new)."},
+      {"item": "@import url(x) layer(name);", "note": "Pull external CSS into a layer — ideal for vendor sheets."},
+      {"item": "@layer parent.child { }", "note": "Nested/sub-layer; ordered among its siblings inside parent."},
+      {"item": "@layer { }", "note": "Anonymous layer: unique slot in order, can't be re-opened."},
+      {"item": "Later layer wins", "note": "For NORMAL declarations, last-declared layer beats earlier ones."},
+      {"item": "Earlier layer wins (!important)", "note": "!important REVERSES layer order; put must-win important rules first."},
+      {"item": "Unlayered = top", "note": "Rules outside any layer beat all explicit layers (normal decls)."},
+      {"item": "Specificity is per-layer", "note": "Selector specificity only breaks ties WITHIN the winning layer."},
+      {"item": "revert-layer", "note": "Roll a property back to its value from earlier layers."}
+    ],
+    "summary": "- `@layer` adds a priority step that the cascade checks **before** specificity, so a later layer beats an earlier one even if its selectors are weaker.\n- Declare order once at the top (`@layer reset, base, components, utilities;`); a layer's rank is fixed the first time its name appears.\n- Specificity and source order only matter **within** a single layer — this is what ends the specificity/`!important` arms race.\n- `!important` reverses layer order (earliest wins) and unlayered styles outrank all explicit layers — both are deliberate, both are footguns if forgotten.\n- Killer use case: `@import url(vendor.css) layer(vendor);` to rank third-party CSS below your own without edits or hacks.\n- Baseline widely available since early 2022; effectively free at runtime, with the real win being cleaner, flatter, more maintainable CSS."
+  },
+  "demos": ["live-editor"]
+}

@@ -1,0 +1,172 @@
+{
+  "id": "viewport-units",
+  "category": "responsive",
+  "title": "Viewport Units",
+  "icon": "🖥️",
+  "level": "intermediate",
+  "summary": "Length units sized relative to the viewport (vw/vh/vmin/vmax + the new svh/lvh/dvh) for fluid, browser-aware layouts.",
+  "tags": ["viewport", "vw", "vh", "dvh", "responsive", "fluid", "units"],
+  "sections": {
+    "definition": "Viewport units are CSS length units whose value is a percentage of the viewport's size rather than of the element's parent. `1vw` equals 1% of the viewport width, and `1vh` equals 1% of the viewport height. So `width: 50vw` is half the viewport width no matter where the element sits in the DOM tree, and `font-size: 5vh` is 5% of the viewport height.\n\nThe classic four are `vw`, `vh`, `vmin` (1% of the *smaller* viewport axis), and `vmax` (1% of the *larger* axis). Modern CSS adds an entire family that accounts for mobile browser UI: `svh/svw` (small viewport — toolbars expanded), `lvh/lvw` (large viewport — toolbars retracted), and `dvh/dvw` (dynamic — updates live as the toolbar shows/hides). There are also logical/inline variants like `vi` (viewport-inline) and `vb` (viewport-block) that follow writing direction.\n\nCrucially, viewport units are resolved against the *initial containing block* (the viewport), not the element's containing block — this is what makes them different from `%`, which resolves against the parent. That single distinction explains most of their power and most of their footguns."
+  ,
+    "whyItExists": "Before viewport units, sizing something relative to the screen meant JavaScript. You'd read `window.innerWidth`/`innerHeight`, compute pixels, set them inline, then re-run the whole thing on every `resize` event. A 'full-height hero' or 'fill the remaining screen' panel required imperative measurement, and it flickered on load and lagged on rotate.\n\nPercentages couldn't help: `height: 100%` only works if every ancestor up to `<html>` also has an explicit height, because `%` resolves against the parent's *computed* size. Viewport units cut the chain — `height: 100vh` is the viewport height regardless of ancestors, declaratively, with no JS.\n\nThe svh/lvh/dvh additions exist because mobile browsers lie. On iOS/Android the URL bar and bottom toolbar shrink and grow as you scroll, so '100% of the height' is ambiguous. The original `vh` was pinned to the *large* viewport, causing the infamous '100vh is taller than the screen, content gets cut off' bug. The new units name each interpretation explicitly so you can choose the right one."
+  ,
+    "howItWorks": "Viewport units are computed during the cascade as lengths, but their *used* value depends on the current viewport size, which the layout engine knows at layout time. The pipeline is roughly: the browser determines the viewport dimensions (the visual area available for the document, after scrollbars in most engines), then any `Nvw/Nvh/...` is resolved to `N% of that axis` and fed into normal box layout.\n\nKey mechanics to internalize:\n\n- **Resolution target.** `vw`/`vh` resolve against the viewport, *not* the parent. They ignore the containing block entirely (until you reach Container Query units like `cqw`, which resolve against a query container instead).\n- **Scrollbar inclusion.** By default `100vw` is the width *including* the area a classic (non-overlay) scrollbar occupies, so on desktop `width: 100vw` can be slightly wider than the content area and cause horizontal overflow. The `scrollbar-gutter` property and the newer behavior of measuring against the scrollable area mitigate this, but it's the #1 gotcha.\n- **The small/large/dynamic split (mobile).** `lvh` = viewport when retractable UI is hidden (largest). `svh` = viewport when that UI is shown (smallest). `dvh` = whatever it is *right now*, updated continuously. `dvh` can trigger layout work as the user scrolls, so it has a cost.\n- **Recalculation triggers.** Resize, orientation change, and (for dvh) toolbar show/hide cause the used value to change and force a reflow of anything sized in viewport units. Static vh/vw only recompute on actual viewport changes.\n- **`vmin`/`vmax`** pick the min/max of the two axes at resolution time, so a single value tracks orientation automatically."
+  ,
+    "syntax": [
+      {
+        "caption": "The full viewport-unit family with the classic four plus the mobile-aware set",
+        "lang": "css",
+        "code": "/* Classic */\n.a { width: 50vw; }      /* 50% of viewport width  */\n.b { height: 100vh; }    /* 100% of viewport height */\n.c { font-size: 4vmin; } /* 4% of the SMALLER axis  */\n.d { padding: 2vmax; }   /* 2% of the LARGER axis   */\n\n/* Logical (follow writing-mode / direction) */\n.e { inline-size: 80vi; } /* 80% of viewport inline axis */\n.f { block-size: 90vb; }  /* 90% of viewport block axis  */\n\n/* Mobile-aware: small / large / dynamic */\n.hero-small   { height: 100svh; } /* toolbars VISIBLE  (smallest) */\n.hero-large   { height: 100lvh; } /* toolbars HIDDEN   (largest)  */\n.hero-dynamic { height: 100dvh; } /* updates live as UI shows/hides */"
+      },
+      {
+        "caption": "Layered fallback: pixels -> vh -> dvh so old engines still get a sane value",
+        "lang": "css",
+        "code": ".full-screen {\n  /* 1) Last-resort static fallback for ancient engines */\n  height: 600px;\n  /* 2) Browsers that understand vh override the px */\n  height: 100vh;\n  /* 3) Browsers that understand dvh override the vh */\n  height: 100dvh;\n}\n\n/* Or guard explicitly with @supports */\n@supports (height: 100dvh) {\n  .full-screen { height: 100dvh; }\n}"
+      },
+      {
+        "caption": "Fluid type with clamp() so viewport units never get absurdly small or large",
+        "lang": "css",
+        "code": "h1 {\n  /* min 1.5rem, scales with viewport, capped at 4rem */\n  font-size: clamp(1.5rem, 1rem + 4vw, 4rem);\n}\n\n/* Fluid spacing that respects a floor and ceiling */\n.section { padding-block: clamp(2rem, 6vh, 6rem); }"
+      }
+    ],
+    "properties": [
+      {
+        "name": "vw / vh",
+        "values": "<number>vw | <number>vh",
+        "description": "1% of viewport width / height. Resolve against the viewport (initial containing block), not the parent. vw includes classic scrollbar width."
+      },
+      {
+        "name": "vmin / vmax",
+        "values": "<number>vmin | <number>vmax",
+        "description": "1% of the smaller (vmin) or larger (vmax) viewport axis. Track orientation automatically; great for square, screen-fitting elements and orientation-proof type."
+      },
+      {
+        "name": "svw / svh",
+        "values": "<number>svw | <number>svh",
+        "description": "Small viewport units: the viewport size when all retractable browser UI (URL/tool bars) is shown. Always the smallest interpretation; never causes hidden overflow under toolbars."
+      },
+      {
+        "name": "lvw / lvh",
+        "values": "<number>lvw | <number>lvh",
+        "description": "Large viewport units: the viewport size when retractable UI is hidden. Largest interpretation; equals legacy vw/vh on mobile. Content can be obscured by toolbars when they appear."
+      },
+      {
+        "name": "dvw / dvh",
+        "values": "<number>dvw | <number>dvh",
+        "description": "Dynamic viewport units: the live size right now, updating as toolbars show/hide. Best for full-screen mobile layouts; slightly costlier because it can reflow during scroll."
+      },
+      {
+        "name": "vi / vb",
+        "values": "<number>vi | <number>vb",
+        "description": "Logical viewport units along the inline (vi) and block (vb) axes, mapped per writing-mode and direction. Use these for internationalized layouts instead of hard-coding vw/vh."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How vw/vh map onto the viewport box (independent of the DOM tree)",
+        "ascii": "        Viewport (browser visual area)\n  +-------------------------------------------+  ^\n  |                                           |  |\n  |    +-----------------------------+        |  |\n  |    |  width: 60vw                |        |  | 100vh\n  |    |  height: 40vh               |        |  |\n  |    |  (same size no matter where |        |  |\n  |    |   it lives in the DOM)      |        |  |\n  |    +-----------------------------+        |  |\n  |                                           |  v\n  +-------------------------------------------+\n  |<------------- 100vw ------------->|\n  60vw = 60% of the full width   40vh = 40% of height"
+      },
+      {
+        "caption": "small vs large vs dynamic viewport on mobile as the toolbar collapses",
+        "ascii": "  Toolbars SHOWN            Toolbars HIDDEN\n  (scroll start)            (scrolling down)\n  +===============+ <-URL    +---------------+\n  | URL bar       |          |               |\n  +---------------+ ^        |               |\n  |               | |        |               |\n  |   content     | | 100svh |   content     | 100lvh\n  |               | |        |               |\n  +---------------+ v        |               |\n  | tab bar       |          |               |\n  +===============+ <-tabs   +---------------+\n\n  100dvh == svh here  ->  grows continuously  -> == lvh here"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What's the difference between `width: 50%` and `width: 50vw`?",
+        "a": "Both produce a length, but they resolve against different boxes. `50%` is 50% of the element's **containing block** (usually the parent's content-box width). `50vw` is 50% of the **viewport** width, regardless of where the element sits in the tree.\n\nConsequences: a `50%`-wide child of a `200px` box is `100px`; a `50vw`-wide child of that same box is half the *screen*, which may overflow the parent. Also `height: 100%` requires every ancestor to have a resolvable height, whereas `height: 100vh` never depends on ancestors. Finally, `vw` includes the classic scrollbar width while a percentage of the parent does not, so `100vw` can overflow horizontally where `100%` would not.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `height: 100vh` cause content to be cut off on mobile Safari, and how do you fix it in 2026?",
+        "a": "Legacy `vh` is pinned to the **large viewport** — the height with the browser's URL/tool bars *retracted*. At page load those bars are usually *shown*, so the real visible area is smaller than `100vh`. An element sized `100vh` is therefore taller than the screen, pushing its bottom content under the toolbar and creating a scroll.\n\nThe modern fix is the dynamic/large/small family. Use `100dvh` for elements that should always fill the currently-visible area (it updates as bars show/hide), or `100svh` if you want to guarantee nothing is ever hidden under a toolbar even at the worst case. A robust pattern: `height: 100vh; height: 100dvh;` so engines that lack `dvh` fall back to `vh`. Before these units shipped, the workaround was a JS-set `--vh` custom property (`--vh: window.innerHeight * 0.01`) used as `height: calc(var(--vh) * 100)` and updated on resize — you should know it exists but reach for `dvh` first.",
+        "level": "mid"
+      },
+      {
+        "q": "When would you use `vmin`/`vmax`, and how do they interact with orientation changes?",
+        "a": "`vmin` is 1% of the *smaller* viewport axis; `vmax` is 1% of the *larger*. Because they reference an axis chosen at resolution time, they adapt automatically when the device rotates.\n\nUse `vmin` when you want an element to always fit within the screen regardless of orientation — e.g. a square `width: 80vmin; height: 80vmin;` modal or game board that stays fully visible in both portrait and landscape. Use `vmax` for backgrounds or decorative elements that must cover the larger dimension. `vmin` is also a nice base for orientation-proof fluid type: `font-size: clamp(1rem, 3vmin, 2rem)` won't blow up in landscape the way `vw` can. The interaction with rotation is the whole point: on rotate, the 'smaller' and 'larger' axes swap, so a `vmin`/`vmax` value recomputes against the new axis and the element keeps its intended fit.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through the trade-offs of `dvh` vs a JS `--vh` custom property vs `svh`, including performance and accessibility.",
+        "a": "**`dvh`** is the declarative, correct answer for 'fill the visible area, even as mobile UI animates.' Its cost: the used value changes during scroll-driven toolbar transitions, so anything sized in `dvh` can reflow as the bar slides. For a single full-height container this is negligible; for many `dvh`-sized elements or heavy subtrees it can cause jank, so prefer `svh`/`lvh` (which only change on discrete events) for inner content and reserve `dvh` for the outermost shell.\n\n**The JS `--vh` hack** sets `--vh = innerHeight * 0.01` and uses `calc(var(--vh) * 100)`. It was the only cross-browser option pre-2023. Downsides: it needs a `resize`/`orientationchange` listener, can lag or flash before JS runs, and historically updated on *every* resize including the soft keyboard appearing — which is sometimes wrong. Today it's only justified if you must support very old engines, and even then you can pair it with `@supports`.\n\n**`svh`** gives a stable height that's never larger than the worst-case visible area, so content is *guaranteed* not to hide under a toolbar. The trade-off is wasted space when the toolbar is actually retracted. \n\nAccessibility angle: avoid pinning critical interactive controls to the very bottom of a `100lvh`/`100vh` container, since they can sit under the toolbar; `svh` or `dvh` keeps them reachable. Also remember viewport units don't scale with the user's font-size preference, so don't size *text* in pure `vw`/`vh` — wrap it in `clamp()` with a `rem` floor so zoom and user settings still work.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Full-screen hero that fills the visible area on every device",
+        "html": "<section class=\"hero\">\n  <div class=\"hero__inner\">\n    <h1>Ship faster.</h1>\n    <p>This section fills the screen with no cut-off on mobile.</p>\n    <a class=\"hero__cta\" href=\"#\">Get started</a>\n  </div>\n</section>\n<section class=\"after\">Scroll target below the fold.</section>",
+        "css": ".hero {\n  /* fallback chain: px -> vh -> dvh */\n  min-height: 100vh;\n  min-height: 100dvh;\n  display: grid;\n  place-items: center;\n  text-align: center;\n  background: linear-gradient(135deg, #1e3a8a, #0ea5e9);\n  color: #fff;\n  padding: 2rem;\n}\n.hero__inner { max-width: 40ch; }\n.hero h1 {\n  /* fluid, but never tiny or gigantic */\n  font-size: clamp(2rem, 1rem + 6vw, 4.5rem);\n  margin: 0 0 .5rem;\n}\n.hero__cta {\n  display: inline-block;\n  margin-top: 1rem;\n  padding: .75rem 1.5rem;\n  background: #fff;\n  color: #0ea5e9;\n  border-radius: 999px;\n  font-weight: 700;\n  text-decoration: none;\n}\n.after { padding: 4rem 2rem; font-family: system-ui; }",
+        "explanation": "Notice `min-height` instead of `height`: if the content ever exceeds the viewport, the section grows instead of clipping. The `100vh` line is a fallback for engines without `dvh`; the `100dvh` line wins where supported and keeps the hero pinned to the *visible* area as mobile toolbars animate. The headline uses `clamp()` so the `6vw` term can't shrink text below `2rem` or grow it past `4.5rem`."
+      },
+      {
+        "title": "Orientation-proof square card using vmin",
+        "html": "<div class=\"stage\">\n  <div class=\"card\">\n    <span>80vmin square</span>\n    <small>rotate to see it stay fully on-screen</small>\n  </div>\n</div>",
+        "css": ".stage {\n  min-height: 100dvh;\n  display: grid;\n  place-items: center;\n  background: #0f172a;\n}\n.card {\n  /* always 80% of the SHORTER axis -> never overflows */\n  width: 80vmin;\n  height: 80vmin;\n  display: grid;\n  place-content: center;\n  gap: .25rem;\n  text-align: center;\n  border-radius: 1.5vmin;\n  background: radial-gradient(circle at 30% 30%, #f472b6, #7c3aed);\n  color: #fff;\n  font-family: system-ui;\n}\n.card span { font-size: clamp(1rem, 5vmin, 2.5rem); font-weight: 800; }\n.card small { opacity: .85; }",
+        "explanation": "Because both `width` and `height` use `vmin`, the card is always a perfect square that fits within whichever axis is shorter — so it never overflows in portrait *or* landscape. The border-radius and font-size in `vmin` scale proportionally with the card, keeping the design coherent across sizes without media queries."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Using `width: 100vw` on a page that has a vertical scrollbar, causing a horizontal scrollbar to appear.",
+        "fix": "`100vw` includes the classic scrollbar's width, so it's wider than the content area. Use `width: 100%` for full-width blocks, or add `scrollbar-gutter: stable` on the root, or compute `width: calc(100vw - var(--sbw))`. On most engines `width: 100%` on a block-level child is simplest and correct."
+      },
+      {
+        "mistake": "Sizing body text with pure viewport units, e.g. `font-size: 3vw`.",
+        "fix": "Pure `vw` text ignores the user's font-size/zoom preferences (an accessibility and WCAG problem) and can become unreadably small on narrow screens. Wrap it: `font-size: clamp(1rem, 0.5rem + 1.5vw, 1.4rem)` so there's a `rem`-based floor that respects user settings, plus a ceiling."
+      },
+      {
+        "mistake": "Relying on legacy `100vh` for full-screen mobile layouts and getting content hidden under the URL bar.",
+        "fix": "Legacy `vh` equals the *large* viewport. Use `100dvh` to track the visible area live, or `100svh` to guarantee nothing hides under toolbars, with `100vh` as a fallback line above it for old engines."
+      },
+      {
+        "mistake": "Putting a viewport-unit-sized element inside a component and expecting it to scale with the component.",
+        "fix": "Viewport units resolve against the screen, not the parent, so a card reused in a sidebar and full-width still measures the screen. For component-relative sizing use Container Query units (`cqw`, `cqh`, `cqi`, `cqb`) with `container-type` on the wrapper."
+      }
+    ],
+    "performance": "Viewport units themselves are cheap to *parse* but their **used value depends on viewport size**, so any change to that size invalidates layout for elements using them. Static `vw`/`vh`/`vmin`/`vmax` only recompute on real viewport changes — window resize, device rotation, devtools docking — which are infrequent, so they're effectively free in steady state.\n\n`dvh`/`dvw` are different: their value changes as mobile retractable UI shows/hides during scroll. That means scrolling can drive a relayout of `dvh`-sized boxes. For one full-height shell this is fine; if you size *many* elements or deep subtrees in `dvh`, you can introduce scroll jank. Mitigation: use `dvh` only on the outermost container and switch inner content to `svh`/`lvh` (which change only on discrete toolbar transitions, not continuously) or to flex/grid that fills the parent.\n\nWhat gets triggered: a viewport-size change forces **reflow** (geometry) of dependent elements, then **repaint**, and **composite**. It does not trigger style recalculation beyond the affected lengths. To measure, record a Performance trace in DevTools while resizing/rotating and while scrolling on a mobile emulation; watch for 'Layout' entries tied to scroll. Avoid animating any property *to/from* a viewport unit per frame — animate `transform`/`opacity` instead, which stay on the compositor."
+  ,
+    "browserCompat": "The classic units (`vw`, `vh`, `vmin`, `vmax`) are Baseline 'widely available' and safe to use with no prefixes everywhere. The small/large/dynamic family (`svh/lvh/dvh` and their `w`/`i`/`b` counterparts) reached Baseline 'newly available' in 2023 and by 2026 is supported across current Chrome, Edge, Firefox, and Safari (desktop and iOS) — but verify against your support matrix on caniuse if you still target multi-year-old WebViews or in-app browsers.\n\nMobile Safari quirks to remember: legacy `vh` has always meant the *large* viewport, which is the historical source of the '100vh too tall' bug — `dvh`/`svh` were created specifically to address it. Older iOS versions also have edge cases where `100vh` doesn't update on toolbar transitions; `dvh` fixes this where available. Logical units (`vi`, `vb`) are widely supported in modern engines but check if you must support legacy WebViews. Best practice for safety: declare a `vh`/`px` fallback line *before* the `dvh` line, or gate `dvh` behind `@supports (height: 100dvh)`, so unsupported engines still render a reasonable layout."
+  ,
+    "bestPractices": [
+      "Prefer `min-height: 100dvh` (with a `100vh` fallback line above it) over `height: 100vh` for full-screen sections so content never clips and mobile toolbars are handled.",
+      "Never size text in raw `vw`/`vh`; always wrap viewport-unit type in `clamp()` with a `rem` floor and a sensible ceiling to preserve zoom and user font preferences.",
+      "Use `vmin` for elements that must always fit on screen (squares, modals, game boards) and `vmax` for full-bleed backgrounds; both survive rotation without media queries.",
+      "Avoid `width: 100vw`; use `width: 100%` for full-width blocks, or `scrollbar-gutter: stable`, to dodge the scrollbar-induced horizontal overflow.",
+      "Reserve `dvh` for the outermost shell; size inner content with `svh`/`lvh`, flex, or grid to avoid relayout during scroll.",
+      "When you mean 'relative to this component, not the screen,' reach for Container Query units (`cqw`/`cqi`) instead of viewport units.",
+      "Use logical viewport units (`vi`/`vb`) in internationalized layouts so sizing follows writing-mode and direction.",
+      "Always ship a fallback: a `px`/`vh` line before `dvh`, or an `@supports` guard, for old engines and in-app browsers."
+    ],
+    "relatedConcepts": ["container-queries", "clamp-min-max", "rem-em-units", "media-queries", "box-model", "fluid-typography"],
+    "exercises": [
+      "Build a hero section that is exactly the visible height on mobile (no cut-off, no extra scroll) using `dvh` with a `vh` fallback, then test it in mobile-emulation DevTools while scrolling.",
+      "Create a square avatar/card that stays 70% of the shorter screen axis and remains fully visible when you toggle device orientation in DevTools — using only `vmin`.",
+      "Reproduce the `width: 100vw` horizontal-scrollbar bug on a tall page, then fix it three different ways (`width: 100%`, `scrollbar-gutter: stable`, and a `calc()` with a measured scrollbar width).",
+      "Implement fluid typography for an h1/p pair with `clamp()` so the h1 scales between 1.75rem and 4rem and never gets smaller than the body text; verify it still respects browser zoom.",
+      "Take a component that currently uses `vw` for internal padding and convert it to Container Query units so it scales with its wrapper instead of the screen; demonstrate the difference by placing it in a narrow and a wide column."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a mobile-safe full-screen landing panel: it must fill exactly the visible area on phones (no content hidden under the URL bar, no double scrollbar), center its content, and have a headline that scales fluidly but never below 2rem or above 4rem. Provide a fallback for engines without dynamic viewport units.",
+      "starterHtml": "<section class=\"panel\">\n  <div class=\"panel__content\">\n    <h1>Welcome</h1>\n    <p>Make me fill the screen, safely.</p>\n  </div>\n</section>",
+      "starterCss": ".panel {\n  /* TODO: fill the visible viewport height with a fallback */\n  height: 100vh;\n  background: #111;\n  color: #fff;\n}\n.panel h1 {\n  /* TODO: fluid but clamped */\n  font-size: 8vw;\n}",
+      "solution": ".panel {\n  /* fallback first, then dynamic viewport */\n  min-height: 100vh;\n  min-height: 100dvh;\n  display: grid;\n  place-items: center;\n  text-align: center;\n  padding: 2rem;\n  background: #111;\n  color: #fff;\n}\n.panel__content { max-width: 40ch; }\n.panel h1 {\n  font-size: clamp(2rem, 1rem + 5vw, 4rem);\n  margin: 0 0 .5rem;\n}",
+      "hint": "Use `min-height` (not `height`) so overflow grows instead of clipping, layer `100vh` then `100dvh`, and wrap the `vw` font-size in `clamp()` with a rem floor/ceiling."
+    },
+    "cheatSheet": [
+      {"item": "1vw / 1vh", "note": "1% of viewport width / height (vs the parent, like %)"},
+      {"item": "1vmin / 1vmax", "note": "1% of the smaller / larger axis; orientation-proof"},
+      {"item": "100dvh", "note": "Live visible height on mobile; best for full-screen shells"},
+      {"item": "100svh / 100lvh", "note": "Worst-case (toolbars shown) / best-case (hidden) height"},
+      {"item": "vi / vb", "note": "Logical inline / block viewport units for i18n layouts"},
+      {"item": "height:100vh; height:100dvh;", "note": "Fallback chain for old engines"},
+      {"item": "clamp(1rem, …vw, 4rem)", "note": "Fluid type that respects zoom + has a floor/ceiling"},
+      {"item": "width:100%  not 100vw", "note": "Avoid the scrollbar-induced horizontal overflow"},
+      {"item": "cqw / cqi", "note": "Use these instead when you mean 'relative to the component'"}
+    ],
+    "summary": "- Viewport units size against the **viewport**, not the parent — that's the whole difference from `%` and the source of both their power and their footguns.\n- The classic four are `vw`, `vh`, `vmin` (smaller axis), `vmax` (larger axis); `vmin`/`vmax` adapt to orientation automatically.\n- Use the modern **`dvh`/`svh`/`lvh`** family for mobile: `dvh` tracks the live visible area, `svh` guarantees nothing hides under toolbars; always layer a `vh`/`px` fallback.\n- Never size body text in raw `vw`/`vh` — wrap it in `clamp()` with a `rem` floor so zoom and user settings still work.\n- Avoid `width: 100vw` (scrollbar overflow); for component-relative sizing use Container Query units (`cqw`/`cqi`) instead of viewport units."
+  },
+  "demos": ["units-visualizer"]
+}

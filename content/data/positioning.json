@@ -1,0 +1,185 @@
+{
+  "id": "positioning",
+  "category": "layout",
+  "title": "Positioning",
+  "icon": "📌",
+  "level": "intermediate",
+  "summary": "The position property pulls elements out of normal flow and pins them with top/right/bottom/left, relative to a containing block you choose.",
+  "tags": ["position", "absolute", "fixed", "sticky", "relative", "z-index", "layout"],
+  "sections": {
+    "definition": "The `position` property controls **how an element is placed in the document and what its `top`/`right`/`bottom`/`left` offsets are measured against**. By default everything is `position: static` — it sits exactly where normal flow (block/inline layout) puts it and ignores the offset properties entirely. The other values (`relative`, `absolute`, `fixed`, `sticky`) change the rules so you can nudge, pin, or float an element above the rest of the page.\n\nThe single most important concept behind positioning is the **containing block**: the rectangle that `top/right/bottom/left` percentages and offsets resolve against. For `relative` it's the element's own original position; for `absolute` it's the padding box of the nearest *positioned* ancestor; for `fixed` it's (usually) the viewport; for `sticky` it's the nearest scrolling container. Master \"what is my containing block?\" and positioning stops being mysterious.\n\nA second deep idea: `absolute` and `fixed` elements are **removed from normal flow**. Their original space collapses, siblings reflow as if they were gone, and they no longer affect their parent's size. `relative` and `sticky` keep their space in flow — they're offset *visually* but their layout box stays reserved."
+  ,
+    "whyItExists": "Normal flow is great at stacking blocks and wrapping text, but it can't express \"put this badge in the top-right corner of that card,\" \"keep this header glued to the top of the screen while I scroll,\" or \"float this tooltip above everything else without disturbing the layout.\" `position` exists to give you an escape hatch from flow for exactly these overlay/anchoring cases.\n\nBefore `position`, developers abused tables, spacer GIFs, and later negative margins to fake overlays and pinning. `position: relative/absolute` (CSS2, ~1998) made deliberate overlap and coordinate-based placement possible. `position: fixed` solved viewport-anchored chrome (sticky headers, back-to-top buttons), and `position: sticky` (added later, Baseline since ~2019) finally gave a *flow-aware* pin that switches between relative and fixed at a scroll threshold — something that previously required JavaScript scroll listeners.\n\nCrucially, positioning is for **overlap and anchoring**, not for general page layout. The thing it replaced for layout — `float`-based and absolute-positioned column systems — is itself now obsolete: Flexbox and Grid own multi-element layout. Reach for `position` when you need to take something *out of* the layout conversation, not to arrange the conversation itself."
+  ,
+    "howItWorks": "Layout runs in flow order, and positioned elements are resolved against a **containing block** that depends on their `position` value:\n\n1. **static** — the element is in normal flow; `top/right/bottom/left` and `z-index` are ignored. It establishes nothing special.\n2. **relative** — the box is laid out in normal flow *first* (its space is reserved), then **visually shifted** by the offsets relative to that original position. Other elements do not move; the element can overlap neighbours but leaves a gap where it was. It also becomes a containing block for absolutely-positioned descendants and creates a new stacking context if `z-index` is set.\n3. **absolute** — removed from flow (space collapses). Its containing block is the **padding box of the nearest ancestor whose `position` is not `static`** (i.e. relative/absolute/fixed/sticky), or the *initial containing block* (≈ viewport-sized root) if none exists. Offsets position it inside that box; with no offsets it stays at its in-flow \"static position.\"\n4. **fixed** — removed from flow; containing block is normally the **viewport**, so it stays put during scroll. **Exception:** if any ancestor has a `transform`, `filter`, `perspective`, `backdrop-filter`, `will-change` of those, or `contain: paint/layout/strict`, that ancestor becomes the containing block instead — the #1 cause of \"my fixed element isn't fixed.\"\n5. **sticky** — stays in flow as `relative` until its containing block scrolls such that the element would cross a defined threshold (e.g. `top: 0`), then it \"sticks\" like `fixed` *within the bounds of its parent*. It needs (a) a threshold set and (b) a scrollable ancestor that is actually scrolling; an ancestor with `overflow: hidden/auto/scroll` can silently trap it.\n\nNew **stacking contexts** are created by positioned elements with a `z-index` other than `auto` (and by `opacity < 1`, `transform`, `filter`, `mix-blend-mode`, `isolation: isolate`, etc.). Within a context, paint order is: the stacking-context root, then negative-z children, in-flow blocks, floats, in-flow inline, then positioned/`z-index:auto`, then positive-z children — which is why `z-index` only compares siblings inside the *same* context."
+  ,
+    "syntax": [
+      {
+        "caption": "The five position values and what the offsets mean",
+        "lang": "css",
+        "code": "/* static (default): offsets ignored, element stays in flow */\n.default { position: static; }\n\n/* relative: shift from its OWN normal position; space is kept */\n.nudge {\n  position: relative;\n  top: 8px;     /* moves DOWN 8px (top edge pushed down) */\n  left: 12px;   /* moves RIGHT 12px */\n}\n\n/* absolute: pinned to nearest positioned ancestor's padding box */\n.badge {\n  position: absolute;\n  top: 0;\n  right: 0;     /* top-right corner of the positioned parent */\n}\n\n/* fixed: pinned to the viewport, ignores scroll */\n.fab {\n  position: fixed;\n  inset-block-end: 24px;   /* bottom: 24px (logical) */\n  inset-inline-end: 24px;  /* right: 24px (logical) */\n}\n\n/* sticky: relative until threshold, then pins within parent */\n.header {\n  position: sticky;\n  top: 0;       /* required: the stick threshold */\n}"
+      },
+      {
+        "caption": "The absolute-centering recipe and the inset shorthand",
+        "lang": "css",
+        "code": "/* Establish the containing block on the parent */\n.parent { position: relative; }\n\n/* Perfectly center a child of unknown size over the parent */\n.overlay {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%); /* shift back by half its OWN size */\n}\n\n/* Stretch to fill the parent using the inset shorthand */\n.fill {\n  position: absolute;\n  inset: 0;            /* shorthand for top/right/bottom/left: 0 */\n}\n\n/* inset accepts 1-4 values like margin: T R B L */\n.frame { position: absolute; inset: 16px 24px; } /* 16 vertical, 24 horizontal */"
+      },
+      {
+        "caption": "Stacking context and z-index basics",
+        "lang": "css",
+        "code": ".tooltip {\n  position: absolute;\n  z-index: 10;   /* only meaningful vs siblings in the SAME stacking context */\n}\n\n/* Create an isolated stacking context WITHOUT positioning hacks */\n.card {\n  isolation: isolate; /* children's z-index can't leak out or fight outside */\n}\n\n/* z-index is ignored here: position is static */\n.broken { z-index: 999; } /* no effect without position != static (or flex/grid item) */"
+      }
+    ],
+    "properties": [
+      {
+        "name": "position",
+        "values": "static | relative | absolute | fixed | sticky",
+        "description": "Selects the placement scheme and what the offsets resolve against. Anything but static enables top/right/bottom/left and z-index."
+      },
+      {
+        "name": "top / right / bottom / left",
+        "values": "<length> | <percentage> | auto",
+        "description": "Offsets from the containing block's edges. Percentages resolve against the containing block's width (left/right) or height (top/bottom). Setting opposite pairs (e.g. top+bottom) stretches the box."
+      },
+      {
+        "name": "inset / inset-block / inset-inline",
+        "values": "<length|percentage|auto>{1,4}",
+        "description": "Shorthand for the four offsets. `inset: 0` fills the containing block. The logical variants (inset-inline-start, etc.) are writing-mode aware."
+      },
+      {
+        "name": "z-index",
+        "values": "auto | <integer> (negatives allowed)",
+        "description": "Paint order within the current stacking context. Only applies to positioned elements and flex/grid items. Compares siblings in the same context — not globally."
+      },
+      {
+        "name": "isolation",
+        "values": "auto | isolate",
+        "description": "`isolate` creates a new stacking context without side effects (no opacity/transform). Use it to sandbox a component's z-index from the rest of the page."
+      },
+      {
+        "name": "position-anchor / anchor() (anchor positioning)",
+        "values": "anchor-name + position-anchor + anchor()/anchor-size()",
+        "description": "Modern CSS Anchor Positioning: tether an absolutely-positioned element to another element by name, no JS. Newer feature — check baseline/caniuse before relying on it."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How each position value relates to flow and its containing block",
+        "ascii": "static    : stays in flow; offsets ignored\nrelative  : in flow (space kept) + visually nudged from self\nabsolute  : OUT of flow; pinned to nearest positioned ancestor\nfixed     : OUT of flow; pinned to the viewport (scroll-proof)\nsticky    : in flow until a threshold, then pins within parent\n\n in flow?     reserves space?     containing block\n -----------  ----------------    ------------------------\n static  yes        yes           normal flow position\n relative yes        yes           its own static position\n absolute no         no            nearest positioned ancestor\n fixed    no         no            viewport (usually)\n sticky   yes        yes           nearest scroll container"
+      },
+      {
+        "caption": "Absolute child anchored to a positioned parent (badge in corner)",
+        "ascii": ".parent { position: relative; }\n.badge  { position: absolute; top: 0; right: 0; }\n\n +-------------------------------+[badge]\n |.parent (relative)            #|\n |   the badge's containing      |\n |   block is THIS box's         |\n |   padding edge ---------------+\n |                               |\n +-------------------------------+\n   ^ if .parent were static, the badge would\n     escape up to the next positioned ancestor\n     (or the viewport) instead."
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What are the values of the `position` property, and which ones remove the element from normal flow?",
+        "a": "The five values are `static` (the default), `relative`, `absolute`, `fixed`, and `sticky`.\n\n`absolute` and `fixed` **remove the element from normal flow** — their original space collapses, siblings reflow as if they were gone, and they no longer contribute to their parent's size. `static`, `relative`, and `sticky` **stay in flow**: `static` is plain flow; `relative` reserves its original space but can be visually shifted by `top/left/etc.`; `sticky` behaves like `relative` until a scroll threshold, then pins like `fixed` while still keeping its reserved space. Only non-`static` positions respond to the offset properties and to `z-index`.",
+        "level": "junior"
+      },
+      {
+        "q": "An `position: absolute` element is positioning itself relative to the wrong element. How do you decide and control its containing block?",
+        "a": "An absolutely-positioned element resolves its offsets against the **padding box of the nearest ancestor whose `position` is not `static`** (relative/absolute/fixed/sticky). If no such ancestor exists, it falls back to the **initial containing block** (the viewport-sized root).\n\nSo the fix is to make the element you *want* it anchored to a positioned ancestor — almost always `position: relative` on that parent (with no offsets, so the parent itself doesn't move). The classic pattern is `.parent { position: relative } .child { position: absolute; ... }`. If the child is escaping too far up, you forgot to make the intended parent positioned; if it's anchored to the wrong (too-near) ancestor, some intermediate element has `position: relative` it shouldn't. Note that a few non-position properties also establish a containing block for absolutely-positioned descendants in edge cases, but the day-to-day rule is \"nearest non-static ancestor.\"",
+        "level": "mid"
+      },
+      {
+        "q": "Explain `position: sticky`. Give three reasons a sticky element silently fails to stick.",
+        "a": "`sticky` is a hybrid: the element is laid out in normal flow (keeping its space) and behaves like `relative` until the user scrolls far enough that it would cross a **threshold** you define with `top`/`bottom`/`left`/`right`; at that point it \"sticks\" like `fixed`, but only **within the bounds of its containing block** — once the parent scrolls fully past, the sticky element scrolls away with it. This makes it perfect for sticky table headers and section labels.\n\nCommon silent failures: **(1)** No threshold set — `position: sticky` with no `top`/`bottom` never sticks; it needs a stick edge. **(2)** An ancestor has `overflow: hidden`, `auto`, or `scroll`, which makes *that* element the sticky scroll container; if it isn't the scroller you expect, the element pins to the wrong box or not at all (a very common gotcha when a wrapper has `overflow: hidden`). **(3)** The sticky element's parent isn't tall enough to scroll — sticky only has room to move within its parent, so if the parent is the same height as the element, there's nothing to stick over. Also watch for ancestors with `display: flex/grid` aligning the item to full height, and for `overflow: clip` differences.",
+        "level": "mid"
+      },
+      {
+        "q": "Walk me through how `z-index` and stacking contexts actually determine paint order. Why might a `z-index: 9999` element still appear behind a `z-index: 1` element?",
+        "a": "`z-index` does **not** establish a single global ordering. The page is a tree of **stacking contexts**. A `z-index` value only orders an element against its *siblings within the same stacking context*. Entire contexts are painted as atomic units according to *their* z-index in *their* parent context — so a child can never escape its parent's stacking position no matter how large its own `z-index` is.\n\nA new stacking context is created by, among others: the root element; a **positioned** element (relative/absolute/fixed/sticky) with `z-index` ≠ `auto`; any element with `opacity < 1`, a `transform`, `filter`, `backdrop-filter`, `mix-blend-mode` ≠ normal, `isolation: isolate`, `will-change` on a context-forming property, or `contain: layout/paint/strict`; and flex/grid items with `z-index` ≠ auto.\n\nSo the `9999`-behind-`1` scenario: the `z-index: 9999` element lives inside an ancestor that itself forms a stacking context with a *low* z-index (or `opacity: 0.99`, or a `transform`). That ancestor as a whole paints below the `z-index: 1` element's context, dragging its `9999` child down with it. The senior-level fixes: stop relying on giant arbitrary numbers, **flatten** the offending context, or deliberately `isolation: isolate` your component so its internal z-indices stay self-contained — and use a small, documented z-index scale instead of a `9999` arms race.",
+        "level": "senior"
+      },
+      {
+        "q": "Why does `position: fixed` sometimes scroll with the page instead of staying put, and how do you debug it?",
+        "a": "A `fixed` element's containing block is normally the **viewport**, which is why it ignores scroll. But the spec says if *any* ancestor establishes a containing block for fixed descendants, that ancestor wins instead — and the things that do this are surprisingly common: a `transform` (even `transform: translateZ(0)` or a translate animation), `perspective`, `filter`, `backdrop-filter`, `will-change` naming any of those, or `contain: paint`/`layout`/`strict`. The moment an ancestor has one of those, your \"fixed\" element becomes effectively absolute-positioned within that ancestor and scrolls with it.\n\nTo debug: in DevTools, walk up the ancestor chain and look for any computed `transform`, `filter`, `perspective`, `backdrop-filter`, `will-change`, or `contain` that isn't `none`. The fix is to **move the fixed element out of that subtree** (commonly to a portal/root-level container at the end of `<body>`), or remove the offending property from the ancestor if it isn't needed. This bites people constantly because a `transform`-based card hover or a CSS animation on a parent silently breaks fixed children. It's also the same mechanism behind some sticky/anchor-positioning surprises, so it's worth internalizing: `transform`/`filter`/`contain` on an ancestor = new containing block for fixed/absolute descendants.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Notification badge with absolute positioning",
+        "html": "<div class=\"avatar\">\n  <img src=\"https://placehold.co/64x64/2563eb/fff?text=AV\" alt=\"avatar\">\n  <span class=\"badge\">3</span>\n</div>",
+        "css": ".avatar {\n  position: relative;        /* containing block for the badge */\n  display: inline-block;\n  width: 64px;\n  height: 64px;\n}\n.avatar img { border-radius: 50%; display: block; }\n.badge {\n  position: absolute;\n  top: -4px;\n  right: -4px;               /* hangs slightly over the corner */\n  min-width: 20px;\n  height: 20px;\n  padding: 0 4px;\n  border-radius: 10px;\n  background: #ef4444;\n  color: #fff;\n  font: 600 12px/20px system-ui;\n  text-align: center;\n  box-sizing: border-box;\n}",
+        "explanation": "The badge is `position: absolute`, so it leaves flow and pins to `.avatar` — but only because `.avatar` is `position: relative`. Remove that one line and the badge jumps to the nearest *other* positioned ancestor (or the viewport). Negative `top`/`right` let it overhang the corner. This `relative` parent + `absolute` child pattern is the bread-and-butter of overlays, badges, dropdowns, and close buttons."
+      },
+      {
+        "title": "Sticky section header that pins while you scroll",
+        "html": "<div class=\"scroller\">\n  <section>\n    <h2>Section A</h2>\n    <p>Scroll me. The header sticks to the top of the scroll box.</p>\n    <p>More text...</p><p>More text...</p><p>More text...</p>\n  </section>\n  <section>\n    <h2>Section B</h2>\n    <p>Each header pins, then gets pushed off by the next one.</p>\n    <p>More text...</p><p>More text...</p><p>More text...</p>\n  </section>\n</div>",
+        "css": ".scroller {\n  height: 200px;\n  overflow-y: auto;          /* THIS is the scroll container */\n  border: 1px solid #cbd5e1;\n  font: 14px/1.5 system-ui;\n}\n.scroller h2 {\n  position: sticky;\n  top: 0;                    /* required threshold */\n  margin: 0;\n  padding: 8px 12px;\n  background: #1e293b;\n  color: #fff;\n}\n.scroller p { margin: 8px 12px; }",
+        "explanation": "Each `h2` is `sticky` with `top: 0`, so it scrolls normally until it reaches the top of the `.scroller`, then pins there until its own `<section>` scrolls past — at which point the next header shoves it off. Two things make it work: the **threshold** (`top: 0`) and a real **scroll container** (`.scroller` with `overflow-y: auto` and a constrained height). Drop either and it stops sticking. This is the JS-free replacement for scroll-listener sticky headers."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Setting `z-index` on a `position: static` element and wondering why it does nothing.",
+        "fix": "`z-index` only applies to positioned elements (relative/absolute/fixed/sticky) and flex/grid items. Add `position: relative` (no offsets) to opt the element into stacking."
+      },
+      {
+        "mistake": "Using `position: absolute` to lay out whole page sections or columns, then fighting overlap and responsiveness forever.",
+        "fix": "Use Flexbox or Grid for layout. Reserve absolute/fixed for overlays, badges, tooltips, and chrome that genuinely needs to leave flow."
+      },
+      {
+        "mistake": "Forgetting `position: relative` on the parent, so an absolute child anchors to the viewport or a distant ancestor.",
+        "fix": "Mark the intended anchor as `position: relative` (it stays put with no offsets) so it becomes the child's containing block."
+      },
+      {
+        "mistake": "Expecting `position: sticky` to work with no threshold, or while an ancestor has `overflow: hidden`.",
+        "fix": "Always set a stick edge (`top: 0`, etc.), and make sure no ancestor clips/scrolls unintentionally — `overflow` on a wrapper retargets or breaks sticking."
+      },
+      {
+        "mistake": "Escalating `z-index` to `9999`/`999999` to win a stacking fight that's actually about stacking contexts.",
+        "fix": "Find the ancestor that forms a context (opacity/transform/z-index) and either flatten it or use `isolation: isolate` to sandbox your component, then use a small documented z-index scale."
+      }
+    ],
+    "performance": "Positioning's cost depends on what you change and how often. Taking an element **out of flow** (`absolute`/`fixed`) is generally cheaper to *re-layout* because its geometry changes don't reflow siblings — moving an absolutely-positioned tooltip only relays out itself, not the whole page. That's why dropdowns/overlays prefer absolute positioning.\n\nThe expensive trap is **animating** `top`/`right`/`bottom`/`left`: those are layout-triggering properties, so each frame fires a reflow (layout → paint → composite) and you'll drop frames. Animate `transform: translate()` instead — it runs on the compositor, skips layout and paint, and stays smooth at 60fps. Likewise, an element that frequently moves can be promoted with `will-change: transform`, but use it sparingly (each promotion costs memory and can *itself* create a stacking/containing-block surprise).\n\n`position: fixed` and `sticky` add a small per-scroll cost because the browser must keep repositioning them as you scroll; modern engines handle this on the compositor thread when possible, but heavy `backdrop-filter` on a fixed bar, or many sticky elements, can cause jank. Stacking contexts are mostly free to *create* but matter for paint: deeply nested contexts with overlap and blending can increase paint area. Measure with DevTools Performance (look for purple Layout bars when you move things) and the Rendering tab's \"Paint flashing\" / \"Layer borders\" overlays to see what's promoted."
+  ,
+    "browserCompat": "Core positioning (`static`/`relative`/`absolute`/`fixed`, the offset properties, and `z-index`) is **universally supported** and has been for decades — nothing to polyfill. `position: sticky` is **Baseline** and supported in all current evergreen browsers and modern Safari; only truly ancient builds (pre-2017 Edge/IE) lacked it, which you won't target in 2026.\n\nThe `inset` shorthand and the logical inset properties (`inset-block`, `inset-inline-start`, etc.) are Baseline and widely available — prefer them for new code; if you must support very old WebViews, fall back to the physical `top/right/bottom/left`. **CSS Anchor Positioning** (`anchor-name`, `position-anchor`, `anchor()`, `anchor-size()`) is the genuinely newer feature — it shipped first in Chromium and adoption across other engines is still maturing as of 2026, so feature-detect with `@supports (anchor-name: --x)` and provide a JS/absolute fallback; check caniuse before depending on it.\n\nMobile Safari quirks to know: historically iOS had buggy `position: fixed` behavior with the on-screen keyboard and during momentum scrolling (fixed bars could jump), and `100vh` overestimates the visible area because of the dynamic toolbar — use `100dvh`/`100svh` for fixed full-height overlays. iOS also needs `-webkit-overflow-scrolling: touch` only on very old versions (now default). Sticky inside scrollable containers works on iOS but is sensitive to the same `overflow`-on-ancestor gotchas as everywhere else."
+  ,
+    "bestPractices": [
+      "Use Flexbox/Grid for layout; reserve `position` for overlap and anchoring (badges, tooltips, dropdowns, modals, sticky headers, chrome).",
+      "Put `position: relative` (with no offsets) on a parent purely to make it the containing block for absolute children — that's a feature, not a hack.",
+      "Center unknown-size elements with `position: absolute; inset: 0; margin: auto` or the `top/left: 50% + translate(-50%, -50%)` recipe.",
+      "Always pair `position: sticky` with a threshold (`top`/`bottom`) and verify no ancestor has an unintended `overflow`.",
+      "Define a small, documented z-index scale (e.g. dropdown 10, sticky 100, modal 1000, toast 2000) instead of escalating to 9999.",
+      "Use `isolation: isolate` to sandbox a component's stacking context instead of fighting global z-index leaks.",
+      "Animate `transform`/`opacity`, never `top/left/right/bottom`, to keep positioned animations off the layout thread.",
+      "Beware that `transform`/`filter`/`contain`/`will-change`/`perspective` on an ancestor re-parents `fixed` (and `absolute`) descendants — render overlays at the root if they must escape."
+    ],
+    "relatedConcepts": ["box-model", "stacking-context", "z-index", "flex-container", "grid-container", "overflow", "containing-block", "anchor-positioning", "display"],
+    "exercises": [
+      "Create a card with `position: relative` and place a circular 'close' (×) button in its top-right corner using an absolutely-positioned child; then remove the parent's `position` and observe where the button goes.",
+      "Center a fixed-size box both horizontally and vertically over its parent two ways: with `inset: 0; margin: auto`, and with `top/left: 50%` + `transform: translate(-50%,-50%)`.",
+      "Build a sticky table header that pins to the top of a scrollable container, then break it deliberately by adding `overflow: hidden` to a wrapper and explain what happened.",
+      "Reproduce the `z-index: 9999`-loses-to-`z-index: 1` bug by giving an ancestor `opacity: 0.99` (forcing a stacking context), then fix it with `isolation: isolate`.",
+      "Make a `position: fixed` 'back to top' button, then break it by adding `transform: translateZ(0)` to a wrapping `<div>` and watch it scroll away; restore it by relocating the button to the root.",
+      "Animate a tooltip's appearance once with `top` and once with `transform: translateY()`, record both in DevTools Performance, and compare the Layout vs Composite cost."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a reusable 'image card with caption overlay and a NEW ribbon'. The card shows an image; a semi-transparent caption bar is pinned to the bottom edge of the image, and a 'NEW' ribbon sits in the top-left corner overhanging slightly. The overlay and ribbon must anchor to the card itself (not the page), and the ribbon must paint above the caption. Don't move the card in flow.",
+      "starterHtml": "<figure class=\"card\">\n  <img src=\"https://placehold.co/280x180/0ea5e9/fff?text=Photo\" alt=\"Photo\">\n  <span class=\"ribbon\">NEW</span>\n  <figcaption class=\"caption\">Sunset over the bay</figcaption>\n</figure>",
+      "starterCss": ".card {\n  width: 280px;\n  /* TODO: make this the containing block for the overlay + ribbon */\n  margin: 0;\n  font: 14px system-ui;\n  border-radius: 8px;\n  overflow: hidden;        /* clip the image corners */\n}\n.card img { display: block; width: 100%; }\n.caption {\n  /* TODO: pin to the bottom edge, full width, translucent */\n}\n.ribbon {\n  /* TODO: top-left corner, overhang, paint above caption */\n}",
+      "solution": ".card {\n  position: relative;        /* containing block for absolute children */\n  width: 280px;\n  margin: 0;\n  font: 14px system-ui;\n  border-radius: 8px;\n  overflow: hidden;\n  isolation: isolate;        /* sandbox internal z-index */\n}\n.card img { display: block; width: 100%; }\n.caption {\n  position: absolute;\n  inset-inline: 0;           /* left:0; right:0 -> full width */\n  inset-block-end: 0;        /* bottom: 0 -> pinned to bottom edge */\n  padding: 8px 12px;\n  background: rgba(0, 0, 0, 0.55);\n  color: #fff;\n  z-index: 1;\n}\n.ribbon {\n  position: absolute;\n  top: 8px;\n  left: -4px;                /* slight overhang at the corner */\n  padding: 2px 10px;\n  background: #ef4444;\n  color: #fff;\n  font-weight: 700;\n  border-radius: 0 4px 4px 0;\n  z-index: 2;                /* above the caption */\n}",
+      "hint": "One `position: relative` on `.card` makes both children anchor to it; use `inset-inline: 0` + `inset-block-end: 0` to pin the caption full-width to the bottom, and a higher `z-index` on the ribbon to stack it above."
+    },
+    "cheatSheet": [
+      {"item": "position: static (default)", "note": "In flow; offsets and z-index ignored."},
+      {"item": "position: relative; top/left: …", "note": "Nudge from own spot; space kept; becomes anchor for absolute kids."},
+      {"item": "position: absolute", "note": "Out of flow; pins to nearest non-static ancestor (or viewport)."},
+      {"item": "position: fixed", "note": "Out of flow; pins to viewport — unless an ancestor has transform/filter/contain."},
+      {"item": "position: sticky; top: 0", "note": "Relative until threshold, then pins within parent. Needs a scroll container."},
+      {"item": "inset: 0", "note": "Shorthand for top/right/bottom/left: 0 — fills the containing block."},
+      {"item": ".parent{position:relative} .child{position:absolute}", "note": "The core anchoring pattern for badges/overlays/dropdowns."},
+      {"item": "top:50%; left:50%; transform: translate(-50%,-50%)", "note": "Center an unknown-size element."},
+      {"item": "inset:0; margin:auto", "note": "Center a fixed-size absolute element in its containing block."},
+      {"item": "z-index only with position!=static (or flex/grid item)", "note": "Static elements ignore z-index entirely."},
+      {"item": "isolation: isolate", "note": "New stacking context with no opacity/transform side effects."},
+      {"item": "Animate transform, not top/left", "note": "top/left trigger layout each frame; transform composites."}
+    ],
+    "summary": "- `position` has five values: **static** (flow, offsets ignored), **relative** (nudge from self, space kept), **absolute** (out of flow, pins to nearest positioned ancestor), **fixed** (out of flow, pins to viewport), **sticky** (relative→fixed at a scroll threshold).\n- The key question is always **\"what is my containing block?\"** — relative→self, absolute→nearest non-static ancestor, fixed→viewport (unless an ancestor has `transform`/`filter`/`contain`), sticky→nearest scroll container.\n- The workhorse pattern is `parent { position: relative }` + `child { position: absolute }` for badges, overlays, dropdowns, and tooltips.\n- `z-index` is **per stacking context**, not global; a huge value can still lose if its ancestor's context sits lower. Sandbox with `isolation: isolate` and use a small z-index scale.\n- `sticky` needs both a **threshold** and a real **scroll container**, and breaks when an ancestor has `overflow: hidden/auto`.\n- Use Flexbox/Grid for layout and `position` only for overlap/anchoring; animate **transform**, never `top/left`, to stay off the layout thread."
+  },
+  "demos": ["positioning"]
+}

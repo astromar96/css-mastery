@@ -1,0 +1,181 @@
+{
+  "id": "pc-nth-child",
+  "category": "pseudo",
+  "title": ":nth-child()",
+  "icon": "🔢",
+  "level": "advanced",
+  "summary": "Select elements by their position among siblings using An+B math, with an optional 'of <selector>' filter.",
+  "tags": ["nth-child", "pseudo-class", "an+b", "selectors", "structural", "of-selector"],
+  "sections": {
+    "definition": "`:nth-child()` is a structural pseudo-class that matches an element based on its position among its sibling elements. You pass it a formula — `An+B`, a keyword like `even`/`odd`, or a single integer — and the browser keeps only the elements whose 1-based sibling index satisfies that formula.\n\nThe key mental model: `:nth-child()` first looks at the element's index among ALL of its siblings, and only then checks whether your selector also matches. So `p:nth-child(2)` does not mean \"the 2nd paragraph\" — it means \"an element that is the 2nd child AND is a `<p>`.\" If the 2nd child is a `<div>`, nothing matches.\n\nSince 2023, `:nth-child()` also accepts an `of <selector>` argument — `:nth-child(2 of .card)` — which restricts the counting to only the siblings that match `.card`, giving you true \"2nd of a filtered set\" semantics that older CSS could not express.\n\nIt is a structural pseudo-class (specificity of one pseudo-class, `0,1,0`) and is part of CSS Selectors Level 3 and 4."
+  ,
+    "whyItExists": "Before structural pseudo-classes, the only way to style \"every other row\" or \"the first three items\" was to hard-code classes in HTML (`class=\"row odd\"`) or run JavaScript on load to tag elements. That coupled presentation to markup, broke when content was added/removed dynamically, and flickered when JS ran after paint.\n\n`:nth-child()` moved that positional logic into the cascade where it belongs. Zebra-striped tables, grid gutters that skip the last column, staggered animation delays, and \"first N items\" layouts all became declarative and resilient to DOM changes — the browser recomputes matches automatically.\n\nThe later `of <selector>` syntax (Selectors L4) closed the last big gap: counting within a filtered subset. Previously `.card:nth-child(2)` was unreliable because non-card siblings shifted the index; `:nth-child(2 of .card)` finally counts only cards."
+  ,
+    "howItWorks": "The browser resolves `:nth-child(An+B [of S])` like this:\n\n1. Take the candidate element and find its parent's child element list (text nodes and comments are ignored — only element siblings count).\n2. If an `of S` clause is present, filter that sibling list down to elements matching selector list `S`; otherwise the list is all element siblings.\n3. Compute the candidate's 1-based index within that (possibly filtered) list.\n4. The element matches if there exists a non-negative integer `n` (n = 0, 1, 2, …) such that `index === A*n + B`.\n\nThe `An+B` micro-syntax: `A` is the step/cycle size and `B` is the offset. `2n` matches 2,4,6…; `2n+1` matches 1,3,5…; `3n+1` matches 1,4,7…. A negative `A` counts a finite window: `-n+3` yields indices 3,2,1 (the first three). `odd` ≡ `2n+1`, `even` ≡ `2n`. A bare integer `B` (e.g. `3`) matches exactly that index.\n\nMatching is computed during selector matching/style resolution, before layout. There is no separate reflow cost beyond normal style recalculation, but because the match depends on sibling position, inserting or removing a sibling can invalidate and re-evaluate `:nth-child()` matches across the affected siblings."
+  ,
+    "syntax": [
+      {
+        "caption": "The An+B micro-syntax and keyword forms",
+        "lang": "css",
+        "code": "/* keywords */\nli:nth-child(odd)   { background: #f4f4f5; } /* 1,3,5,... */\nli:nth-child(even)  { background: #e4e4e7; } /* 2,4,6,... */\n\n/* single integer: exact position */\nli:nth-child(3)     { color: crimson; }       /* only the 3rd */\n\n/* An+B formulas */\nli:nth-child(3n)    { font-weight: 700; }      /* 3,6,9,... */\nli:nth-child(3n+1)  { border-left: 3px solid; }/* 1,4,7,... */\nli:nth-child(-n+3)  { opacity: 1; }            /* first 3: 3,2,1 */\nli:nth-child(n+4)   { opacity: .4; }           /* 4th onward */"
+      },
+      {
+        "caption": "The 'of <selector>' filter (Selectors Level 4)",
+        "lang": "css",
+        "code": "/* Count ONLY among .card siblings, ignore other elements */\n.card:nth-child(2 of .card) { outline: 2px solid royalblue; }\n\n/* Combine: every other visible row, skipping [hidden] rows */\ntr:nth-child(odd of :not([hidden])) { background: #fafafa; }\n\n/* 'of' accepts a selector list */\n:nth-child(1 of .featured, .pinned) { font-size: 1.25rem; }"
+      },
+      {
+        "caption": "Whitespace rules inside An+B",
+        "lang": "css",
+        "code": "/* Valid: optional spaces AROUND the +/- operator */\n:nth-child(3n + 1) {}   /* ok */\n:nth-child(3n+1)   {}   /* ok */\n:nth-child(-n + 3) {}   /* ok */\n\n/* INVALID: no space allowed between sign and the n-term coefficient\n   in a way that splits the token */\n/* :nth-child(3 n+1) {}  <- 3 n is not a valid An+B */"
+      }
+    ],
+    "properties": [
+      {
+        "name": "odd",
+        "values": "keyword",
+        "description": "Equivalent to 2n+1. Matches elements at 1-based positions 1, 3, 5, 7, …"
+      },
+      {
+        "name": "even",
+        "values": "keyword",
+        "description": "Equivalent to 2n. Matches elements at 1-based positions 2, 4, 6, 8, …"
+      },
+      {
+        "name": "B (integer)",
+        "values": "<integer>",
+        "description": "A bare number like 4 matches exactly the element at that 1-based position."
+      },
+      {
+        "name": "An+B",
+        "values": "A·n + B with A,B integers, n=0,1,2,…",
+        "description": "A is the cycle step, B the offset. Matches every index expressible as A*n+B for some n>=0."
+      },
+      {
+        "name": "-n+B",
+        "values": "negative A (e.g. -n+3, -2n+5)",
+        "description": "Selects a bounded window from the start. -n+B = first B elements; -An+B selects a finite descending set."
+      },
+      {
+        "name": "of <selector>",
+        "values": "An+B of <complex-selector-list>",
+        "description": "Restricts counting to siblings matching the selector list, then applies An+B to that filtered set. Selectors L4."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "How An+B maps n=0,1,2,... to matched 1-based positions",
+        "ascii": "Formula     n=0  n=1  n=2  n=3   -> matched positions\n---------   ---  ---  ---  ---\n  2n          0    2    4    6   -> 2,4,6 (even; 0 ignored)\n  2n+1        1    3    5    7   -> 1,3,5,7 (odd)\n  3n+1        1    4    7   10   -> 1,4,7,10\n  -n+3        3    2    1    0   -> 3,2,1 (first three)\n  n+4         4    5    6    7   -> 4,5,6,... (from 4th on)\n\nMatch test: index == A*n + B  for some integer n >= 0"
+      },
+      {
+        "caption": "Why p:nth-child(2) is NOT 'the 2nd paragraph'",
+        "ascii": "DOM children:   [ h2 ][ p ][ p ][ p ]\nchild index:      1    2    3    4\n\np:nth-child(2)  -> tests index 2 AND is it a <p>? YES -> match\np:nth-child(1)  -> index 1 is <h2>, not <p>      -> NO match\n\nWant 'second paragraph regardless of others'?\nUse  ->  p:nth-of-type(2)   or   :nth-child(2 of p)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What does `li:nth-child(odd)` select, and how is it different from `li:nth-child(2n+1)`?",
+        "a": "They are identical. `odd` is defined as the keyword alias for `2n+1`, matching the 1-based sibling positions 1, 3, 5, 7, … (and `even` aliases `2n`). Both match `<li>` elements that sit at an odd index among ALL their sibling elements. The classic use is zebra-striping table rows or list items. Worth noting: indexing is 1-based, not 0-based like JS arrays.",
+        "level": "junior"
+      },
+      {
+        "q": "Explain the difference between `:nth-child()` and `:nth-of-type()`. When would each fail your expectations?",
+        "a": "`:nth-child(n)` counts position among ALL element siblings and then checks whether the candidate also matches the rest of the selector. `:nth-of-type(n)` counts position only among siblings of the SAME element type (tag name). So given `<h2><p><p><p>`, `p:nth-child(2)` matches the first `<p>` (it's the 2nd child overall), while `p:nth-of-type(2)` matches the second `<p>`. The common gotcha is writing `p:nth-child(1)` expecting the first paragraph and getting nothing because the first child is a heading. As of Selectors L4 you can also express type-like filtering with `:nth-child(2 of p)`, which is more flexible than `:nth-of-type` because the `of` argument is any selector, not just a tag.",
+        "level": "mid"
+      },
+      {
+        "q": "How would you select the first 3 and the last 3 items of a list, and what does the math `-n+3` mean?",
+        "a": "First three: `li:nth-child(-n+3)`. Plug in n=0,1,2,…: 3, 2, 1, 0, -1, …; only positive indices match, giving 1, 2, 3. Last three: `li:nth-last-child(-n+3)` — same math but counting from the end. The negative coefficient on `n` is the trick: a positive `A` produces an infinite ascending set, while a negative `A` produces a finite set bounded by `B`. So `-n+B` is the idiom for 'the first B elements,' and pairing it with `:nth-last-child` gives 'the last B.' A staff-level follow-up: to style items only when there are MORE than 6, combine with quantity queries like `li:nth-child(n+4):nth-child(-n+6)` to target a middle window.",
+        "level": "mid"
+      },
+      {
+        "q": "You have a list where some items are `[hidden]`. `tr:nth-child(odd)` stripes the wrong rows after filtering. How do you fix it, and how did people solve this before 2023?",
+        "a": "Modern fix: use the `of <selector>` argument so counting ignores hidden rows — `tr:nth-child(odd of :not([hidden]))`. This re-numbers the visible subset so striping stays correct as rows are toggled. Before the `of` syntax shipped (it was Safari-first, then Chrome/Firefox by ~2023), there was no pure-CSS way to count within a filtered subset — `tr:not([hidden]):nth-child(odd)` does NOT work because `:nth-child` still counts hidden siblings; the `:not()` only filters the final match, not the index. So pre-2023 solutions were: (a) toggle a class via JavaScript whenever visibility changed and stripe on `.odd`, or (b) re-order/remove rows from the DOM entirely. The `of` selector is the correct modern answer; mention the JS fallback only for legacy browser support, which in 2026 is essentially a non-issue since `of` is Baseline.",
+        "level": "senior"
+      },
+      {
+        "q": "What is the specificity of `:nth-child(2 of .card.featured)` and why does that matter for the `of` argument?",
+        "a": "`:nth-child()` itself contributes a single pseudo-class to specificity — the (0,1,0) bucket — and the bare `:nth-child(2n)` form is exactly that. Critically, per Selectors L4 the `of S` argument does NOT add the inner selector's specificity to the rule by default the way `:is()`/`:where()` interact; the spec defines `:nth-child(An+B of S)` specificity as the (0,1,0) of the pseudo-class itself (the `of` argument is used for matching, like an argument, not folded in as `:is()` would be). In practice this means `:nth-child(2 of .card.featured)` has the same specificity weight as `:nth-child(2)`. The takeaway for interviews: don't rely on the `of` clause to win cascade battles — if you need higher specificity, add it elsewhere in the selector. Always verify against the current spec/MDN since this is a subtle, evolving area.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Zebra-striped, hover-aware table",
+        "html": "<table>\n  <thead><tr><th>#</th><th>Name</th><th>Role</th></tr></thead>\n  <tbody>\n    <tr><td>1</td><td>Ada</td><td>Engineer</td></tr>\n    <tr><td>2</td><td>Linus</td><td>Maintainer</td></tr>\n    <tr><td>3</td><td>Grace</td><td>Architect</td></tr>\n    <tr><td>4</td><td>Alan</td><td>Researcher</td></tr>\n    <tr><td>5</td><td>Margaret</td><td>Lead</td></tr>\n  </tbody>\n</table>",
+        "css": "table { border-collapse: collapse; font: 14px system-ui; width: 100%; }\nth, td { padding: 8px 12px; text-align: left; }\nthead th { background: #1f2937; color: #fff; }\n\n/* stripe body rows */\ntbody tr:nth-child(odd)  { background: #f9fafb; }\ntbody tr:nth-child(even) { background: #eef2ff; }\n\n/* emphasize the very first data row */\ntbody tr:nth-child(1) td { font-weight: 600; }\n\ntbody tr:hover { background: #fde68a; }",
+        "explanation": "Notice the counting starts inside `tbody`, so the header is not part of the `tr` index. `tr:nth-child(odd)` and `:nth-child(even)` alternate backgrounds with zero markup classes. Because the match is recomputed by the browser, adding or removing a row keeps the stripes correct automatically. The hover rule wins over the stripe because both target backgrounds but hover is more specific in context (and applied on interaction)."
+      },
+      {
+        "title": "Responsive card grid: first 3 highlighted, count visible items",
+        "html": "<ul class=\"grid\">\n  <li class=\"card\">One</li>\n  <li class=\"card\">Two</li>\n  <li class=\"card\">Three</li>\n  <li class=\"card\" hidden>Hidden</li>\n  <li class=\"card\">Four</li>\n  <li class=\"card\">Five</li>\n</ul>",
+        "css": ".grid {\n  list-style: none; margin: 0; padding: 0;\n  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;\n  font: 14px system-ui;\n}\n.card {\n  background: #e5e7eb; padding: 16px; border-radius: 8px;\n  text-align: center;\n}\n\n/* first three VISIBLE cards get a highlight, even with a hidden one */\n.card:nth-child(-n+3 of :not([hidden])) {\n  background: #6366f1; color: #fff; font-weight: 600;\n}\n\n/* stagger a fade-in delay per card */\n.card:nth-child(1) { animation-delay: 0ms; }\n.card:nth-child(2) { animation-delay: 60ms; }\n.card:nth-child(3) { animation-delay: 120ms; }",
+        "explanation": "The `:nth-child(-n+3 of :not([hidden]))` selector highlights the first three cards that are actually visible — the `hidden` card is skipped in the count, so 'Four' becomes the 3rd visible card and is highlighted. Compare to `.card:nth-child(-n+3)` which would count the hidden card and highlight the wrong set. The trailing rules show the staggered-delay idiom: explicit per-index values are clearer than math when there are only a few."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Assuming `p:nth-child(2)` means 'the second paragraph.' It actually means 'an element that is the 2nd child AND is a <p>' — if the 2nd child is something else, nothing matches.",
+        "fix": "Use `p:nth-of-type(2)` for 'the 2nd paragraph regardless of other elements,' or `:nth-child(2 of p)` for the same semantics with selector-list flexibility."
+      },
+      {
+        "mistake": "Treating the index as 0-based like a JS array, so `:nth-child(0)` or expecting `:nth-child(1)` to be the second item.",
+        "fix": "`:nth-child()` is 1-based. The first element is `:nth-child(1)`. `:nth-child(0)` never matches by itself; `0` is only meaningful inside An+B (e.g., 2n covers 0 but it's ignored since there is no 0th element)."
+      },
+      {
+        "mistake": "Thinking `li:not(.hidden):nth-child(odd)` counts only the non-hidden items. The `:not()` filters the final match but `:nth-child` still counts ALL siblings, so striping breaks when items are hidden.",
+        "fix": "Move the filter into the `of` argument: `li:nth-child(odd of :not(.hidden))`. The count itself then ignores hidden siblings."
+      },
+      {
+        "mistake": "Using `:nth-child()` to count across the whole document or across non-sibling elements (e.g., expecting it to number all `.card`s on the page regardless of parent).",
+        "fix": "`:nth-child()` only counts within a single parent's children. For cross-container numbering use a CSS counter (counter-reset/counter-increment) or compute indices in JS."
+      }
+    ],
+    "performance": "`:nth-child()` matching happens during style recalculation, not layout, so the formula itself is cheap to evaluate. The cost model that matters is INVALIDATION: because a match depends on sibling position, mutating the child list (inserting, removing, or reordering siblings) can force the browser to re-evaluate `:nth-child()` for the affected siblings and restyle them. In long lists with thousands of siblings, frequent insert/remove at the front can produce O(n) restyle cascades per mutation.\n\nThe `of <selector>` form adds a small amount of work because the engine must filter the sibling list before counting, and that filtered count is invalidated whenever any sibling starts/stops matching the inner selector — including via attribute or class changes. For most UIs this is negligible.\n\nWhen to worry: virtualized or rapidly mutating lists (chat logs, live tables). Measure with DevTools Performance panel — look for long 'Recalculate Style' bars after DOM mutations, and check the 'Selector Stats' / 'Style Invalidations' if your browser exposes them. If restyle dominates, prefer applying a precomputed class on insert (JS) or use CSS counters which don't trigger the same sibling-position invalidation for numbering. Avoid extremely complex `of` selectors inside `:nth-child()` on huge lists."
+  ,
+    "browserCompat": "Core `:nth-child(An+B)`, `odd`/`even`, and `:nth-last-child()` are universally supported and have been Baseline for well over a decade — safe everywhere including all mobile browsers. No prefixes are or were ever needed.\n\nThe `of <selector>` argument is newer: it shipped in Safari first (2016, WebKit), then landed in Chrome 111 and Firefox 113 in early 2023, reaching Baseline 'newly available' status in 2023. As of 2026 it is broadly safe for evergreen browsers and current mobile Safari/Chrome. If you must support browsers older than 2023, provide a JS fallback (toggle classes) or a non-`of` approximation, and verify on caniuse.com for your exact support matrix.\n\nMobile Safari note: the `of` syntax has worked in WebKit the longest, so iOS coverage is actually excellent. The main historical pitfall was Chrome/Firefox lacking `of` before 2023 — not Safari. Always confirm against caniuse rather than memory for edge versions."
+  ,
+    "bestPractices": [
+      "Reach for `:nth-of-type()` or `:nth-child(N of selector)` when you mean 'the Nth of a kind' — don't fight `:nth-child()`'s count-all-siblings behavior.",
+      "Use the `of <selector>` argument to keep striping/numbering correct when siblings are conditionally hidden or filtered, instead of a trailing `:not()` that doesn't affect the count.",
+      "Prefer keywords `odd`/`even` over `2n+1`/`2n` for readability in zebra striping; reserve An+B math for non-trivial cycles.",
+      "Remember indexing is 1-based; document non-obvious formulas (e.g., add a comment '/* first 3 */' next to `-n+3`).",
+      "For quantity queries (style only when there are >= N items), combine `:nth-child` with `:nth-last-child`, e.g. `li:nth-last-child(n+5)` to detect 5+ items.",
+      "Don't use `:nth-child()` for cross-parent or whole-page numbering; use CSS counters or JS — it only counts within one parent.",
+      "On very large, rapidly mutating lists, precompute a class on insert rather than relying on sibling-position invalidation if you see restyle hotspots in the profiler.",
+      "Don't lean on the `of` argument to raise specificity — it doesn't fold in the inner selector's weight; add specificity elsewhere if needed."
+    ],
+    "relatedConcepts": ["pc-nth-of-type", "pc-first-last-child", "pc-not", "pc-is-where", "specificity", "css-counters"],
+    "exercises": [
+      "Zebra-stripe a `<tbody>` so odd rows are light gray and even rows are white, with the header excluded from the count.",
+      "Given a 12-item list, write one selector that targets items 2, 5, 8, 11 (every third starting from the 2nd). Verify with the An+B math.",
+      "Build a card list where some cards carry a `hidden` attribute, then highlight only the first two VISIBLE cards using the `of` argument.",
+      "Write a selector that applies a special style ONLY when a list has 7 or more items, using `:nth-last-child`.",
+      "Select the LAST item in each group of 3 (positions 3, 6, 9, …) and add a right margin reset — useful for grid gutters.",
+      "Recreate `p:nth-of-type(2)` behavior using `:nth-child` with an `of` argument, then explain when the two could diverge."
+    ],
+    "miniChallenge": {
+      "prompt": "Build a 4-column photo grid. Highlight the first row (first 4 items) with a blue ring. Then ensure that every item in the LAST column (positions 4, 8, 12, …) has no right margin so the grid edge stays flush. Some items may be marked `hidden` — they must NOT count toward the highlight.",
+      "starterHtml": "<ul class=\"gallery\">\n  <li>1</li><li>2</li><li>3</li><li>4</li>\n  <li hidden>x</li><li>5</li><li>6</li><li>7</li>\n  <li>8</li><li>9</li><li>10</li><li>11</li>\n</ul>",
+      "starterCss": ".gallery {\n  list-style: none; margin: 0; padding: 0;\n  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;\n  font: 14px system-ui;\n}\n.gallery li {\n  background: #d1d5db; padding: 20px; text-align: center;\n  border-radius: 6px; margin-right: 6px;\n}\n/* TODO: highlight first 4 visible, reset last-column margin */",
+      "solution": ".gallery {\n  list-style: none; margin: 0; padding: 0;\n  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;\n  font: 14px system-ui;\n}\n.gallery li {\n  background: #d1d5db; padding: 20px; text-align: center;\n  border-radius: 6px; margin-right: 6px;\n}\n\n/* first four VISIBLE items get the ring */\n.gallery li:nth-child(-n+4 of :not([hidden])) {\n  outline: 3px solid #2563eb;\n  outline-offset: 2px;\n}\n\n/* every 4th item (last column) loses the right margin */\n.gallery li:nth-child(4n) {\n  margin-right: 0;\n}",
+      "hint": "Use the `of :not([hidden])` filter for the highlight so hidden items don't shift the count, and `4n` to hit the last column."
+    },
+    "cheatSheet": [
+      { "item": ":nth-child(odd)", "note": "1,3,5,… — zebra striping; alias for 2n+1" },
+      { "item": ":nth-child(even)", "note": "2,4,6,… — alias for 2n" },
+      { "item": ":nth-child(3)", "note": "exactly the 3rd element (1-based)" },
+      { "item": ":nth-child(3n)", "note": "3,6,9,… — every 3rd (last column in a 3-col grid)" },
+      { "item": ":nth-child(3n+1)", "note": "1,4,7,… — first column in a 3-col grid" },
+      { "item": ":nth-child(-n+3)", "note": "first 3 items" },
+      { "item": ":nth-child(n+4)", "note": "4th item onward" },
+      { "item": ":nth-last-child(-n+3)", "note": "last 3 items" },
+      { "item": ":nth-child(odd of .row)", "note": "stripe only .row siblings, ignore others in count" },
+      { "item": ":nth-child(-n+B of :not([hidden]))", "note": "first B VISIBLE items, hidden skipped" },
+      { "item": "li:nth-last-child(n+5)", "note": "quantity query: matches when 5+ siblings exist" },
+      { "item": "match rule", "note": "index == A*n + B for some integer n >= 0, 1-based, element siblings only" }
+    ],
+    "summary": "- `:nth-child(An+B)` matches by 1-based position among ALL element siblings, then ANDs with the rest of the selector — so `p:nth-child(2)` means '2nd child that is a p,' not '2nd paragraph.'\n- An+B is the engine: A = cycle step, B = offset; `odd`=2n+1, `even`=2n; negative A (`-n+3`) gives bounded sets like 'first 3.'\n- Use `:nth-of-type()` or `:nth-child(N of selector)` when you want 'Nth of a kind'; use `of <selector>` to keep counts correct when siblings are hidden/filtered.\n- It only counts within one parent — for page-wide numbering use CSS counters or JS.\n- Core syntax is Baseline everywhere; the `of` argument is Baseline since 2023 (Safari had it earliest). Verify edge versions on caniuse."
+  },
+  "demos": ["live-editor"]
+}

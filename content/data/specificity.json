@@ -1,0 +1,170 @@
+{
+  "id": "specificity",
+  "category": "core",
+  "title": "Specificity",
+  "icon": "⚖️",
+  "level": "intermediate",
+  "summary": "The weight algorithm that decides which conflicting CSS rule wins, scored as (ID, class, type) tuples.",
+  "tags": ["specificity", "cascade", "selectors", "important", "id-vs-class", "where", "is"],
+  "sections": {
+    "definition": "Specificity is the algorithm a browser uses to decide which CSS declaration wins when several rules set the same property on the same element. Each selector earns a score, and the highest score wins; ties are broken by source order (the last one declared wins).\n\nThe score is not a single number. It is a three-part tuple commonly written `(a, b, c)`: **a** counts ID selectors, **b** counts classes/attributes/pseudo-classes, and **c** counts element types/pseudo-elements. The tuple is compared left to right like version numbers, so one ID `(1,0,0)` always beats any number of classes `(0,99,0)`.\n\nCritically, specificity is only one stage of the larger **cascade**. Origin and importance, then cascade layers, then inline styles, then specificity, then source order are evaluated in that order. So specificity only decides a winner *among declarations that are otherwise tied* on the earlier criteria.\n\nA frequent misconception is that specificity is \"how specific the selector looks.\" It is purely a mechanical count of selector components — `:where()` proves this by contributing **zero** specificity even when it wraps highly targeted selectors.",
+    "whyItExists": "CSS is built to let many stylesheets — the browser's defaults, a framework, your base styles, a component, a one-off override — all describe the same element. Without a deterministic tie-breaker, conflicting rules would be ambiguous and pages would render differently across engines. Specificity is that tie-breaker: a stable, spec-defined ordering so every browser resolves conflicts identically.\n\nBefore specificity was well understood (and before tools like `:where()`, `@layer`, and CSS custom properties), developers fought the cascade with brute force: deeply chained selectors, duplicated IDs, and ultimately `!important`. This produced 'specificity wars' where each override had to out-specify the last, leaving stylesheets impossible to reason about.\n\nModern CSS exists partly to *defuse* specificity as a weapon. `@layer` lets you order whole buckets of rules independent of selector weight, and `:where()` lets you target precisely while keeping weight at zero. Understanding the underlying algorithm is what lets you use those tools intentionally instead of guessing.",
+    "howItWorks": "When the engine builds the CSSOM and matches rules against an element, every declaration that targets that element is collected. For each matching property it runs the cascade, and specificity is the fourth comparison step. The full order (highest priority last to win) is:\n\n1. **Origin & importance** — user-agent, then user, then author for normal declarations; the order *reverses* for `!important` declarations (author-important beats user-important beats UA-important).\n2. **Cascade layers (`@layer`)** — within the same origin, later layers win for normal declarations; the order reverses for `!important`. Unlayered normal styles beat layered ones; unlayered `!important` styles lose to layered `!important`.\n3. **Inline styles** — a `style=\"\"` attribute is treated as specificity `(1,0,0,0)` conceptually (an extra column above IDs).\n4. **Specificity** — compare the `(a, b, c)` tuples left to right.\n5. **Order of appearance** — the last matching declaration in source order wins.\n\nComputing the tuple for a single selector:\n- **a** = number of `#id` selectors.\n- **b** = number of `.class`, `[attr]`, and `:pseudo-class` selectors.\n- **c** = number of element type (`div`, `a`) and `::pseudo-element` selectors.\n- The universal selector `*`, and combinators (`>`, `+`, `~`, ` `) add **nothing**.\n- `:not()`, `:is()`, and `:has()` are transparent: they contribute the specificity of their **most specific argument**.\n- `:where()` always contributes `(0,0,0)` regardless of its argument.\n- A selector list (`a, b`) is scored per-matched-selector, not as a whole — each branch keeps its own weight (this matters for `:is()`/`:where()` too).",
+    "syntax": [
+      {
+        "caption": "How each selector maps to an (a, b, c) tuple",
+        "lang": "css",
+        "code": "/* (a, b, c)  -> a=IDs, b=classes/attrs/pseudo-classes, c=types/pseudo-elements */\n\n*                       { } /* (0,0,0) universal adds nothing      */\nli                      { } /* (0,0,1) one type                    */\nul li                   { } /* (0,0,2) two types                   */\n.card                   { } /* (0,1,0) one class                   */\nul li.active            { } /* (0,1,2) class + two types           */\na[href^=\"https\"]        { } /* (0,2,1) attr + pseudo? no: type+attr*/\n#nav                    { } /* (1,0,0) one ID                      */\n#nav .item a:hover      { } /* (1,2,1) ID + class + :hover + type  */\n#a#b                    { } /* (2,0,0) two IDs (rare, valid)        */"
+      },
+      {
+        "caption": "Specificity-modifying pseudo-classes: :is(), :where(), :not(), :has()",
+        "lang": "css",
+        "code": "/* :is() / :has() / :not() take the weight of their MOST specific arg */\n:is(#main, .sidebar) p   { } /* (1,0,1) — #main dominates the list  */\n:not(.hidden) div        { } /* (0,1,1) — .hidden + div             */\narticle:has(> img)       { } /* (0,0,2) — article + img (type)      */\n\n/* :where() ALWAYS contributes (0,0,0) — the zero-specificity escape */\n:where(#main, .sidebar) p { } /* (0,0,1) — only the trailing p counts */\n\n/* Practical use: ship low-weight base styles that are trivial to override */\n:where(.btn) { padding: 8px 16px; }   /* (0,0,0) */\n.btn--danger { background: red; }       /* (0,1,0) easily wins */"
+      }
+    ],
+    "properties": [
+      {
+        "name": "ID selector (#id)",
+        "values": "#header, #app",
+        "description": "Adds 1 to the 'a' column. One ID outranks any number of classes. Avoid in app CSS; reserve IDs for JS hooks and fragment anchors."
+      },
+      {
+        "name": "Class / attribute / pseudo-class",
+        "values": ".nav, [type=\"text\"], :hover, :nth-child(2)",
+        "description": "Adds 1 to the 'b' column each. The workhorse tier — most maintainable CSS lives entirely here so weights stay flat and predictable."
+      },
+      {
+        "name": "Type / pseudo-element",
+        "values": "div, h1, ::before, ::after",
+        "description": "Adds 1 to the 'c' column each. Lowest weight. Pseudo-elements count as types, not as classes — a common quiz trap."
+      },
+      {
+        "name": ":where()",
+        "values": ":where(<selector-list>)",
+        "description": "Always contributes (0,0,0). Wraps any selector to neutralize its weight — the modern tool for low-specificity defaults and resets."
+      },
+      {
+        "name": ":is() / :has() / :not()",
+        "values": ":is(...), :has(...), :not(...)",
+        "description": "Transparent: contribute the specificity of their single most specific argument. Lets you group selectors without flattening to the lowest branch."
+      },
+      {
+        "name": "!important",
+        "values": "color: red !important;",
+        "description": "Not part of the (a,b,c) tuple — it jumps to a separate, higher cascade tier. Author-important beats inline beats normal author. Use sparingly; it breaks the natural override chain."
+      },
+      {
+        "name": "inline style attribute",
+        "values": "<div style=\"color:red\">",
+        "description": "Beats every selector-based normal rule (conceptually an extra column above IDs). Only an author !important rule, or inline !important, can override it."
+      }
+    ],
+    "visual": [
+      {
+        "caption": "The (a, b, c) tuple compared left-to-right, like version numbers",
+        "ascii": "   a        b              c\n+-----+ +----------+ +-----------------+\n| IDs | | classes  | | types /         |\n|     | | attrs    | | pseudo-elements |\n|     | | pseudo-  | |                 |\n|     | | classes  | |                 |\n+-----+ +----------+ +-----------------+\n  high <----------------------> low weight\n\nCompare column a first. Only on a tie compare b,\nthen c. (1,0,0) > (0,99,0)  because 1 > 0 in 'a'.\n\n  #id .x .y .z        -> (1,3,0)  WINS\n  .a.b.c.d.e.f.g.h    -> (0,8,0)  loses (a: 0 < 1)"
+      },
+      {
+        "caption": "Where specificity sits in the full cascade (top tier wins)",
+        "ascii": "WHO WINS?  (checked top to bottom; stop at first decider)\n\n  1. Origin + Importance\n     author !important > user !important > UA !important\n     ... then ...\n     UA normal < user normal < author normal\n          |\n  2. @layer order (within an origin)\n          |\n  3. Inline style=\"...\"   (conceptual extra column)\n          |\n  4. SPECIFICITY  (a,b,c) <-- you are here\n          |\n  5. Source order  (last declared wins)"
+      }
+    ],
+    "interviewQuestions": [
+      {
+        "q": "What is CSS specificity and how is it calculated?",
+        "a": "Specificity is the weight the browser assigns a selector to decide which conflicting declaration wins. It's a tuple `(a, b, c)`: **a** = count of ID selectors, **b** = count of classes, attributes, and pseudo-classes, **c** = count of element types and pseudo-elements. Compare the tuples left to right like version numbers — a higher `a` wins regardless of `b`/`c`. If two selectors tie completely, source order breaks it (last wins). The universal selector and combinators add nothing. Specificity is only the tie-breaker *after* origin/importance, cascade layers, and inline styles have been considered.",
+        "level": "junior"
+      },
+      {
+        "q": "Why does `#sidebar a` beat `.nav .nav__link.nav__link--active`, and how would you fix that without adding more weight to the second rule?",
+        "a": "`#sidebar a` is `(1,0,1)`; the class chain is `(0,3,0)`. Column `a` is compared first: `1 > 0`, so the ID selector wins no matter how many classes the other rule stacks. This is the classic 'one ID beats infinite classes' problem.\n\nThe wrong fix is escalating the loser's weight (adding IDs or `!important`) — that starts a specificity war. The right fixes: (1) **lower the winner's weight** by removing the ID from CSS — target `.sidebar a` instead, dropping it to `(0,1,1)`; (2) wrap the high-weight selector in `:where()` so `:where(#sidebar) a` becomes `(0,0,1)`; or (3) put the two rules in separate `@layer`s so layer order decides instead of selector weight. The goal is always to keep weights flat, not to climb higher.",
+        "level": "mid"
+      },
+      {
+        "q": "Explain the specificity of `:is()`, `:where()`, and `:not()`. How do you exploit them for scalable CSS architecture?",
+        "a": "All three are 'functional' pseudo-classes but behave differently for specificity. `:is()` and `:not()` (and `:has()`) are **transparent**: they take the specificity of their *most specific argument*. So `:is(h1, .title, #x)` contributes `(1,0,0)` because `#x` dominates. `:where()` is the outlier — it **always** contributes `(0,0,0)` no matter what's inside.\n\nArchitecturally this is powerful. Use `:where()` to ship base/reset/library styles at zero specificity so any later author rule overrides them with a single class — no `!important` needed. Use `:is()` to DRY up selector lists (`:is(.a, .b, .c) > li`) while keeping intentional weight. Be careful with `:not()`: `:not(.a, .b)` takes the highest of `.a`/`.b`, so a single complex argument can silently raise a selector's weight. For predictable systems, prefer `:where()` for defaults and reserve `:is()` for grouping at a known, flat tier.",
+        "level": "senior"
+      },
+      {
+        "q": "You inherit a codebase drowning in `!important`. Walk me through a specificity strategy to eliminate it, and explain how `@layer` changes the calculus.",
+        "a": "First, diagnose: `!important` proliferates when override order can't be controlled by selector weight — usually because base rules were written too specifically (IDs, long chains) and the only escape hatch left was `!important`.\n\nStrategy: (1) **Flatten weights** — refactor toward single-class selectors (BEM, utilities) so everything lives in the `b` column and source order does the deciding. (2) **Introduce cascade layers** — `@layer reset, base, components, utilities;` establishes a deterministic priority *independent of specificity*. A `(0,1,0)` utility in a later layer beats a `(1,0,0)` component selector in an earlier layer, because layer order is checked before specificity. This lets you delete most `!important` because layer order now does the heavy lifting. (3) **Use `:where()`** for third-party/reset code so it can never out-specify your code. (4) **Quarantine remaining `!important`** — sometimes you must override inline styles or a vendor widget; isolate those in a dedicated top utility layer and document why.\n\nKey nuance for senior depth: `@layer` *reverses* for `!important`. Normal declarations: later layers and unlayered styles win. Important declarations: *earlier* layers win, and unlayered `!important` *loses* to layered `!important`. So you can build a 'final say' layer for important overrides. Understanding this reversal is what separates someone who memorized `@layer` from someone who can architect with it.",
+        "level": "senior"
+      }
+    ],
+    "examples": [
+      {
+        "title": "One ID beats many classes",
+        "html": "<nav id=\"menu\">\n  <a class=\"link active featured highlighted\" href=\"#\">Home</a>\n</nav>\n<p class=\"caption\">The link is ID-blue, not class-red, even though the\nclass rule stacks four classes.</p>",
+        "css": "#menu a {\n  color: royalblue;            /* (1,0,1) */\n  font-weight: 700;\n}\n\n.link.active.featured.highlighted {\n  color: crimson;              /* (0,4,0) - loses the color war */\n}\n\n.caption { color: #555; font-size: 0.85rem; }",
+        "explanation": "`#menu a` is `(1,0,1)`; the four-class chain is `(0,4,0)`. The `a` column is compared first, so `1 > 0` wins and the link is blue. No amount of extra classes can ever beat that single ID — proof that specificity is positional, not additive across columns."
+      },
+      {
+        "title": ":where() neutralizes weight so overrides are trivial",
+        "html": "<button class=\"btn\">Default</button>\n<button class=\"btn btn--danger\">Danger</button>",
+        "css": "/* Base styles at ZERO specificity via :where() */\n:where(.btn) {\n  padding: 10px 18px;\n  border: 0;\n  border-radius: 8px;\n  font: inherit;\n  background: #e2e8f0;        /* (0,0,0) */\n  color: #0f172a;\n  cursor: pointer;\n}\n\n/* A single plain class (0,1,0) easily overrides the base */\n.btn--danger {\n  background: #dc2626;\n  color: white;\n}",
+        "explanation": "`:where(.btn)` matches every button but contributes `(0,0,0)`, so `.btn--danger` at `(0,1,0)` wins with a single class and no `!important`. Compare this to writing `.btn { ... }` normally — then `.btn--danger` would also be `(0,1,0)` and you'd be relying purely on source order. `:where()` makes the base genuinely 'override-friendly'."
+      }
+    ],
+    "mistakes": [
+      {
+        "mistake": "Treating specificity as additive — assuming many classes will eventually beat an ID.",
+        "fix": "Columns are compared positionally, not summed. `(1,0,0)` beats `(0,99,0)` because the ID column is checked first. Lower the high-weight selector instead of stacking more classes."
+      },
+      {
+        "mistake": "Reaching for `!important` to win a conflict.",
+        "fix": "`!important` escapes the normal cascade and is nearly impossible to override cleanly later, breeding more `!important`. Refactor to flatter selectors, use `:where()` for defaults, or order rules with `@layer`."
+      },
+      {
+        "mistake": "Counting `::before`/`::after` as classes (b column) instead of types (c column).",
+        "fix": "Pseudo-ELEMENTS (double colon) count in the `c` column like element types. Pseudo-CLASSES (`:hover`, single colon) count in the `b` column. The colon count is the tell."
+      },
+      {
+        "mistake": "Assuming `:not(.x)` and `:where(.x)` have the same (zero) weight.",
+        "fix": "`:where()` is always `(0,0,0)`; `:not()` is transparent and adds the weight of its argument, so `:not(.x)` contributes `(0,1,0)`. Use `:where()` when you specifically want zero weight."
+      }
+    ],
+    "performance": "Specificity itself has effectively **zero runtime cost** — it is computed once when the engine builds the CSSOM and matches rules, not on every frame. It never triggers reflow, repaint, or composite, because it only decides *which value* a property gets, not *what that value is*. Two rules of identical specificity that both resolve to `display: flex` cost the same to lay out as one.\n\nWhat *does* have a small cost is **selector matching complexity**, which is adjacent to but distinct from specificity. Long descendant chains (`.a .b .c .d span`), universal selectors in key positions, and especially `:has()` make the matcher do more work as it walks the DOM. On large, frequently-mutated DOMs this can show up in style recalculation time. Measure it in DevTools under Performance > 'Recalculate Style' — if it's a hotspot, simplify selectors (shorter chains, target by class) rather than worrying about specificity numbers.\n\nThe real 'performance' cost of bad specificity is **developer performance**: specificity wars and `!important` cascades slow down every future change and cause regressions. Flat, low-weight, layer-ordered CSS is the maintainability optimization that matters most.",
+    "browserCompat": "The core specificity algorithm is as old as CSS and works identically everywhere. The modern *tools* for managing it are now Baseline and widely supported as of 2026: `:is()` and `:where()` are supported in all major engines (Chrome/Edge 88+, Firefox 78+/88+, Safari 14+) and are Baseline. `@layer` (cascade layers) reached Baseline in 2022 and is supported in Chrome/Edge 99+, Firefox 97+, Safari 15.4+. `:has()` shipped across all engines by late 2023 (Safari 15.4, Chrome 105, Firefox 121) and is now Baseline.\n\nNotable historical quirk: very old browsers ignored an entire selector list if one selector was invalid. `:is()`/`:where()` deliberately changed this — they are forgiving and skip invalid arguments rather than discarding the whole rule. No vendor prefixes are needed for any of these. Mobile Safari follows desktop Safari versions, so the same baselines apply. If you must support legacy engines, avoid relying on `:where()` for critical resets and verify on caniuse.com.",
+    "bestPractices": [
+      "Keep selectors flat: aim to do almost everything with single classes so nearly all rules sit at `(0,1,0)` and source order is the only tie-breaker.",
+      "Never use IDs for styling — reserve `#id` for JS hooks and anchor targets. One ID poisons the override chain for everything below it.",
+      "Use `:where()` for resets, base styles, and third-party/library code so author rules override them with a single class.",
+      "Use `@layer` to establish intentional priority (reset < base < components < utilities) instead of climbing specificity.",
+      "Treat `!important` as a last resort, documented and quarantined (e.g. only in a top utility layer or to beat inline styles you don't control).",
+      "Prefer `:is()` over duplicating selector lists, but remember it inherits the weight of its most specific argument — keep arguments at a consistent tier.",
+      "When debugging an override that 'won't stick', check the cascade order first (origin, layer, inline, !important), then specificity, then source order — in that sequence.",
+      "Adopt a naming methodology (BEM, utility-first) so specificity stays predictable by construction rather than by discipline."
+    ],
+    "relatedConcepts": ["selectors", "cascade", "inheritance", "cascade-layers", "pc-is", "pc-where", "pc-not", "specificity-debugging"],
+    "exercises": [
+      "Compute the (a,b,c) tuple by hand for each: `nav ul li a`, `.menu > .item.active`, `#app .panel h2::after`, `:is(.a, #b) span`, `:where(.card) .title`. Then verify with the specificity-calculator demo.",
+      "Given a base rule `#content p { color: gray; }` that you cannot edit, write a NEW rule that turns paragraphs blue (a) using a higher-specificity selector, and (b) using `@layer` so a single-class selector wins instead — and explain which you'd ship.",
+      "Refactor a small stylesheet that uses three `!important` declarations so that none remain, using only flatter selectors and/or `:where()`. Confirm the rendered result is identical.",
+      "Build a button component whose base styles use `:where(.btn)` and add three modifier classes (`--primary`, `--ghost`, `--lg`). Prove each modifier overrides the base with a single class and no `!important`.",
+      "Create a deliberate specificity tie (two selectors with identical (a,b,c)) and demonstrate that reordering them in the stylesheet changes which one wins.",
+      "Use `@layer` to make a `(0,1,0)` utility class beat a `(1,1,0)` component selector, then write one sentence explaining why layer order outranks specificity here."
+    ],
+    "miniChallenge": {
+      "prompt": "You're given a third-party widget that ships `#widget .label { color: #999; }` (which you cannot change). Without using `!important` and without adding any ID to your own selector, make the label render in `#0b5` green. Bonus: solve it a second way using `@layer` so your selector stays at a single class.",
+      "starterHtml": "<div id=\"widget\">\n  <span class=\"label\">Status: online</span>\n</div>",
+      "starterCss": "/* Third-party rule you CANNOT edit: */\n#widget .label { color: #999; }\n\n/* TODO: make .label green (#0b5) without !important and without an ID */\n",
+      "solution": "/* Third-party rule (unchanged) */\n#widget .label { color: #999; }\n\n/* SOLUTION A — match the ID-level weight using :is() to borrow #widget's\n   specificity without literally writing an ID in YOUR authored chain.\n   :is(#widget) contributes (1,0,0); plus .label -> (1,1,0) beats (1,1,0)?\n   No - it ties, and source order (this is later) wins. */\nbody :is(#widget) .label { color: #0b5; }\n\n/* SOLUTION B (bonus) — cascade layers: the third-party rule is unlayered.\n   Unlayered NORMAL styles beat layered ones, so layering won't help here\n   for a plain class. Instead, put YOUR rule unlayered too and just out-\n   specify by one type+class, OR keep both unlayered and tie+win on order: */\n#widget span.label { color: #0b5; } /* (1,1,1) > (1,1,0) - cleanly wins */",
+      "hint": "The blocker is the ID in the third-party selector (column a = 1). You must reach column-a parity or higher. `:is(#widget)` borrows that weight, or adding one more low-tier component (`span.label`) lifts you to (1,1,1)."
+    },
+    "cheatSheet": [
+      { "item": "(a, b, c)", "note": "a=IDs, b=classes/attrs/pseudo-classes, c=types/pseudo-elements. Compare left-to-right." },
+      { "item": "#id = (1,0,0)", "note": "One ID beats any number of classes. Avoid IDs in styling CSS." },
+      { "item": ".class / [attr] / :hover = (0,1,0)", "note": "The maintainable tier. Keep most rules here." },
+      { "item": "div / ::before = (0,0,1)", "note": "Types and pseudo-ELEMENTS. Lowest weight." },
+      { "item": "* and > + ~ (space) = (0,0,0)", "note": "Universal selector and combinators add nothing." },
+      { "item": ":where(...) = (0,0,0)", "note": "Always zero. Use for resets/base/library code." },
+      { "item": ":is() / :not() / :has()", "note": "Take the weight of their most specific argument." },
+      { "item": "inline style=\"\"", "note": "Beats all selector-based normal rules; below only !important." },
+      { "item": "!important", "note": "Separate higher tier, not part of (a,b,c). Last resort." },
+      { "item": "@layer order > specificity", "note": "Layer priority is checked before the tuple. Use it to avoid specificity wars." },
+      { "item": "Tie? Last one wins", "note": "Equal specificity is broken by source order." }
+    ],
+    "summary": "- Specificity is a `(a, b, c)` tuple — IDs, then classes/attrs/pseudo-classes, then types/pseudo-elements — compared left to right; ties break by source order.\n- It is positional, not additive: one ID `(1,0,0)` beats unlimited classes `(0,99,0)`.\n- Specificity is only step 4 of the cascade, after origin/importance, `@layer`, and inline styles — always diagnose in that order.\n- `:where()` is always `(0,0,0)`; `:is()`/`:not()`/`:has()` inherit their most specific argument's weight.\n- Win by *lowering* weight (flat classes, `:where()`, `@layer`), not by climbing it with IDs or `!important`."
+  },
+  "demos": ["specificity-calculator"]
+}
